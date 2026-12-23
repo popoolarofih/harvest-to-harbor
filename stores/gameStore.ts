@@ -74,6 +74,9 @@ interface Actions {
   hireCandidate: (candidateId: number) => void;
   dismiss: () => void;
   dismissWorkerById: (workerId: number) => void;
+  hireManager: (id: sim.ManagerId) => void;
+  dismissManager: () => void;
+  configureManager: (patch: Partial<Omit<sim.ManagerState, 'id' | 'sinceDay'>>) => void;
   upgrade: (id: sim.UpgradeId) => void;
   toggleInsurance: () => void;
   configureAutomation: (patch: Partial<AutomationSettings>) => void;
@@ -190,6 +193,9 @@ export const useGameStore = create<Store>((set, get) => {
     hireCandidate: candidateId => apply(s => sim.hireCandidate(s, candidateId)),
     dismiss: () => apply(sim.dismissWorker),
     dismissWorkerById: workerId => apply(s => sim.dismissWorkerById(s, workerId)),
+    hireManager: id => apply(s => sim.hireManager(s, id)),
+    dismissManager: () => apply(sim.dismissManager),
+    configureManager: patch => apply(s => sim.configureManager(s, patch)),
     upgrade: id => apply(s => sim.buyUpgrade(s, id)),
     toggleInsurance: () => apply(sim.toggleInsurance),
     configureAutomation: patch => set(s => ({ automation: { ...s.automation, ...patch } })),

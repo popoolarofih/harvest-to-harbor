@@ -100,6 +100,7 @@ export function initialState(seed = 20261010): GameState {
       autoMill: false,
       millPackaging: 'sealed',
       autoReserve: false,
+      workContracts: true,
       autoShip: false,
     },
     stock: { local: 0, improved: 0, certified: 0, soybean: 0, fertilizer: 0, compost: 0 },
@@ -132,7 +133,7 @@ export function initialState(seed = 20261010): GameState {
     contracts: [], shipments: [], loans: [], compounds: [], creditBlocked: false, levelUp: null,
     toast: 'Welcome to your first ginger season.',
     profile: { ...DEFAULT_PROFILE },
-    adventure: initialAdventure(), estate: { owned: [] },
+    adventure: initialAdventure(), estate: { owned: [] }, manager: null,
   };
 }
 
@@ -160,7 +161,7 @@ export const hasEvent = (s: GameState, kind: GameState['events'][number]['kind']
 /** Diesel to refill the tank from empty-ish; zero with a solar pump. */
 /** Weights as players read them: whole kilos, but a few kilos of ginger oil keep a decimal. */
 export const formatKg = (kg: number) => `${(kg < 20 ? Math.round(kg * 10) / 10 : Math.round(kg)).toLocaleString()} kg`;
-export const pumpCost = (s: GameState, litres: number) => (s.upgrades.solarPump ? 0 : Math.round(Math.ceil(litres / LITRES_PER_FUEL_LITRE) * fuelPrice(s)));
+export const pumpCost = (s: GameState, litres: number) => (s.upgrades.solarPump ? 0 : Math.round(Math.ceil(litres / LITRES_PER_FUEL_LITRE) * fuelPrice(s) * (s.manager?.id === 'dele' ? 0.5 : 1)));
 export const fuelPrice = (s: GameState) => FUEL_PRICE * (hasEvent(s, 'fuelSpike')?.magnitude ?? 1);
 export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 export const availableWorkers = (s: GameState) => Math.floor(s.workers * (hasEvent(s, 'workerShortage')?.magnitude ?? 1));

@@ -2,6 +2,7 @@ import { BANK_LOANS, DEFAULT_PENALTY, EQUIPMENT_FINANCE, INSURANCE_PREMIUM, MAIN
 import { buyerOf, contractValue } from './contracts';
 import { applyUpgrade, compoundUpkeep, ownsUpgrade, upgradeBlocked, upgradeCost } from './economy';
 import { estateIncome } from './estateData';
+import { managerWage } from './manager';
 import { autoIrrigate } from './irrigation';
 import { recordLedgerEntry } from './ledger';
 import { lockedReason } from './levels';
@@ -146,7 +147,7 @@ export function tickLoans(s: GameState, lines: LogLine[]): GameState {
 export function maintenanceCost(s: GameState) {
   return (Object.keys(MAINTENANCE) as UpgradeId[]).reduce((sum, id) => sum + (ownsUpgrade(s, id) ? MAINTENANCE[id]! : 0), 0) + compoundUpkeep(s);
 }
-export const totalWages = (s: GameState) => (s.crew && s.crew.length > 0 ? s.crew.reduce((sum, w) => sum + w.dailyWage, 0) : s.workers * WAGE_PER_DAY);
+export const totalWages = (s: GameState) => managerWage(s) + (s.crew && s.crew.length > 0 ? s.crew.reduce((sum, w) => sum + w.dailyWage, 0) : s.workers * WAGE_PER_DAY);
 export const dailyFixedCosts = (s: GameState) => totalWages(s) + (s.upgrades.insurance ? INSURANCE_PREMIUM : 0) + maintenanceCost(s);
 
 export interface CashPoint { day: number; cash: number; note?: string }

@@ -1,11 +1,19 @@
 import { CASUAL_HARVEST_COST, HARVEST_BEDS_PER_WORKER } from './config';
+import { estatePerk } from './estateData';
+import { managerOf } from './manager';
 import { harvestPlot } from './farm';
 import { recordLedgerEntry } from './ledger';
 import { availableWorkers, blocked, fail, formatKg, plural, storedKg, warehouseCapacity } from './state';
 import type { GameState } from './types';
 
+/** A well-fed crew, or one with a good organiser, gets through more in a day. */
+export const crewPace = (s: GameState) => (estatePerk(s, 'kitchen') ? 1.2 : 1) * (managerOf(s)?.strength === 'field' ? 1.25 : 1);
+
 /** Beds a crew of this size can lift in one day. */
-export const harvestCapacity = (s: GameState, workers: number) => workers * HARVEST_BEDS_PER_WORKER * (s.upgrades.digger ? 3 : 1);
+export const harvestCapacity = (s: GameState, workers: number) => Math.floor(workers * HARVEST_BEDS_PER_WORKER * (s.upgrades.digger ? 3 : 1) * crewPace(s));
+
+/** What one bed costs when day labourers lift it. Neighbours with clean water come for less. */
+export const dayLabourCost = (s: GameState) => (estatePerk(s, 'villageWell') ? 1_000 : CASUAL_HARVEST_COST) * (managerOf(s)?.strength === 'savings' ? 0.5 : 1);
 
 /** Beds already lifted by the crew today, by hand-off or on their own in the morning. */
 export const crewBedsToday = (s: GameState) => (s.crewShift.day === s.day ? s.crewShift.beds : 0);
@@ -28,7 +36,7 @@ export function planHarvest(s: GameState, ids: number[]): HarvestPlan {
   const hands = Math.max(0, availableWorkers(s) - (s.automation.processingWorkers ?? 0));
   const own = Math.min(ready.length, Math.max(0, harvestCapacity(s, hands) - crewBedsToday(s)));
   const casual = ready.length - own;
-  return { ids: ready, own, casual, cost: casual * CASUAL_HARVEST_COST };
+  return { ids: ready, own, casual, cost: casual * dayLabourCost(s) };
 }
 
 /**

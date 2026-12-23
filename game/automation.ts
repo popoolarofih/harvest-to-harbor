@@ -3,8 +3,10 @@ import {
   MILL_KG_PER_WORKER, PLOTS_PER_FIELD_WORKER,
   SAFE_MOISTURE, SEEDS, TREATMENTS, WATER_MOISTURE_GAIN, WATER_PER_PLOT,
 } from './config';
-import { getReservedKg, quickShip, reserveStock } from './contracts';
-import { harvestCapacity, spendCrewDay } from './crew';
+import { buyerOf, getReservedKg, quickShip, reserveStock } from './contracts';
+import { crewPace, dayLabourCost, harvestCapacity, sendHarvestCrew, spendCrewDay } from './crew';
+import { factoryBacklog, orderSummary, workOnContracts } from './factory';
+import { manageMorning, managerOf } from './manager';
 import { harvestPlot, prepCost } from './farm';
 import { dryKgOf, grindCost, packagingCost } from './economy';
 import { autoIrrigate } from './irrigation';
@@ -24,7 +26,7 @@ export const emptyAutomationSummary = (): AutomationSummary => ({
 });
 
 /** Empty beds the field crew can prepare and plant in one morning. */
-export const plantingCapacity = (s: GameState, fieldWorkers: number) => fieldWorkers * PLOTS_PER_FIELD_WORKER * (s.upgrades.tractor ? 2 : 1);
+export const plantingCapacity = (s: GameState, fieldWorkers: number) => Math.floor(fieldWorkers * PLOTS_PER_FIELD_WORKER * (s.upgrades.tractor ? 2 : 1) * crewPace(s));
 
 /**
  * Field crew lifts ready beds exactly as the player would (same yield, soil and crop-history effects),
@@ -37,6 +39,7 @@ function crewHarvest(s: GameState, fieldWorkers: number, summary: AutomationSumm
   let capacity = harvestCapacity(s, fieldWorkers), next = s;
   for (const p of ready) {
     if (capacity <= 0) {
+      if (s.manager?.dayLabour) break; // The manager calls in day labourers for the rest.
       const waiting = ready.length - (summary.harvestedPlots ?? 0);
       blockedReasons.add(`${waiting} ready bed${waiting > 1 ? 's' : ''} left for tomorrow: the field crew lifted all they could. More field workers${s.upgrades.digger ? '' : ' or a mechanical digger'} would help.`);
       break;
@@ -55,8 +58,44 @@ function crewHarvest(s: GameState, fieldWorkers: number, summary: AutomationSumm
   return next;
 }
 
-/** Morning jobs by equipment, hired field labour, and processing workers. */
+/** Whatever is still ripe after the crew has been round, lifted by people hired for the day. */
+function managerHarvest(s: GameState, summary: AutomationSummary, blockedReasons: Set<string>): GameState {
+  const ready = s.plots.filter(p => p.status === 'ready').map(p => p.id);
+  if (!s.manager?.dayLabour || !ready.length) return s;
+  const can = ready.slice(0, Math.floor(s.cash / dayLabourCost(s)));
+  if (can.length < ready.length) blockedReasons.add(`${ready.length - can.length} ready bed${ready.length - can.length > 1 ? 's are' : ' is'} waiting: day labourers would eat into the cash you asked to keep.`);
+  if (!can.length) return s;
+  const kg = (g: GameState) => g.batches.reduce((t, b) => t + b.kg, 0), next = sendHarvestCrew(s, can);
+  summary.harvestedPlots = (summary.harvestedPlots ?? 0) + can.length;
+  summary.harvestedKg = (summary.harvestedKg ?? 0) + kg(next) - kg(s);
+  return { ...next, toast: s.toast };
+}
+
+/** The morning round. A manager plans it, spends only above the cash floor, and the player's own switches come back afterwards. */
 export function runAutomation(s: GameState, weather: Weather, rng: Rng) {
+  const boss = managerOf(s);
+  if (!boss || !s.manager) return morningJobs(s, weather, rng);
+  const kept = Math.min(s.manager.keepCash, Math.max(0, s.cash));
+  let start = manageMorning({ ...s, cash: s.cash - kept }, factoryBacklog(s));
+  let pumped = 0, fuel = 0;
+  if (start.water < tankCapacity(start) * 0.35) {
+    const litres = tankCapacity(start) - start.water, cost = pumpCost(start, litres);
+    if (start.cash >= cost) {
+      start = { ...start, water: tankCapacity(start), cash: start.cash - cost, finance: { ...start.finance, expenses: start.finance.expenses + cost } };
+      if (cost) start = recordLedgerEntry(start, { id: `manager-pump-${s.day}`, day: s.day, category: 'fuelUtilities', amount: cost, description: `Borehole fuel, ordered by ${boss.name} (${litres} L)` });
+      pumped = litres; fuel = cost;
+    }
+  }
+  const { state, summary } = morningJobs(start, weather, rng);
+  summary.pumpedLitres += pumped; summary.pumpingCost += fuel;
+  const { fieldWorkers, processingWorkers } = start.automation;
+  const posted = [fieldWorkers && `${fieldWorkers} in the field`, processingWorkers && `${processingWorkers} in the factory`].filter(Boolean).join(' and ');
+  summary.managerNote = `${boss.name}: ${posted ? `${posted} today.` : 'no staff yet, so I am using day labourers.'}${kept ? ` ₦${kept.toLocaleString()} kept aside.` : ''}`;
+  return { state: { ...state, cash: state.cash + kept, automation: { ...s.automation, fieldWorkers, processingWorkers } }, summary };
+}
+
+/** Morning jobs by equipment, hired field labour, and processing workers. */
+function morningJobs(s: GameState, weather: Weather, rng: Rng) {
   const summary = emptyAutomationSummary();
   const blockedReasons = new Set<string>();
   let next = s;
@@ -126,6 +165,7 @@ export function runAutomation(s: GameState, weather: Weather, rng: Rng) {
 
   // 2. Processing workers: drying rack protection, sun exposure, auto-bagging, auto-milling, contract reservations
   const activeProcessing = Math.min(next.automation.processingWorkers ?? 0, availableWorkers(next));
+  let factoryKgLeft = Infinity;
   const canManageRacks = activeProcessing > 0 || next.automation.autoCoverRacks;
   if (canManageRacks) {
     if (isWet(weather)) {
@@ -142,9 +182,20 @@ export function runAutomation(s: GameState, weather: Weather, rng: Rng) {
       }
     }
 
+    // Signed contracts come first: make what they still need before anything is bagged or milled for stock.
+    if (activeProcessing > 0 && next.automation.workContracts && next.contracts.some(c => c.status === 'active')) {
+      const day = workOnContracts(next, activeProcessing);
+      next = day.state;
+      factoryKgLeft = day.kgLeft;
+      summary.contractWork = day.orders.filter(o => o.did.length).map(o => orderSummary(next, o));
+      for (const o of day.orders) if (o.problem) blockedReasons.add(`Order for ${buyerOf(next.contracts.find(c => c.id === o.contractId)!).name}: ${o.problem}`);
+    }
+    // Ginger meant for the mill has to dry further than ginger that is sold whole.
+    const bagAt = next.contracts.some(c => c.status === 'active' && c.product === 'powder') ? GRIND_MAX_MOISTURE : SAFE_MOISTURE;
+
     // Auto-bag safe dried ginger if enabled and workers are stationed
     if (activeProcessing > 0 && next.automation.autoBagRacks) {
-      const safeJobs = next.dryingJobs.filter(j => j.moisture <= SAFE_MOISTURE);
+      const safeJobs = next.dryingJobs.filter(j => j.moisture <= bagAt);
       const packaging = next.automation.bagPackaging ?? 'bulk';
       for (const job of safeJobs) {
         const kg = dryKgOf(job);
@@ -197,7 +248,7 @@ export function runAutomation(s: GameState, weather: Weather, rng: Rng) {
     } else if (activeProcessing <= 0) {
       blockedReasons.add('Auto-milling paused: no processing workers assigned.');
     } else {
-      let millCapacity = activeProcessing * MILL_KG_PER_WORKER;
+      let millCapacity = Math.min(factoryKgLeft, activeProcessing * MILL_KG_PER_WORKER);
       const millPkg = next.automation.millPackaging ?? 'sealed';
       const driedBatches = next.batches.filter(b => b.product === 'dried' && !b.reservedFor);
 
@@ -273,7 +324,7 @@ export function runAutomation(s: GameState, weather: Weather, rng: Rng) {
   }
 
   // 5. Export office: load the truck for any open contract that can be filled
-  if (next.automation.autoShip && next.upgrades.exportOffice) {
+  if (next.manager?.ship || (next.automation.autoShip && next.upgrades.exportOffice)) {
     for (const c of next.contracts.filter(k => k.status === 'active')) {
       const shipped = quickShip(next, c.id, true);
       if (shipped.contracts.find(k => k.id === c.id)?.status === 'shipping') {
@@ -289,6 +340,7 @@ export function runAutomation(s: GameState, weather: Weather, rng: Rng) {
     blockedReasons.add('Worker shortage: your field crew is helping on neighbouring farms, so nothing was planted, tended or harvested today.');
   }
   if (activeField > 0 && (next.automation.autoHarvest ?? true)) next = crewHarvest(next, activeField, summary, blockedReasons);
+  next = managerHarvest(next, summary, blockedReasons);
   if (activeField > 0) {
     let remainingCapacity = plantingCapacity(next, activeField);
 

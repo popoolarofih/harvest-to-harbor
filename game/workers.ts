@@ -1,4 +1,5 @@
 import { WAGE_PER_DAY } from './config';
+import { findHand } from './roster';
 import type { Rng } from './rng';
 import type { GameState, WorkerCandidate, WorkerLevel, WorkerProfile, WorkerRole, WorkerTrait } from './types';
 
@@ -43,48 +44,18 @@ export const LEVEL_REQUIREMENTS: Record<WorkerLevel, { minXp: number; nextLevel:
   master: { minXp: 400, nextLevel: null, wageMult: 2.2, bonusMult: 1.7 },
 };
 
-const KADUNA_NAMES = [
-  'Ibrahim Danladi', 'Blessing Okafor', 'Yakubu Audu', 'Zainab Bello', 'Emmanuel Eze',
-  'Amina Garba', 'Chinedu Aliyu', 'Grace Bitrus', 'Musa Sani', 'Folake Adeleke',
-  'Sunday Bako', 'Halima Mohammed', 'Daniel Dung', 'Fatima Shehu', 'Victor Yohanna',
-];
-
-const BIOS: Record<WorkerRole, string[]> = {
-  general: [
-    'Experienced seasonal worker from Manchok with 5 years in Southern Kaduna ginger fields.',
-    'Hardworking labourer from Zonkwa, skilled in ridge tilling and harvesting.',
-  ],
-  agronomist: [
-    'Graduate of Samaru College of Agriculture, specializing in ginger rhizome pathogen suppression.',
-    'Former extension officer with Ahmadu Bello University, expert in Pythium soft rot diagnosis.',
-  ],
-  tillageSpecialist: [
-    'Master tractor and oxen operator who knows how to break clay pans without destroying topsoil.',
-    'Soil technician skilled in contour bunding and erosion control on sloping fields.',
-  ],
-  masterProcessor: [
-    'Veteran drying yard supervisor from Kachia, master of slicing thickness and moisture control.',
-    'Industrial food processing technician with 8 years operating hammer mills and solar dryers.',
-  ],
-  logisticsCaptain: [
-    'Former long-haul driver on the Kaduna-Lagos expressway, knows every checkpoint and detour.',
-    'Port clearance expediter from Apapa with contacts across export customs inspection bays.',
-  ],
-};
-
 const ROLES: WorkerRole[] = ['general', 'agronomist', 'tillageSpecialist', 'masterProcessor', 'logisticsCaptain'];
 const TRAITS: WorkerTrait[] = ['rainReader', 'carefulHandler', 'mechanic', 'stamina'];
 
-export function createWorkerCandidate(rng: Rng, id: number): WorkerCandidate {
-  const name = rng.pick(KADUNA_NAMES);
-  const role = rng.pick(ROLES);
+export function createWorkerCandidate(rng: Rng, id: number, taken: readonly string[] = []): WorkerCandidate {
+  const who = rng.next();
+  const { name, bio, role } = findHand(rng.pick(ROLES), who, taken);
   const trait = rng.pick(TRAITS);
   const level: WorkerLevel = rng.chance(0.05) ? 'master' : rng.chance(0.2) ? 'experienced' : 'rookie';
   const baseWage = WAGE_PER_DAY;
   const dailyWage = Math.round(baseWage * LEVEL_REQUIREMENTS[level].wageMult * (role === 'general' ? 1 : 1.25));
   const hireCost = Math.round(dailyWage * (level === 'master' ? 8 : level === 'experienced' ? 5 : 3));
-  const bios = BIOS[role];
-  const bio = rng.pick(bios);
+  rng.next(); // Bios used to be drawn here. Keeping the draw leaves weather in existing seeds unchanged.
 
   return {
     id,
@@ -101,7 +72,7 @@ export function createWorkerCandidate(rng: Rng, id: number): WorkerCandidate {
 export function generateInitialCandidates(rng: Rng, count = 4): WorkerCandidate[] {
   const candidates: WorkerCandidate[] = [];
   for (let i = 1; i <= count; i++) {
-    candidates.push(createWorkerCandidate(rng, i));
+    candidates.push(createWorkerCandidate(rng, i, candidates.map(c => c.name)));
   }
   return candidates;
 }

@@ -145,6 +145,8 @@ export interface AutomationSettings {
   millPackaging: Packaging;
   /** Set eligible stock aside for active contracts each morning. */
   autoReserve: boolean;
+  /** Factory hands make what signed contracts still need, nearest deadline first. */
+  workContracts: boolean;
   /** Export office: load the truck as soon as an open contract has enough qualifying stock. */
   autoShip?: boolean;
 }
@@ -173,6 +175,10 @@ export interface AutomationSummary {
   reservedKg?: number;
   /** Contracts the export office dispatched this morning. */
   shippedContracts?: number;
+  /** What the factory hands made for each signed contract. */
+  contractWork?: string[];
+  /** The farm manager's summary of the morning. */
+  managerNote?: string;
   /** Plain-language reasons automated jobs could not run this morning. */
   blocked?: string[];
 }
@@ -429,11 +435,21 @@ export interface AdventureState {
   lastRaceDay: number; bestRace: number | null;
   lastCraneDay: number; bestCrane: number;
 }
+export type ManagerId = 'rakiya' | 'terkimbi' | 'comfort' | 'dele';
+export interface ManagerState {
+  id: ManagerId; sinceDay: number;
+  /** Naira the manager must leave untouched when spending on the farm. */
+  keepCash: number;
+  /** Replant empty beds, call in day labourers, and send filled orders. */
+  plant: boolean; dayLabour: boolean; ship: boolean;
+}
 export interface EstateState { owned: string[] }
 
 export interface GameState {
   adventure: AdventureState;
   estate: EstateState;
+  /** Runs the farm each morning, if you have hired one. */
+  manager: ManagerState | null;
   day: number; cash: number; energy: number; xp: number; reputation: number; level: number;
   /** Seeded RNG state. All randomness flows through it so a run is reproducible. */
   rng: number;
