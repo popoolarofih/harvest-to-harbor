@@ -4,14 +4,16 @@ import { restoreGame, type SaveFile, type SaveMeta } from '../game/save';
 import * as sim from '../game/simulation';
 import { TUTORIAL_START, signalsBetween, skipStep, stepTutorial, type TutorialProgress } from '../game/tutorial';
 import type { AutomationSettings, CompoundSiteId, CropType, FerryChoice, GameState, Haulage, Packaging, PrepChoices, PrepMethod, SeedTier } from '../game/types';
-import { playAction, speak } from '../lib/audio';
+import { playAction, playReward, speak } from '../lib/audio';
 
-export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'journal';
-export type StationId = 'tank' | 'shed' | 'warehouse' | 'office' | 'truck' | 'signboard';
+export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'explore' | 'estate' | 'journal';
+export type StationId = 'tank' | 'shed' | 'warehouse' | 'office' | 'truck' | 'signboard' | 'bus' | 'portBus' | 'portOffice';
+/** Which 3D scene the player is standing in: any farm, or the harbour in Lagos. */
+export type Place = 'farm' | 'port';
 /** Something in the world the player can walk up to and use. */
-export type Target = { kind: 'plot'; id: number } | { kind: 'station'; id: StationId } | { kind: 'npc'; id: sim.NpcId };
+export type Target = { kind: 'plot'; id: number } | { kind: 'station'; id: StationId } | { kind: 'npc'; id: sim.PersonId };
 /** A short-lived visual cue for the 3D scene (splash, pump jet, harvest...). */
-export interface Fx { kind: 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'ship'; plot?: number; at: number }
+export interface Fx { kind: 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'press' | 'distil' | 'ship'; plot?: number; at: number }
 
 interface UiState {
   selectedPlot: number | null;
@@ -19,7 +21,7 @@ interface UiState {
   reportSeenDay: number;
   panel: Panel;
   nearby: Target | null;
-  talkingTo: sim.NpcId | null;
+  talkingTo: sim.PersonId | null;
   tankOpen: boolean;
   fx: Fx | null;
   /** Saved with the game (see game/save.ts) so an unfinished tutorial resumes after a reload. */
@@ -27,6 +29,10 @@ interface UiState {
   customizingProfile: boolean;
   /** Which farm the player is standing on: undefined = the home farm. Not saved; a reload starts at home. */
   site: CompoundSiteId | undefined;
+  /** Not saved: a reload always starts on the farm. */
+  place: Place;
+  riding: boolean;
+  craneGame: boolean;
 }
 
 interface Actions {
@@ -47,6 +53,7 @@ interface Actions {
   cover: (jobId: number) => void;
   bag: (jobId: number, packaging: Packaging) => void;
   grind: (batchId: number, packaging: Packaging) => void;
+  runRecipe: (batchId: number, recipe: sim.RecipeId) => void;
   accept: (contractId: number) => void;
   decline: (contractId: number) => void;
   dispatch: (contractId: number, haulage: Haulage, insured: boolean) => void;
@@ -95,6 +102,19 @@ interface Actions {
   leaseCompound: (site: CompoundSiteId) => void;
   /** Repack what's needed and load the truck for a contract in one click. */
   quickShip: (contractId: number) => void;
+  chat: (id: sim.PersonId, reply: number) => void;
+  gift: (id: sim.PersonId) => void;
+  startExpedition: (id: string) => void;
+  chooseExpedition: (choice: number) => void;
+  finishExpedition: () => void;
+  collectRelic: (id: string) => void;
+  finishRace: (seconds: number) => void;
+  finishCrane: (score: number) => void;
+  setCraneGame: (open: boolean) => void;
+  buyEstate: (id: sim.EstateId) => void;
+  toggleRide: () => void;
+  /** Ride the bus between Kafanchan Junction and Lagos port. */
+  goTo: (place: Place) => void;
   /** Go to another farm you own (undefined = home). */
   travel: (site: CompoundSiteId | undefined) => void;
 }
@@ -107,7 +127,7 @@ export const gameOf = (s: Store): GameState => Object.fromEntries(GAME_KEYS.map(
 export const metaOf = (s: Store): SaveMeta => ({ reportSeenDay: s.reportSeenDay, tutorial: s.tutorial });
 
 /** UI state for a game that is just starting or resuming: nothing open, nothing selected. */
-const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined });
+const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false });
 
 const sameTarget = (a: Target | null, b: Target | null) => a?.kind === b?.kind && a?.id === b?.id;
 
@@ -142,6 +162,7 @@ export const useGameStore = create<Store>((set, get) => {
     process: (batchId, choices) => act('process', s => sim.startProcessing(s, batchId, choices)),
     cover: jobId => apply(s => sim.toggleCover(s, jobId)),
     bag: (jobId, packaging) => apply(s => sim.finishDrying(s, jobId, packaging)),
+    runRecipe: (batchId, recipe) => act(({ mill: 'grind', oilPress: 'press', still: 'distil' } as const)[sim.RECIPES[recipe].needs], s => sim.runRecipe(s, batchId, recipe)),
     grind: (batchId, packaging) => act('grind', s => sim.grindBatch(s, batchId, packaging)),
     accept: id => apply(s => sim.acceptContract(s, id)),
     decline: id => apply(s => sim.declineContract(s, id)),
@@ -183,25 +204,42 @@ export const useGameStore = create<Store>((set, get) => {
     buyCompound: site => apply(s => sim.buyCompound(s, site)),
     leaseCompound: site => apply(s => sim.leaseCompoundLand(s, site)),
     quickShip: contractId => act('ship', s => sim.quickShip(s, contractId)),
+    chat: (id, reply) => apply(s => sim.chatWith(s, id, reply)),
+    gift: id => apply(s => sim.giveGift(s, id)),
+    startExpedition: id => apply(s => sim.startExpedition(s, id)),
+    chooseExpedition: choice => apply(s => sim.chooseExpedition(s, choice)),
+    finishExpedition: () => apply(sim.finishExpedition),
+    collectRelic: id => { playReward(); apply(s => sim.collectRelic(s, id)); },
+    finishRace: seconds => { playReward(); apply(s => sim.finishRace(s, seconds)); },
+    finishCrane: score => apply(s => sim.finishCrane(s, score)),
+    setCraneGame: craneGame => set({ craneGame }),
+    buyEstate: id => { const before = get().estate; apply(s => sim.buyEstate(s, id)); if (get().estate !== before) playReward(); },
+    toggleRide: () => set(s => (!s.estate.owned.includes('okada') ? { toast: 'Buy an okada in the Estate tab to ride.' } : s.place === 'port' ? { toast: 'No okadas on the quay.' } : { riding: !s.riding })),
+    goTo: place => set({ place, site: undefined, riding: false, selectedPlot: null, talkingTo: null, tankOpen: false, nearby: null, panel: 'farm', toast: place === 'port' ? 'Welcome to Apapa Port, Lagos.' : 'Back at Kafanchan Junction.' }),
     travel: site => set(s => {
       if (site && !(s.compounds ?? []).some(c => c.site === site)) return {};
       const name = site ? sim.compoundSite(site).name : s.profile.farmName;
-      return { site, selectedPlot: null, talkingTo: null, tankOpen: false, nearby: null, panel: 'farm', toast: `Arrived at ${name}.` };
+      return { site, place: 'farm', riding: false, selectedPlot: null, talkingTo: null, tankOpen: false, nearby: null, panel: 'farm', toast: `Arrived at ${name}.` };
     }),
     // Called every frame by the player: only touch the store when the target actually changes,
     // otherwise every subscriber (the whole HUD) would re-render at 60 fps.
     setNearby: t => { if (!sameTarget(get().nearby, t)) set({ nearby: t }); },
     interact: t => set(s0 => {
-      if (t.kind === 'npc' && s0.talkingTo !== t.id) speak(t.id, sim.NPC_QUIPS[t.id]);
+      if (t.kind === 'npc' && s0.talkingTo !== t.id) speak(t.id, sim.isNpc(t.id) ? sim.NPC_QUIPS[t.id] : sim.person(t.id).quip);
       const closed = { selectedPlot: null, talkingTo: null, tankOpen: false, customizingProfile: false };
       if (t.kind === 'plot') return { ...closed, selectedPlot: t.id };
-      if (t.kind === 'npc') return { ...sim.talkTo(get(), t.id), ...closed, talkingTo: t.id };
+      if (t.kind === 'npc') return { ...(sim.isNpc(t.id) ? sim.talkTo(get(), t.id) : {}), ...closed, talkingTo: t.id };
       if (t.id === 'tank') return { ...closed, tankOpen: true };
       if (t.id === 'signboard') return { ...closed, customizingProfile: true };
-      const panel: Record<Exclude<StationId, 'tank' | 'signboard'>, Panel> = { shed: 'storage', warehouse: 'storage', office: 'business', truck: 'trade' };
+      if (t.id === 'bus' || t.id === 'portBus') {
+        const place: Place = t.id === 'bus' ? 'port' : 'farm';
+        queueMicrotask(() => get().goTo(place));
+        return closed;
+      }
+      const panel: Record<Exclude<StationId, 'tank' | 'signboard' | 'bus' | 'portBus'>, Panel> = { shed: 'storage', warehouse: 'storage', office: 'business', truck: 'trade', portOffice: 'trade' };
       return { ...closed, panel: panel[t.id] };
     }),
-    closeOverlays: () => set({ selectedPlot: null, talkingTo: null, tankOpen: false, panel: 'farm', lastInspection: null, story: null, customizingProfile: false }),
+    closeOverlays: () => set({ selectedPlot: null, talkingTo: null, tankOpen: false, panel: 'farm', lastInspection: null, story: null, customizingProfile: false, craneGame: false }),
   };
 });
 

@@ -14,6 +14,8 @@ export const player = {
   goalTarget: null as Target | null,
   /** Seconds left in a one-shot action animation (watering, harvesting...). */
   busy: 0,
+  /** Current ground speed, so the okada pulls away and brakes instead of snapping. */
+  speed: 0,
 };
 
 export const ZOOM_MIN = 0.55, ZOOM_MAX = 1.7;
@@ -32,6 +34,9 @@ export const view = {
   yaw: 0,
   /** The eased heading the camera is actually at this frame. Movement and world prompts follow this one. */
   yawNow: 0,
+  /** Camera height angle in radians: near 0 looks across the land to the hills, 1.2 is almost straight down. */
+  pitch: 0.7,
+  pitchNow: 0.7,
   /** Taps are ignored until this timestamp (ms) so the end of a pinch doesn't also walk the player. */
   ignoreTapsUntil: 0,
   /** Camera mode: follow the farmer or freely inspect the whole farm. */
@@ -59,6 +64,12 @@ export function zoomBy(factor: number) {
 /** Free rotation (mouse drag, two-finger twist). */
 export function rotateBy(radians: number) {
   view.yaw += radians;
+}
+
+export const PITCH_MIN = 0.2, PITCH_MAX = 1.2;
+/** Tilt the camera up toward the horizon (negative) or down toward the ground. */
+export function tiltBy(radians: number) {
+  view.pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, view.pitch + radians));
 }
 
 /** Turn to the next 45 degree heading: dir -1 turns the world anticlockwise, +1 clockwise. */

@@ -55,7 +55,7 @@ test('first-time player: title, story intro, tutorial, autosave', async ({ page 
   // Nothing is planted, so after skipping "Plant ginger" the inspect and water steps don't apply and are passed over.
   for (let i = 0; i < 4; i++) await button(page, 'Skip step').click();
   await expect(tutorialCard(page)).toContainText('End the day');
-  await expect(page.locator('[data-tut=end-day]')).toHaveCSS('box-shadow', /255, 210, 90/);
+  await expect(page.locator('[data-tut=end-day]')).toHaveCSS('box-shadow', /22, 163, 74/);
   await button(page, 'Storage').first().click(); // not the requested action
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(tutorialCard(page)).toContainText('End the day');
@@ -203,9 +203,13 @@ test('mobile: touch hints, tutorial and HUD fit a phone screen', async ({ browse
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await startSeason(page, true);
+  // On a phone the card starts as a small pill; tap it to read the step, and again to put it away.
+  await expect(tutorialCard(page)).toBeVisible();
+  await tutorialCard(page).tap();
   await expect(tutorialCard(page).locator('.hint-touch')).toBeVisible();
   await expect(tutorialCard(page).locator('.hint-mouse')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await button(page, 'Collapse panel').tap();
   await page.locator('[data-tut=end-day]').tap();
   await expect(page.locator('.stat', { hasText: 'Day' }).locator('b')).toHaveText('2');
   await context.close();

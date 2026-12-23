@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: 'How Harvest to Harbor, an educational farming and export game, handles your information.',
 };
 
-const EFFECTIVE = '19 October 2026';
+const EFFECTIVE = '23 December 2026';
 // TODO(owner): replace with the address players, parents and schools should write to.
 const CONTACT = 'the contact address published with this game';
 
@@ -22,8 +22,8 @@ export default function PrivacyPage() {
         <section className="legal-summary">
           <h2>The short version</h2>
           <ul>
-            <li>There are <b>no accounts</b>, no sign-up and no real-money purchases.</li>
-            <li>Your farm is saved <b>only in your own browser</b>. We never receive it.</li>
+            <li>You can play everything <b>without an account</b>. There are no real-money purchases.</li>
+            <li>Your farm is saved <b>in your own browser</b>. We receive a copy only if you choose to sign in and turn on cloud save.</li>
             <li>There are <b>no ads, no analytics and no tracking cookies</b>.</li>
             <li>The game loads its typefaces from Google Fonts, which means Google sees your IP address when the page loads.</li>
           </ul>
@@ -40,13 +40,14 @@ export default function PrivacyPage() {
 
         <section>
           <h2>2. Information stored on your device</h2>
-          <p>To let you continue where you left off, the game uses your browser&apos;s <i>local storage</i>. This stays on your device and is never sent to us:</p>
+          <p>To let you continue where you left off, the game uses your browser&apos;s <i>local storage</i>. This stays on your device unless you turn on cloud save (section 3):</p>
           <table className="legal-table">
             <thead><tr><th>Stored item</th><th>What it holds</th><th>Why</th></tr></thead>
             <tbody>
               <tr><td><code>h2h.save</code></td><td>Your farm: day, money, crops, stock, contracts, workers, level, and the names you typed for your farmer, farm and export brand.</td><td>So you can press <i>Continue Farming</i>.</td></tr>
               <tr><td><code>h2h.save.unreadable</code></td><td>A backup copy of a save that could not be opened (only if that ever happens).</td><td>So a damaged save is never lost; you can download it from the title screen.</td></tr>
-              <tr><td><code>h2h.settings</code></td><td>Sound, music volume, reduced motion and screen orientation choices.</td><td>So your settings stick between visits.</td></tr>
+              <tr><td><code>h2h.cloud</code></td><td>Your account ID and the time of the last shared save (only if you turn on cloud save).</td><td>So the game knows which copy of your farm is newer.</td></tr>
+              <tr><td><code>h2h.settings</code></td><td>Sound, music volume, graphics, reduced motion and screen orientation choices.</td><td>So your settings stick between visits.</td></tr>
             </tbody>
           </table>
           <p>
@@ -58,7 +59,15 @@ export default function PrivacyPage() {
         <section>
           <h2>3. Information we collect</h2>
           <p>
-            We do not collect personal information through the game. We do not run analytics, advertising, fingerprinting or tracking cookies,
+            If you play without signing in, we do not collect personal information through the game.
+          </p>
+          <p>
+            <b>Cloud save (optional).</b> If you sign in with Google, we store your account ID, email address, and the name and profile picture address
+            that Google shares when you sign in, together with a copy of your farm save. We use them only to give your farm back to you on your other
+            devices. Other players cannot see any of it. You can delete it at any time (section 6).
+          </p>
+          <p>
+            We do not run analytics, advertising, fingerprinting or tracking cookies,
             and the game does not ask for your location, camera, microphone or contacts.
           </p>
         </section>
@@ -72,6 +81,10 @@ export default function PrivacyPage() {
             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.
           </p>
           <p>
+            <b>Google Firebase.</b> Cloud save uses Firebase Authentication and Cloud Firestore, run by Google, to sign you in and store your farm.
+            Firebase is contacted only once you open the cloud save option.
+          </p>
+          <p>
             <b>Hosting.</b> The company that hosts this website may keep standard server logs (such as IP address, time and page requested) for a short
             period to keep the service secure and working. These logs are not used to identify players.
           </p>
@@ -80,8 +93,8 @@ export default function PrivacyPage() {
         <section>
           <h2>5. Children and schools</h2>
           <p>
-            Harvest to Harbor is suitable for students and is designed so that no personal information is needed to play. Because nothing is sent to us,
-            we do not knowingly collect personal information from children. Teachers and parents who have questions can contact us using the details below.
+            Harvest to Harbor is suitable for students and is designed so that no personal information is needed to play. Cloud save is optional and
+            is meant for players old enough to manage their own Google account, or with a parent&apos;s or school&apos;s permission. Teachers and parents who have questions can contact us using the details below.
           </p>
         </section>
 
@@ -90,6 +103,7 @@ export default function PrivacyPage() {
           <ul>
             <li><b>Start over:</b> choose <i>Start New Season</i> to replace your saved farm.</li>
             <li><b>Delete everything:</b> clear this site&apos;s data in your browser settings (often under <i>Privacy</i> → <i>Site data</i> or <i>Cookies and site data</i>). This removes the save and settings permanently.</li>
+            <li><b>Delete your cloud save:</b> open <i>Settings</i> → <i>Cloud save</i> → <i>Delete my cloud save and account</i>. This removes the online farm and your sign-in record.</li>
             <li><b>Play without saving:</b> in a private or incognito window, nothing is kept after you close it.</li>
           </ul>
         </section>
@@ -97,7 +111,7 @@ export default function PrivacyPage() {
         <section>
           <h2>7. Security</h2>
           <p>
-            Your save never leaves your device, so it is only as private as the device itself. On a shared or school computer, anyone using the same
+            The save in your browser is only as private as the device itself. A cloud save can be read only by the account that made it. On a shared or school computer, anyone using the same
             browser profile can continue your farm. Clear the site data when you finish if that matters to you.
           </p>
         </section>
@@ -105,7 +119,7 @@ export default function PrivacyPage() {
         <section>
           <h2>8. Changes to this policy</h2>
           <p>
-            If the game ever starts collecting information (for example, online accounts or leaderboards), we will update this page and the effective
+            If the game ever starts collecting anything else (for example, public leaderboards), we will update this page and the effective
             date before that change goes live, and explain it in plain language.
           </p>
         </section>

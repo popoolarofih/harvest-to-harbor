@@ -21,11 +21,17 @@ const ATLANTIC: LL[] = [[0, 3], [-10, 4], [-19, 14], [-20, 28], [-12, 40]];
 const SEA_ROUTES: Record<string, LL[]> = {
   Felixstowe: [LAGOS, ...ATLANTIC, [-7, 48], [-2, 50], [1.3, 51.9]],
   Rotterdam: [LAGOS, ...ATLANTIC, [-7, 48], [-2, 50], [3, 52], [4.4, 51.9]],
+  Marseille: [LAGOS, ...ATLANTIC.slice(0, -1), [-10, 36], [-5.6, 36], [2, 39], [5.4, 43.3]],
   Hamburg: [LAGOS, ...ATLANTIC, [-7, 48], [-2, 50], [4, 53], [8, 54], [9.9, 53.5]],
   'Jebel Ali': [LAGOS, [0, 3], [-10, 4], [-19, 14], [-20, 28], [-10, 36], [-5.6, 36], [10, 37.5], [32.3, 31.5], [33.5, 27], [43, 12.5], [51, 13], [58, 22], [56.5, 26], [55, 25]],
   Savannah: [LAGOS, [-10, 4], [-25, 10], [-50, 20], [-75, 30], [-81, 32]],
 };
 const DOMESTIC_STOPS: Record<string, number> = { Abuja: 2, Lagos: 5 };
+/** Buyers off the Lagos road. */
+const NORTH_ROADS: Record<string, typeof ROAD> = {
+  Kano: [ROAD[0], { name: 'Kaduna', at: [7.4, 10.5] }, { name: 'Zaria', at: [7.7, 11.1] }, { name: 'Kano', at: [8.5, 12] }],
+  Jos: [ROAD[0], { name: 'Jos', at: [8.9, 9.9] }],
+};
 // Matches journeyProgress(): road is the first 25% of an export journey, port the next 10%.
 const ROAD_SHARE = 0.25, LAND_SHARE = 0.35;
 
@@ -70,7 +76,7 @@ export default function JourneyMap({ shipment, buyer }: { shipment: Shipment; bu
 
   if (buyer.domestic || progress <= LAND_SHARE) {
     const p = projector([2, 4, 15, 14.2], W, H);
-    const stops = buyer.domestic ? ROAD.slice(0, DOMESTIC_STOPS[buyer.port] ?? ROAD.length) : ROAD;
+    const stops = buyer.domestic ? NORTH_ROADS[buyer.port] ?? ROAD.slice(0, DOMESTIC_STOPS[buyer.port] ?? ROAD.length) : ROAD;
     const line = stops.map(s => p(s.at));
     const marker = along(line, buyer.domestic ? progress : progress / ROAD_SHARE);
     const atPort = !buyer.domestic && progress >= ROAD_SHARE;

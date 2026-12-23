@@ -3,6 +3,9 @@ import { useState } from 'react';
 import { STARTING_CASH, currentMission, money, titleFor } from '../game/simulation';
 import { readUnreadable, useSaveStatus } from '../stores/persistence';
 import { continueGame, startNewSeason, useSession } from '../stores/session';
+import { cloudConfigured } from '../lib/firebase';
+import { useCloud } from '../stores/cloud';
+import { CloudSave } from './hud/CloudSave';
 import { ConfirmDialog, HowToPlay, SettingsPanel, savedLabel } from './hud/Menus';
 
 /** Offers the unreadable save as a file, so it isn't lost even if the player starts over. */
@@ -18,7 +21,8 @@ function downloadUnreadable() {
 export default function TitleScreen() {
   const phase = useSession(s => s.phase), save = useSession(s => s.save);
   const savedAt = useSaveStatus(s => s.savedAt);
-  const [dialog, setDialog] = useState<'confirm' | 'help' | 'settings' | null>(null);
+  const cloudUser = useCloud(s => s.user);
+  const [dialog, setDialog] = useState<'confirm' | 'help' | 'settings' | 'cloud' | null>(null);
   // During 'boot' (server render and hydration) storage hasn't been read, so nothing is clickable yet.
   const ready = phase === 'title';
   const ok = save?.kind === 'ok' ? save.save : null;
@@ -61,24 +65,34 @@ export default function TitleScreen() {
             <strong>Start New Season</strong>
             {!ok && <small>{money(STARTING_CASH)} and two hectares near Kafanchan</small>}
           </button>
+          {cloudConfigured && <button className="action" onClick={() => setDialog('cloud')} disabled={!ready}><strong>{cloudUser ? 'Cloud save is on' : 'Save to the cloud'}</strong><small>{cloudUser ? cloudUser.email : 'Play the same farm on any device'}</small></button>}
           <div className="title-row">
             <button className="action" onClick={() => setDialog('help')} disabled={!ready}><strong>How to Play</strong></button>
             <button className="action" onClick={() => setDialog('settings')} disabled={!ready}><strong>Settings</strong></button>
           </div>
         </div>
         <small className="title-foot">
-          Progress saves automatically to this browser. Nothing is sent to us. <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
+          Progress saves automatically to this browser{cloudUser ? ' and to your cloud save.' : '. Nothing is sent to us.'} <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
         </small>
       </div>
 
       {dialog === 'confirm' && (
         <ConfirmDialog title="Start a new season?" confirm="Start new season" danger onCancel={() => setDialog(null)} onConfirm={() => { setDialog(null); startNewSeason(); }}>
           {ok
-            ? <p>Your current farm (day {ok.game.day}, {money(ok.game.cash)}, level {ok.game.level}) will be replaced. This can&apos;t be undone.</p>
+            ? <p>Your current farm (day {ok.game.day}, {money(ok.game.cash)}, level {ok.game.level}) will be replaced{cloudUser ? ', here and in the cloud' : ''}. This can&apos;t be undone.</p>
             : <p>The unreadable save stays backed up on this device, and you can still download it from this screen.</p>}
         </ConfirmDialog>
       )}
       {dialog === 'help' && <HowToPlay onClose={() => setDialog(null)} />}
+      {dialog === 'cloud' && (
+        <div className="modal-backdrop" onClick={() => setDialog(null)}>
+          <div className="modal settings" role="dialog" aria-modal="true" aria-label="Cloud save" onClick={e => e.stopPropagation()}>
+            <button className="close" onClick={() => setDialog(null)}>✕ Close</button>
+            <h2>Cloud save</h2>
+            <CloudSave />
+          </div>
+        </div>
+      )}
       {dialog === 'settings' && <SettingsPanel onClose={() => setDialog(null)} />}
     </div>
   );

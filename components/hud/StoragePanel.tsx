@@ -1,11 +1,11 @@
 'use client';
 import { useState } from 'react';
 import {
-  BUYERS, CUT, DEFAULT_PREP, GRIND_MAX_MOISTURE, GRIND_YIELD, PACKAGING, SAFE_MOISTURE, SORT, WASH, WEATHER_INFO,
-  checkSale, dryKgOf, getInputPriceTrend, getInputUnitPrice, gradeForBatch, gradeLabel, grindCost, isExportReady, money, packagingCost, prepPlan, previewPurchase, rackCapacity, rackLoadKg, rackSpaceKg,
-  storedKg, valueOptions, warehouseCapacity, buyerOf, isReservedNow, type InputItem,
+  BUYERS, CUT, DEFAULT_PREP, GRIND_MAX_MOISTURE, GRIND_YIELD, PACKAGING, PRODUCTS, RECIPES, SAFE_MOISTURE, SORT, UPGRADES, WASH, WEATHER_INFO,
+  checkSale, dryKgOf, formatKg, recipePlan, getInputPriceTrend, getInputUnitPrice, gradeForBatch, gradeLabel, grindCost, isExportReady, money, packagingCost, prepPlan, previewPurchase, rackCapacity, rackLoadKg, rackSpaceKg,
+  storedKg, valueOptions, warehouseCapacity, buyerOf, isReservedNow, upgradeBlocked, type InputItem, type RecipeId,
 } from '../../game/simulation';
-import type { Batch, CutStyle, Packaging, PrepChoices, SortLevel, WashMethod } from '../../game/types';
+import type { Batch, CutStyle, Packaging, PrepChoices, Product, SortLevel, WashMethod } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Tip } from './Menus';
 import { GRADE_TIP } from './PlotPanel';
@@ -148,15 +148,56 @@ function PackButtons({ kg, onPick, verb }: { kg: number; onPick: (p: Packaging) 
   );
 }
 
+/** One button per recipe that starts from this batch, or what to buy to unlock it. */
+function RecipeButtons({ batch, ids }: { batch: Batch; ids: RecipeId[] }) {
+  const s = useGameStore();
+  if (isReservedNow(s, batch)) return null;
+  const owned = ids.filter(id => s.upgrades[RECIPES[id].needs]), missing = ids.filter(id => !s.upgrades[RECIPES[id].needs]);
+  return <>
+    {owned.length > 0 && <div className="action-grid">
+      {owned.map(id => {
+        const plan = recipePlan(s, batch, id);
+        return (
+          <button key={id} className="action" disabled={s.cash < plan.cost} onClick={() => s.runRecipe(batch.id, id)} title={RECIPES[id].blurb}>
+            <strong>⚙ {RECIPES[id].label}</strong>
+            <small>{plan.out.map(o => `${formatKg(o.kg)} ${PRODUCTS[o.product].label.toLowerCase()}`).join(' + ')}</small>
+            <small>Costs {money(plan.cost)} · worth about {money(plan.value)}{plan.damp ? ' · damp: lower quality' : ''}</small>
+          </button>
+        );
+      })}
+    </div>}
+    {missing.map(id => {
+      const need = RECIPES[id].needs, lock = upgradeBlocked(s, need);
+      return <small key={id} className="muted recipe-hint">{RECIPES[id].label}: needs a {UPGRADES[need].label.toLowerCase()} (Business, {money(UPGRADES[need].cost)}{lock ? `, ${lock.toLowerCase()}` : ''}).</small>;
+    })}
+  </>;
+}
+
+/** Soya goods and ginger oil: a name, what can be made from it, and who buys it. */
+function GoodsBatch({ b, recipes = [] }: { b: Batch; recipes?: RecipeId[] }) {
+  const s = useGameStore();
+  const p = PRODUCTS[b.product];
+  return (
+    <div className="batch">
+      <div className="batch-head"><b>{p.icon} {p.label} #{b.id} · {formatKg(b.kg)}</b>{gradeChip(b)}</div>
+      <small className="muted">Quality {Math.round(b.quality)}/100 · {p.liquid ? 'sealed drums' : `moisture ${b.moisture.toFixed(1)}%`} · market {money(s.market[b.product])}/kg <button className="link" onClick={() => s.inspectBatch(b.id)}>Inspect</button></small>
+      {recipes.length > 0 && <RecipeButtons batch={b} ids={recipes} />}
+      <BuyerButtons batch={b} />
+    </div>
+  );
+}
+
 export default function StoragePanel() {
   const s = useGameStore();
   const fresh = s.batches.filter(b => b.product === 'fresh'), dried = s.batches.filter(b => b.product === 'dried'), powder = s.batches.filter(b => b.product === 'powder');
+  const of = (...ps: Product[]) => s.batches.filter(b => ps.includes(b.product));
+  const oil = of('gingerOil'), soya = of('soybean', 'soyFlour', 'soyOil', 'soyCake');
   const used = storedKg(s), cap = warehouseCapacity(s);
   return <>
     <div className="eyebrow">Storage & processing</div>
     <h2>From fresh ginger to export grade</h2>
     <div className="modal-row"><span>Warehouse</span><b className={used > cap ? 'warn' : ''}>{Math.round(used).toLocaleString()} / {cap.toLocaleString()} kg</b></div>
-    <div className="modal-row"><span>Facilities</span><b>Open racks{s.upgrades.solarDryer ? ' · Solar tunnel dryer' : ''}{s.upgrades.mill ? ' · Hammer mill' : ''}</b></div>
+    <div className="modal-row"><span>Facilities</span><b>Open racks{s.upgrades.solarDryer ? ' · Solar tunnel dryer' : ''}{s.upgrades.mill ? ' · Hammer mill' : ''}{s.upgrades.oilPress ? ' · Oil press' : ''}{s.upgrades.still ? ' · Steam distillery' : ''}</b></div>
 
     <h4>Fresh ginger <Tip text="Fresh ginger loses quality every day in storage. Sell it now, or process it: drying takes days and costs money, but dried ginger keeps and sells for far more per kilo." align="left" /></h4>
     {!fresh.length && <p className="muted">Nothing harvested yet.</p>}
@@ -199,6 +240,7 @@ export default function StoragePanel() {
             ))}
           </div>
         </> : !s.upgrades.mill && <small className="muted">Buy a hammer mill (Business) to turn this into powder.</small>}
+        <RecipeButtons batch={b} ids={['gingerOil']} />
         <BuyerButtons batch={b} />
       </div>
     ))}
@@ -212,6 +254,14 @@ export default function StoragePanel() {
         <BuyerButtons batch={b} />
       </div>
     ))}
+
+    <h4>Ginger oil <Tip text="Essential oil distilled from dried ginger. A tonne makes about 22 kg, worth more than the same ginger as powder. It keeps for months and takes almost no space." align="left" /></h4>
+    {!oil.length && <p className="muted">{s.upgrades.still ? 'No oil yet. Distil a dried batch.' : 'Needs a steam distillery.'}</p>}
+    {oil.map(b => <GoodsBatch key={b.id} b={b} />)}
+
+    <h4>Soya <Tip text="Sell soybeans as grain, mill them into flour, or press them into cooking oil and feed cake. Growing them also rests the soil after ginger." align="left" /></h4>
+    {!soya.length && <p className="muted">No soya in store. Plant soybean on any prepared bed.</p>}
+    {soya.map(b => <GoodsBatch key={b.id} b={b} recipes={b.product === 'soybean' ? ['soyFlour', 'soyOil'] : undefined} />)}
 
     <InputSuppliesShop />
   </>;

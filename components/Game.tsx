@@ -6,9 +6,14 @@ import { currentStep } from '../game/tutorial';
 import { useGameStore, type Panel } from '../stores/gameStore';
 import { boot, setMusic, startNewSeason, useScreenTurn, useSession } from '../stores/session';
 import TitleScreen from './TitleScreen';
+import { installCloud } from '../stores/cloud';
+import { CloudConflict } from './hud/CloudSave';
+import { CraneGame, ExpeditionModal, Minimap, RaceHud } from './hud/Adventures';
 import BusinessPanel from './hud/BusinessPanel';
 import { CampaignJournal, MissionCard, StoryCard } from './hud/Campaign';
 import { CareerLadder, LevelUpCard, XpBar } from './hud/Career';
+import EstatePanel from './hud/EstatePanel';
+import ExplorePanel from './hud/ExplorePanel';
 import MarketPanel from './hud/MarketPanel';
 import { ConfirmDialog, GameMenu, SaveErrorBanner, SaveIndicator, Tip } from './hud/Menus';
 import { IntroStory, TutorialCard } from './hud/Onboarding';
@@ -25,7 +30,8 @@ import { enableAudio, playClick, setAudioPreferences } from '../lib/audio';
 import { useSettings } from '../stores/session';
 
 const FarmScene = dynamic(() => import('./FarmScene'), { ssr: false, loading: () => <div className="scene-loading">Preparing your farm...</div> });
-const TABS: [Panel, string][] = [['farm', 'Farm'], ['storage', 'Storage'], ['market', 'Market'], ['trade', 'Trade'], ['business', 'Business'], ['journal', 'Journal']];
+const TAB_ICONS: Record<Panel, string> = { farm: '🌱', storage: '📦', market: '📈', trade: '🚢', business: '🏢', estate: '🏡', explore: '🧭', journal: '📖' };
+const TABS: [Panel, string][] = [['farm', 'Farm'], ['storage', 'Storage'], ['market', 'Market'], ['trade', 'Trade'], ['business', 'Business'], ['estate', 'Estate'], ['explore', 'Explore'], ['journal', 'Journal']];
 const EVENT_LABEL = { priceCrash: '📉 Price crash', fuelSpike: '⛽ Fuel spike', workerShortage: '👷 Worker shortage' } as const;
 
 const TIPS = {
@@ -47,7 +53,7 @@ export default function Game() {
   // When the orientation setting disagrees with how the device is held, the whole game is turned with CSS.
   const turn = useScreenTurn(s => s.turn);
   // Storage is only read on the client, after hydration, so the server and first client render match.
-  useEffect(() => { boot(); }, []);
+  useEffect(() => { boot(); installCloud(); }, []);
   useEffect(() => {
     setAudioPreferences(music, effects, musicVolume, effectsVolume, ambience, voices);
   }, [music, effects, musicVolume, effectsVolume, ambience, voices]);
@@ -70,6 +76,7 @@ export default function Game() {
       <div className="canvas-wrap"><FarmScene /></div>
       {phase === 'playing' && <Hud />}
       {(phase === 'boot' || phase === 'title') && <TitleScreen />}
+      <CloudConflict />
       {phase === 'intro' && <IntroStory />}
     </div>
   );
@@ -116,7 +123,7 @@ function CameraControls() {
       </div>
       {inspecting && (
         <div className="inspect-banner">
-          <span>🔭 <strong>Inspection</strong>: WASD pan · Drag orbit · Scroll zoom</span>
+          <span>🔭 <strong>Inspection</strong>: WASD pan · Drag to turn and tilt · Scroll zoom</span>
           <button
             onClick={() => { setCameraMode('follow'); setInspecting(false); }}
             className="inspect-exit-btn"
@@ -154,7 +161,7 @@ function Hud() {
   const ready = s.plots.filter(p => p.status === 'ready' && p.compound === s.site);
   const readyElsewhere = s.plots.filter(p => p.status === 'ready' && p.compound !== s.site).length;
   const crewHarvests = (s.automation.fieldWorkers ?? 0) > 0 && (s.automation.autoHarvest ?? true);
-  const place = s.site ? compoundSite(s.site).place : 'Kafanchan';
+  const place = s.place === 'port' ? 'Apapa, Lagos' : s.site ? compoundSite(s.site).place : 'Kafanchan';
   const freshKg = s.batches.filter(b => b.product === 'fresh').reduce((a, b) => a + b.kg, 0);
   const driedKg = s.batches.filter(b => b.product === 'dried').reduce((a, b) => a + b.kg, 0);
   const nightly = dailyFixedCosts(s);
@@ -261,7 +268,7 @@ function Hud() {
               <div className="eyebrow desktop-only">Operations</div>
               <h3 className="desktop-only">Run the farm</h3>
               <p className="muted small desktop-only">
-                <span className="hint-mouse"><kbd>WASD</kbd> Move · <kbd>E</kbd> Interact · <kbd>Q</kbd>/<kbd>R</kbd> Turn · Scroll Zoom</span>
+                <span className="hint-mouse"><kbd>WASD</kbd> Move · <kbd>E</kbd> Interact · <kbd>Q</kbd>/<kbd>R</kbd> Turn{s.estate.owned.includes('okada') && <> · <kbd>F</kbd> Ride</>} · Scroll Zoom</span>
                 <span className="hint-touch">Tap to walk & interact · Pinch zoom</span>
               </p>
               <div className="action-grid">
@@ -269,6 +276,8 @@ function Hud() {
                 <button className="action" onClick={s.pump} disabled={s.water >= tankCapacity(s)}><strong>⛽ Pump borehole</strong><small className="desktop-only">Fill water tank</small></button>
                 <button className="action mobile-hide-dup" onClick={() => setPanel('storage')}><strong>📦 Storage</strong><small>{Math.round(freshKg)} kg fresh · {Math.round(driedKg)} kg dried</small></button>
                 <button className="action mobile-hide-dup" onClick={() => setPanel('business')}><strong>🏗 Business</strong><small>Workers, loans & upgrades</small></button>
+                {s.estate.owned.includes('okada') && s.place === 'farm' && <button className="action" onClick={s.toggleRide}><strong>🏍️ {s.riding ? 'Get off' : 'Ride okada'}</strong><small className="desktop-only">Get around faster</small></button>}
+                {s.place === 'port' && <button className="action" onClick={() => s.goTo('farm')}><strong>🚌 Bus home</strong><small className="desktop-only">Back to Kafanchan</small></button>}
                 <button className="action" onClick={() => setBulkModal(true)}><strong>🚜 Bulk operations</strong><small className="desktop-only">{(s.compounds ?? []).length ? 'Across all your farms' : 'Field automation'}</small></button>
               </div>
               {ready.length > 0 && (
@@ -296,7 +305,7 @@ function Hud() {
       </aside>
 
       <nav className="bottom">
-        {TABS.map(([id, label]) => <button key={id} className={`tab ${panel === id ? 'active' : ''}`} data-tut={id === 'storage' ? 'storage-tab' : undefined} onClick={() => setPanel(id)}>{label}</button>)}
+        {TABS.map(([id, label]) => <button key={id} className={`tab ${panel === id ? 'active' : ''}`} data-tut={id === 'storage' ? 'storage-tab' : undefined} onClick={() => setPanel(id)}><span aria-hidden>{TAB_ICONS[id]}</span>{label}</button>)}
       </nav>
 
       <CameraControls />
@@ -313,6 +322,8 @@ function Hud() {
                 {panel === 'market' && '📈 Market & Prices'}
                 {panel === 'trade' && '🚢 Trade & Logistics'}
                 {panel === 'business' && '🏢 Agribusiness Management'}
+                {panel === 'estate' && '🏡 Your Estate'}
+                {panel === 'explore' && '🧭 Explore'}
                 {panel === 'journal' && '📖 Farmer’s Journal'}
               </span>
               <button className="close modal-close-btn" onClick={() => setPanel('farm')} aria-label="Close panel">✕ Close</button>
@@ -322,6 +333,8 @@ function Hud() {
               {panel === 'market' && <MarketPanel />}
               {panel === 'trade' && <TradePanel />}
               {panel === 'business' && <BusinessPanel />}
+              {panel === 'estate' && <EstatePanel />}
+              {panel === 'explore' && <ExplorePanel />}
               {panel === 'journal' && <>
                 <div className="eyebrow">Farmer&apos;s journal</div>
                 <h2>Farm to Fortune</h2>
@@ -339,7 +352,11 @@ function Hud() {
           </div>
         </div>
       )}
+      <Minimap />
+      <RaceHud />
       <InspectionModal />
+      <ExpeditionModal />
+      <CraneGame />
       <StoryCard />
       <LevelUpCard />
       {bulkModal && <BulkActionsModal onClose={() => setBulkModal(false)} />}

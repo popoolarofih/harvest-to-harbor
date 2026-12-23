@@ -24,3 +24,8 @@ export * from './workers';
 export * from './ledger';
 export * from './endgame';
 export * from './lessons';
+export * from './people';
+export * from './expeditions';
+export * from './adventure';
+export * from './estate';
+export * from './estateData';

@@ -1,6 +1,7 @@
 import { BANK_LOANS, DEFAULT_PENALTY, EQUIPMENT_FINANCE, INSURANCE_PREMIUM, MAINTENANCE, UPGRADES, WAGE_PER_DAY, type UpgradeId } from './config';
 import { buyerOf, contractValue } from './contracts';
-import { applyUpgrade, compoundUpkeep, ownsUpgrade, upgradeBlocked } from './economy';
+import { applyUpgrade, compoundUpkeep, ownsUpgrade, upgradeBlocked, upgradeCost } from './economy';
+import { estateIncome } from './estateData';
 import { autoIrrigate } from './irrigation';
 import { recordLedgerEntry } from './ledger';
 import { lockedReason } from './levels';
@@ -46,7 +47,7 @@ export function financeUpgrade(s: GameState, id: UpgradeId): GameState {
   if (s.creditBlocked) return fail(s, 'No financing while you have a defaulted loan.');
   const no = upgradeBlocked(s, id);
   if (no) return fail(s, no);
-  const u = UPGRADES[id];
+  const u = { label: UPGRADES[id].label, cost: upgradeCost(s, id) };
   const down = Math.round(u.cost * EQUIPMENT_FINANCE.downPayment), financed = u.cost - down;
   if (s.cash < down) return fail(s, `You need ${money(down)} for the down payment.`);
   if (totalDebt(s) + financed > creditLimit(s)) return fail(s, `That would take you over your ${money(creditLimit(s))} credit limit.`);
@@ -155,7 +156,7 @@ export interface CashPoint { day: number; cash: number; note?: string }
  * contract payments in. Does not include sales you haven't made yet.
  */
 export function cashForecast(s: GameState, days = 30): CashPoint[] {
-  const burn = dailyFixedCosts(s);
+  const burn = dailyFixedCosts(s) - estateIncome(s.estate.owned);
   let cash = s.cash;
   const points: CashPoint[] = [{ day: s.day, cash }];
   for (let d = s.day + 1; d <= s.day + days; d++) {

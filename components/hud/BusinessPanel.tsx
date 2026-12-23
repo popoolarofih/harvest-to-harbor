@@ -7,7 +7,7 @@ import {
   loanBlocked, lockedReason, maintenanceCost, maxWorkers, money, ownsUpgrade, tankCapacity,
   totalDebt, totalWages, upgradeBlocked, warehouseCapacity, type CashPoint, type Packaging, type PrepMethod, type SeedTier,
   type UpgradeId, type WorkerCandidate, type WorkerProfile, PRESTIGE_DEFINITIONS,
-} from '../../game/simulation';
+  upgradeCost , plotsAt } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import ExpansionPanel from './ExpansionPanel';
 
@@ -523,17 +523,17 @@ export default function BusinessPanel() {
         <h4>Equipment & land</h4>
         <p className="muted small">As the business grows, money buys time: machines that do the heavy work, cut running costs, or make exporting simpler. New equipment unlocks as you level up. Every machine has a small daily running cost, so buy what you will use.</p>
         {(Object.keys(UPGRADES) as UpgradeId[]).map(id => {
-          const u = UPGRADES[id];
+          const u = UPGRADES[id], cost = upgradeCost(s, id);
           const owned = ownsUpgrade(s, id), blockedBy = upgradeBlocked(s, id);
           const locked = !owned && blockedBy?.startsWith('Unlocks');
           const level = id === 'warehouse' ? ` · ${warehouseCapacity(s).toLocaleString()} kg now` : id === 'tank' ? ` · ${tankCapacity(s).toLocaleString()} L now` : '';
           const financeLock = lockedReason(s, 'equipmentFinance');
           return (
             <div key={id} className={`upgrade ${locked ? 'locked' : ''}`}>
-              <div><b>{locked ? '🔒 ' : ''}{u.label}{owned ? (id === 'land' ? ' · leased' : ' · installed') : level}</b><small>{u.blurb} {money(u.cost)}.{locked ? ` ${blockedBy}.` : ''}</small></div>
+              <div><b>{locked ? '🔒 ' : ''}{u.label}{owned ? (id === 'land' ? ' · all leased' : ' · installed') : id === 'land' ? ` · ${plotsAt(s.plots).length} beds now` : level}</b><small>{u.blurb} {money(cost)}.{locked ? ` ${blockedBy}.` : ''}</small></div>
               <div className="btns">
-                {!owned && !locked && !financeLock && u.cost >= 200_000 && <button onClick={() => s.financeUpgrade(id)} title={`${Math.round(EQUIPMENT_FINANCE.downPayment * 100)}% down, rest over ${EQUIPMENT_FINANCE.days} days`}>Finance</button>}
-                <button onClick={() => s.upgrade(id)} disabled={owned || locked || s.cash < u.cost}>{owned ? 'Owned' : locked ? 'Locked' : 'Buy'}</button>
+                {!owned && !locked && !financeLock && cost >= 200_000 && <button onClick={() => s.financeUpgrade(id)} title={`${Math.round(EQUIPMENT_FINANCE.downPayment * 100)}% down, rest over ${EQUIPMENT_FINANCE.days} days`}>Finance</button>}
+                <button onClick={() => s.upgrade(id)} disabled={owned || locked || s.cash < cost}>{owned ? 'Owned' : locked ? 'Locked' : 'Buy'}</button>
               </div>
             </div>
           );

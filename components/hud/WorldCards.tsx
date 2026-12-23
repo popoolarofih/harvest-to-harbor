@@ -1,7 +1,12 @@
 'use client';
-import { LITRES_PER_FUEL_LITRE, NPCS, NPC_QUIPS, currentMission, fuelPrice, money, npcAdvice, plotName, tankCapacity } from '../../game/simulation';
+import { useState } from 'react';
+import {
+  EXPEDITIONS, GIFT_COST, LITRES_PER_FUEL_LITRE, MAX_HEARTS, chattedToday, currentMission, expeditionBlocked, fuelPrice, giftedToday, heartsOf,
+  isNpc, money, npcAdvice, person, plotName, tankCapacity, todaysChat, type Chat,
+} from '../../game/simulation';
 import { useGameStore, type Target } from '../../stores/gameStore';
 import { STATIONS } from '../world/layout';
+import { startRace } from '../world/race';
 
 /** "Prepare plot B2", "Talk to Baba Musa": what pressing E next to this target will do. */
 export function describeTarget(t: Target, plots: { x: number; z: number; status: string }[]) {
@@ -10,7 +15,7 @@ export function describeTarget(t: Target, plots: { x: number; z: number; status:
     const verb = p.status === 'empty' ? 'Prepare' : p.status === 'prepared' ? 'Plant' : p.status === 'ready' ? 'Harvest' : 'Tend';
     return `${verb} plot ${plotName(p)}`;
   }
-  if (t.kind === 'npc') return `Talk to ${NPCS[t.id].name}`;
+  if (t.kind === 'npc') return `Talk to ${person(t.id).name}`;
   return STATIONS[t.id].label;
 }
 
@@ -34,22 +39,50 @@ export function TankCard() {
   );
 }
 
+export function Hearts({ n }: { n: number }) {
+  return <span className="hearts" role="img" aria-label={`${n} of ${MAX_HEARTS} hearts`}>{Array.from({ length: MAX_HEARTS }, (_, i) => <i key={i} className={i < n ? 'full' : ''}>♥</i>)}</span>;
+}
+
+/** Talk, choose a reply, bring a gift, or set off on an adventure together. */
 export function NpcCard() {
   const s = useGameStore();
-  if (!s.talkingTo) return null;
-  const npc = NPCS[s.talkingTo];
-  const tips = npcAdvice(s, s.talkingTo);
+  // What was said just now, kept while the card is open: the day's question would otherwise vanish once answered.
+  const [said, setSaid] = useState<{ id: string; day: number; chat: Chat; reply: number } | null>(null);
+  const id = s.talkingTo;
+  if (!id) return null;
+  const who = person(id);
+  const tips = isNpc(id) ? npcAdvice(s, id) : [];
   const mission = currentMission(s);
-  const theirs = mission?.npc === s.talkingTo ? mission : null;
+  const theirs = isNpc(id) && mission?.npc === id ? mission : null;
+  const chat = todaysChat(s, id), done = chattedToday(s, id), gifted = giftedToday(s, id);
+  const now = said?.id === id && said.day === s.day ? said : null;
+  const trip = EXPEDITIONS.find(e => e.guide === id);
+  const blocked = trip ? expeditionBlocked(s, trip.id) : null;
+  const answer = (reply: number) => { setSaid({ id, day: s.day, chat, reply }); s.chat(id, reply); };
   return (
     <div className="card plot-panel npc-card">
-      <button className="close" onClick={() => s.select(null)}>✕</button>
-      <div className="eyebrow">{npc.role}</div>
-      <h3>{npc.name}</h3>
-      <p className="quote">“{theirs ? theirs.intro : npc.greeting}”</p>
-      <p className="small muted">🗣 “{NPC_QUIPS[s.talkingTo]}”</p>
+      <button className="close" onClick={() => s.select(null)} aria-label="Close">✕</button>
+      <div className="eyebrow">{who.role}</div>
+      <h3>{who.name} <Hearts n={heartsOf(s, id)} /></h3>
+      {now ? <div className="talk">
+        <p className="quote">“{now.chat.ask}”</p>
+        <p className="reply-said">You: {now.chat.replies[now.reply].text}</p>
+        <p className="quote">“{now.chat.replies[now.reply].answer}”</p>
+      </div> : <p className="quote">“{theirs ? theirs.intro : done ? who.quip : who.greeting}”</p>}
       {theirs && <p className="tip mission-tip"><b>{theirs.title}:</b> {theirs.hint}</p>}
+      {!done && <div className="talk">
+        <p className="small"><b>“{chat.ask}”</b></p>
+        <div className="replies">{chat.replies.map((r, i) => <button key={r.text} onClick={() => answer(i)}>{r.text}</button>)}</div>
+      </div>}
       {tips.map(t => <p key={t} className="tip">{t}</p>)}
+      <div className="action-grid">
+        <button className="action" onClick={() => s.gift(id)} disabled={gifted || s.cash < GIFT_COST}><strong>🎁 Give a gift</strong><small>{gifted ? 'Given today' : money(GIFT_COST)}</small></button>
+        {id === 'tunde' && <button className="action primary" onClick={startRace}><strong>🏁 Race a lap</strong><small>{s.adventure.bestRace ? `Best ${s.adventure.bestRace.toFixed(1)}s` : 'He lends you a bike'}</small></button>}
+        {id === 'emeka' && <button className="action primary" onClick={() => s.setCraneGame(true)}><strong>🏗️ Work the crane</strong><small>{s.adventure.bestCrane ? `Best ${s.adventure.bestCrane}%` : 'Five lifts'}</small></button>}
+        {trip && <button className="action primary wide" onClick={() => s.startExpedition(trip.id)} disabled={!!blocked || s.cash < trip.cost || s.energy < trip.energy}>
+          <strong>{trip.icon} {trip.title}</strong><small>{blocked ?? `${money(trip.cost)} · ${trip.energy} energy · pays ${money(trip.reward)} and what you find`}</small>
+        </button>}
+      </div>
     </div>
   );
 }

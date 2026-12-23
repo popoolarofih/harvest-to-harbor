@@ -65,6 +65,6 @@ describe('Hauwa and voices', () => {
   it('v4 saves gain a Hauwa talk counter without losing the others', () => {
     const out = MIGRATIONS[4]({ game: { flags: { talked: { baba: 2, amaka: 1, chinedu: 0 } } } }) as { game: { flags: { talked: Record<string, number> } } };
     expect(out.game.flags.talked).toEqual({ baba: 2, amaka: 1, chinedu: 0, hauwa: 0 });
-    expect(SAVE_VERSION).toBe(5);
+    expect(SAVE_VERSION).toBe(6);
   });
 });

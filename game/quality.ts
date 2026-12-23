@@ -1,8 +1,8 @@
 import {
   BASE_YIELD_KG, BUYERS, CUT, DRYING_COST_PER_KG, EXPORT, GRADE_MULT, GRIND_COST_PER_KG, GRIND_YIELD, PACKAGING,
-  PREMIUM_MAX_MOISTURE, PREMIUM_MIN_QUALITY, SAFE_MOISTURE, SEEDS, SORT, TREATMENTS, WASH, type Buyer,
+  PREMIUM_MAX_MOISTURE, PRODUCTS, PREMIUM_MIN_QUALITY, SAFE_MOISTURE, SEEDS, SORT, TREATMENTS, WASH, type Buyer,
 } from './config';
-import { effectiveDrainage, plotName } from './state';
+import { effectiveDrainage, formatKg, plotName } from './state';
 import type { Batch, GameState, InspectionReport, Plot, QualityGrade } from './types';
 
 const GRADE_RANK: Record<QualityGrade, number> = { Premium: 4, A: 3, B: 2, C: 1 };
@@ -25,7 +25,7 @@ export function gradeForBatch(b: Gradable): QualityGrade {
 
 /** Ready for London Spice Co.: Grade A or better, sealed, safely dry. */
 export function isExportReady(b: Batch) {
-  return b.product !== 'fresh' && b.packaging === 'sealed' && b.moisture <= SAFE_MOISTURE && gradeAtLeast(gradeForBatch(b), EXPORT.minGrade);
+  return (b.product === 'dried' || b.product === 'powder') && b.packaging === 'sealed' && b.moisture <= SAFE_MOISTURE && gradeAtLeast(gradeForBatch(b), EXPORT.minGrade);
 }
 export const exportReadyKg = (s: GameState) => s.batches.filter(isExportReady).reduce((sum, b) => sum + b.kg, 0);
 export const exportValue = (s: GameState, b: Batch) => Math.round(b.kg * s.market[b.product] * EXPORT.priceMult * GRADE_MULT[gradeForBatch(b)]);
@@ -79,8 +79,6 @@ export function inspectPlotReport(p: Plot): InspectionReport {
   };
 }
 
-const PRODUCT_LABEL = { fresh: 'Fresh ginger', dried: 'Dried ginger', powder: 'Ginger powder', soybean: 'Soybean grain' } as const;
-
 export function inspectBatchReport(b: Batch, day: number): InspectionReport {
   const grade = gradeForBatch(b);
   const warnings: string[] = [], consequences: string[] = [];
@@ -90,7 +88,7 @@ export function inspectBatchReport(b: Batch, day: number): InspectionReport {
       consequences.push('Lower shelf stability: mould can develop in storage', 'Premium buyers will reject the batch', 'Lower selling price');
     }
     if (b.soiled) { warnings.push('Soil and grit found in the product (foreign matter).'); consequences.push('A quick rinse leaves dirt in the crevices. It caps the grade at B and export buyers reject it outright.'); }
-    if (b.quality < 60) { warnings.push(b.product === 'powder' ? 'Powder is dull and clumped.' : 'Slices are discoloured.'); consequences.push('Re-wetting by rain, slow drying or grinding damp ginger lowers the grade.'); }
+    if (b.quality < 60) { warnings.push(b.product === 'powder' ? 'Powder is dull and clumped.' : b.product === 'dried' ? 'Slices are discoloured.' : 'Dull colour and an off smell.'); consequences.push(b.product === 'dried' || b.product === 'powder' ? 'Re-wetting by rain, slow drying or grinding damp ginger lowers the grade.' : 'Quality follows the crop: healthy plants and dry stock make better goods.'); }
     if (b.packaging === 'bulk') consequences.push(`Jute sacks breathe: on wet days the ${b.product === 'powder' ? 'powder cakes' : 'ginger takes up moisture'}. Sealed bags are needed for Premium grade and export.`);
     if (grade === 'Premium') consequences.push('Premium grade: excellent processing and sealed packaging. This is what export buyers pay most for.');
   } else if (b.quality < 60) {
@@ -98,12 +96,12 @@ export function inspectBatchReport(b: Batch, day: number): InspectionReport {
     consequences.push('Fresh ginger loses quality every day in storage. Sell or process quickly.');
   }
   return {
-    title: `${PRODUCT_LABEL[b.product]} · batch #${b.id}`, grade,
+    title: `${PRODUCTS[b.product].label} · batch #${b.id}`, grade,
     stats: [
-      { label: 'Weight', value: `${Math.round(b.kg).toLocaleString()} kg`, ok: true },
-      { label: 'Moisture', value: `${b.moisture.toFixed(1)}%`, ok: b.product === 'fresh' || b.moisture <= SAFE_MOISTURE },
+      { label: 'Weight', value: formatKg(b.kg), ok: true },
+      ...(PRODUCTS[b.product].liquid ? [] : [{ label: 'Moisture', value: `${b.moisture.toFixed(1)}%`, ok: b.product === 'fresh' || b.moisture <= SAFE_MOISTURE }]),
       { label: 'Quality score', value: `${Math.round(b.quality)}/100`, ok: b.quality >= 60 },
-      ...(b.product !== 'fresh' ? [{ label: 'Packaging', value: b.packaging ? PACKAGING[b.packaging].label : '-', ok: b.packaging === 'sealed' }] : []),
+      ...(b.product !== 'fresh' ? [{ label: 'Packaging', value: PRODUCTS[b.product].liquid ? 'Sealed drums' : b.packaging ? PACKAGING[b.packaging].label : 'Loose sacks', ok: b.packaging === 'sealed' || b.product === 'soybean' }] : []),
       { label: 'Days in storage', value: `${day - b.createdDay}`, ok: day - b.createdDay < 5 || b.product !== 'fresh' },
     ],
     warnings, consequences,
@@ -114,7 +112,7 @@ export type SaleCheck = { ok: true; price: number; revenue: number } | { ok: fal
 
 export function checkSale(s: GameState, b: Batch, buyer: Buyer): SaleCheck {
   const grade = gradeForBatch(b);
-  if (buyer.product !== b.product) return { ok: false, reason: `${buyer.name} only buys ${PRODUCT_LABEL[buyer.product].toLowerCase()}.` };
+  if (buyer.product !== b.product) return { ok: false, reason: `${buyer.name} only buys ${PRODUCTS[buyer.product].label.toLowerCase()}.` };
   if (b.kg < buyer.minKg) return { ok: false, reason: `${buyer.name} needs at least ${buyer.minKg} kg.` };
   if (buyer.maxMoisture !== undefined && b.moisture > buyer.maxMoisture)
     return { ok: false, reason: `Rejected: moisture ${b.moisture.toFixed(1)}% is above their ${buyer.maxMoisture}% limit.` };

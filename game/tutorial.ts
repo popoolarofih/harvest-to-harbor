@@ -1,6 +1,7 @@
 // The first-season tutorial. Steps advance on signals read from real store transitions (an fx cue
 // from a successful action, a day tick, a panel opening), so the tutorial never re-implements gameplay.
-import type { NpcId, Plot } from './types';
+import { isNpc } from './people';
+import type { NpcId, PersonId, Plot } from './types';
 
 export const TUTORIAL_STATUSES = ['active', 'done', 'skipped'] as const;
 export interface TutorialProgress { status: (typeof TUTORIAL_STATUSES)[number]; step: number }
@@ -16,7 +17,7 @@ export interface TutorialSnapshot {
   plots: Plot[];
   fx: { kind: string; at: number } | null;
   nearby: { kind: string; id: string | number } | null;
-  talkingTo: NpcId | null;
+  talkingTo: PersonId | null;
   panel: string;
 }
 
@@ -31,7 +32,7 @@ export type TutorialSignal =
 export function signalsBetween(prev: TutorialSnapshot, next: TutorialSnapshot): TutorialSignal[] {
   const out: TutorialSignal[] = [];
   if (next.nearby?.kind === 'npc' && (prev.nearby?.kind !== 'npc' || prev.nearby.id !== next.nearby.id)) out.push({ kind: 'near', npc: next.nearby.id as NpcId });
-  if (next.talkingTo && next.talkingTo !== prev.talkingTo) out.push({ kind: 'talk', npc: next.talkingTo });
+  if (next.talkingTo && next.talkingTo !== prev.talkingTo && isNpc(next.talkingTo)) out.push({ kind: 'talk', npc: next.talkingTo });
   // `fx` is only emitted when an action actually changed energy, cash or water: i.e. it succeeded.
   if (next.fx && next.fx !== prev.fx) out.push({ kind: 'action', action: next.fx.kind });
   if (next.day > prev.day) out.push({ kind: 'day' });

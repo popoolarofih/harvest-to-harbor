@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Players can read and write exactly one document: their own save. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /saves/{uid} {
+      function isOwner() { return request.auth != null && request.auth.uid == uid; }
+      function isSave(d) {
+        return d.keys().hasOnly(['data', 'savedAt', 'version', 'day', 'level', 'updatedAt'])
+          && d.keys().hasAll(['data', 'savedAt', 'version', 'day', 'level', 'updatedAt'])
+          && d.data is string && d.data.size() > 0 && d.data.size() < 900000
+          && d.savedAt is int && d.version is int && d.day is int && d.level is int
+          && d.updatedAt == request.time;
+      }
+      allow get, delete: if isOwner();
+      allow create, update: if isOwner() && isSave(request.resource.data);
+    }
+  }
+}

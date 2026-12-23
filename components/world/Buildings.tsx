@@ -1,12 +1,14 @@
 'use client';
-import { Text } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { CanvasTexture, Color, Object3D, RepeatWrapping, SRGBColorSpace, Shape, type Group, type InstancedMesh, type Mesh } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, Object3D, RepeatWrapping, SRGBColorSpace, Shape, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial } from 'three';
 import { SAFE_MOISTURE, compoundSite, plotsAt, storedKg, warehouseCapacity, type CompoundSiteId } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import { BOREHOLE_POS, BUILDINGS, PLOT_SPACING, SIGNBOARD_POS, TANK_POS, plotPosition } from './layout';
+import Text from './Label';
+import { lampGlow, night, windowGlow } from './glow';
 import { Character, Model } from './models';
+import { bumps, emojiTexture, glowTexture, grain } from './textures';
 
 function useCanvasTexture(draw: (ctx: CanvasRenderingContext2D, size: number) => void, repeat: [number, number]) {
   return useMemo(() => {
@@ -29,8 +31,8 @@ function useZincTexture() {
   }, [3, 1]);
 }
 
-function GableRoof({ w, d, y, pitch = 0.42 }: { w: number; d: number; y: number; pitch?: number }) {
-  const zinc = useZincTexture();
+export function GableRoof({ w, d, y, pitch = 0.42, roof }: { w: number; d: number; y: number; pitch?: number; roof?: string }) {
+  const own = useZincTexture(), zinc = roof ? undefined : own;
   const slope = d / 2 / Math.cos(pitch) + 0.35, rise = (d / 2) * Math.tan(pitch);
   const gable = useMemo(() => { const s = new Shape(); s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(0, rise); s.closePath(); return s; }, [d, rise]);
   return (
@@ -38,9 +40,12 @@ function GableRoof({ w, d, y, pitch = 0.42 }: { w: number; d: number; y: number;
       {[1, -1].map(side => (
         <mesh key={side} position={[0, rise / 2 + 0.05, side * d / 4]} rotation={[side * pitch, 0, 0]} castShadow receiveShadow>
           <boxGeometry args={[w + 0.6, 0.06, slope]} />
-          <meshStandardMaterial map={zinc} metalness={0.55} roughness={0.45} />
+          <meshStandardMaterial map={zinc} color={roof ?? '#ffffff'} metalness={0.45} roughness={0.42} normalMap={bumps(2, 2, 1)} />
         </mesh>
       ))}
+      {/* Ridge cap and timber fascia boards finish the roof line. */}
+      <mesh position={[0, rise + 0.13, 0]} castShadow><boxGeometry args={[w + 0.66, 0.05, 0.36]} /><meshStandardMaterial color={roof ?? '#8d979c'} metalness={0.4} roughness={0.5} /></mesh>
+      {[1, -1].map(side => <mesh key={side} position={[0, -0.09, side * (d / 2 + 0.3)]}><boxGeometry args={[w + 0.6, 0.13, 0.05]} /><meshStandardMaterial color="#6b4a30" /></mesh>)}
       {[1, -1].map(side => (
         <mesh key={side} position={[side * w / 2, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
           <shapeGeometry args={[gable]} /><meshStandardMaterial color="#e3d5b6" side={2} />
@@ -50,25 +55,52 @@ function GableRoof({ w, d, y, pitch = 0.42 }: { w: number; d: number; y: number;
   );
 }
 
-/** Block house, plastered and painted with a darker dado band, burglar-proof windows and a zinc roof. */
-function BlockBuilding({ w, d, h, wall, band, door = 'wood' }: { w: number; d: number; h: number; wall: string; band: string; door?: 'wood' | 'metal' | 'open' }) {
+/** Block house, plastered and painted with a darker dado band, burglar-proof windows that glow after dark, and a zinc roof. */
+export function BlockBuilding({ w, d, h, wall, band, door = 'wood', roof }: { w: number; d: number; h: number; wall: string; band: string; door?: 'wood' | 'metal' | 'open'; roof?: string }) {
   return (
     <group>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow><boxGeometry args={[w, h, d]} /><meshStandardMaterial color={wall} roughness={0.95} /></mesh>
-      <mesh position={[0, 0.45, 0]}><boxGeometry args={[w + 0.02, 0.9, d + 0.02]} /><meshStandardMaterial color={band} roughness={0.95} /></mesh>
-      <mesh position={[0, 0.06, d / 2 + 0.6]} receiveShadow><boxGeometry args={[w + 0.4, 0.12, 1.2]} /><meshStandardMaterial color="#9c968a" /></mesh>
+      <mesh position={[0, h / 2, 0]} castShadow receiveShadow><boxGeometry args={[w, h, d]} /><meshStandardMaterial color={wall} map={grain(2, 0.28)} normalMap={bumps(3, 2, 1.2)} roughness={0.95} /></mesh>
+      <mesh position={[0, 0.45, 0]} receiveShadow><boxGeometry args={[w + 0.03, 0.9, d + 0.03]} /><meshStandardMaterial color={band} map={grain(2, 0.35)} roughness={0.95} /></mesh>
+      {/* Corner pilasters and a concrete step. */}
+      {[-1, 1].flatMap(a => [-1, 1].map(b => <mesh key={`${a}${b}`} position={[a * w / 2, h / 2, b * d / 2]} castShadow><boxGeometry args={[0.2, h, 0.2]} /><meshStandardMaterial color={wall} roughness={0.95} /></mesh>))}
+      <mesh position={[0, 0.06, d / 2 + 0.6]} receiveShadow><boxGeometry args={[w + 0.4, 0.12, 1.2]} /><meshStandardMaterial color="#a39c8f" map={grain(2, 0.4)} normalMap={bumps(3, 1, 1.5)} /></mesh>
       {door === 'open'
-        ? <mesh position={[0, 1.1, d / 2 + 0.005]}><planeGeometry args={[2.2, 2.2]} /><meshStandardMaterial color="#231d17" /></mesh>
-        : <mesh position={[0, 1, d / 2 + 0.03]}><boxGeometry args={[0.9, 2, 0.06]} /><meshStandardMaterial color={door === 'metal' ? '#3e5d73' : '#6b4226'} /></mesh>}
+        ? <mesh position={[0, 1.1, d / 2 + 0.02]}><planeGeometry args={[2.2, 2.2]} /><meshStandardMaterial color="#231d17" /></mesh>
+        : <>
+          <mesh position={[0, 1.03, d / 2 + 0.02]}><boxGeometry args={[1.1, 2.12, 0.05]} /><meshStandardMaterial color="#f3ead6" /></mesh>
+          <mesh position={[0, 1, d / 2 + 0.05]}><boxGeometry args={[0.9, 2, 0.06]} /><meshStandardMaterial color={door === 'metal' ? '#3e5d73' : '#6b4226'} map={grain(1, 0.3)} /></mesh>
+          <mesh position={[0.33, 1, d / 2 + 0.1]}><sphereGeometry args={[0.04, 8, 8]} /><meshStandardMaterial color="#d9b44a" metalness={0.8} roughness={0.3} /></mesh>
+        </>}
       {[-1, 1].map(side => (
-        <group key={side} position={[side * w * 0.3, 1.45, d / 2 + 0.03]}>
-          <mesh><boxGeometry args={[0.9, 0.8, 0.04]} /><meshStandardMaterial color="#26302b" /></mesh>
-          {[-0.3, -0.1, 0.1, 0.3].map(x => <mesh key={x} position={[x, 0, 0.03]}><boxGeometry args={[0.03, 0.8, 0.03]} /><meshStandardMaterial color="#555" metalness={0.6} /></mesh>)}
+        <group key={side} position={[side * w * 0.33, 1.45, d / 2 + 0.03]}>
+          <mesh><boxGeometry args={[1.02, 0.92, 0.03]} /><meshStandardMaterial color="#f3ead6" /></mesh>
+          <mesh material={windowGlow} position={[0, 0, 0.01]}><boxGeometry args={[0.88, 0.78, 0.04]} /></mesh>
+          {[-0.3, -0.1, 0.1, 0.3].map(x => <mesh key={x} position={[x, 0, 0.05]}><boxGeometry args={[0.03, 0.8, 0.03]} /><meshStandardMaterial color="#555" metalness={0.6} /></mesh>)}
+          <mesh position={[0, 0.58, 0.16]} rotation={[0.5, 0, 0]} castShadow><boxGeometry args={[1.15, 0.04, 0.4]} /><meshStandardMaterial color={band} /></mesh>
         </group>
       ))}
-      <GableRoof w={w} d={d} y={h} />
+      <GableRoof w={w} d={d} y={h} roof={roof} />
     </group>
   );
+}
+
+/** A lamp post that comes on by itself at dusk. */
+export function LampPost(props: { position: [number, number, number]; rotation?: [number, number, number] }) {
+  return (
+    <group {...props}>
+      <mesh position={[0, 1.5, 0]} castShadow><cylinderGeometry args={[0.05, 0.07, 3, 8]} /><meshStandardMaterial color="#39443f" metalness={0.5} roughness={0.5} /></mesh>
+      <mesh position={[0, 3.12, 0]} rotation={[-0.35, 0, 0]}><boxGeometry args={[0.7, 0.04, 0.45]} /><meshStandardMaterial color="#1c2f5a" metalness={0.7} roughness={0.25} /></mesh>
+      <mesh position={[0, 2.85, 0.3]} material={lampGlow}><boxGeometry args={[0.26, 0.08, 0.4]} /></mesh>
+      <Halo position={[0, 2.8, 0.3]} />
+    </group>
+  );
+}
+
+/** A soft pool of light on the ground plus a halo: cheap stand-ins for a real light, so any number can be on at once. */
+export function Halo({ position, size = 5 }: { position: [number, number, number]; size?: number }) {
+  const pool = useRef<MeshBasicMaterial>(null);
+  useFrame(() => { if (pool.current) { pool.current.opacity = night.value * 0.5; pool.current.visible = night.value > 0.05; } });
+  return <mesh position={[position[0], -0 + 0.07, position[2]]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={12}><planeGeometry args={[size, size]} /><meshBasicMaterial ref={pool} map={glowTexture()} color="#ffcf8a" transparent opacity={0} depthWrite={false} blending={AdditiveBlending} /></mesh>;
 }
 
 export function Farmhouse() {
@@ -168,16 +200,21 @@ export function Warehouse() {
   const nearFull = !over && totalKg >= capacity * 0.85;
 
   // Sacks pile up: brown jute for fresh, beige for dried, white for sealed export bags,
-  // golden flat for powder, green-tan for soybean.
+  // golden flat for powder, green-tan for soybean, drums for oils.
   const sacks = batches.flatMap(x => Array.from({ length: Math.ceil(x.kg / (x.product === 'fresh' ? 100 : 50)) }, () => x)).slice(0, 60)
     .map(x => ({
-      flat: x.product === 'powder',
+      flat: x.product === 'powder' || x.product === 'soyFlour',
+      drum: x.product === 'gingerOil' ? '#c98a1b' : x.product === 'soyOil' ? '#2f6b3c' : null,
       tint: x.product === 'fresh'
         ? '#b58a5a'
         : x.product === 'powder'
         ? '#f0cd73'
         : x.product === 'soybean'
         ? '#7ba05b'
+        : x.product === 'soyFlour'
+        ? '#efe3c0'
+        : x.product === 'soyCake'
+        ? '#8a6a3c'
         : x.packaging === 'sealed'
         ? '#f6f6f2'
         : '#d9c39a',
@@ -196,13 +233,20 @@ export function Warehouse() {
         const row = Math.floor(idx / 5);
         const col = idx % 5;
         const y = layer * 0.35;
+        const at: [number, number, number] = [-2.4 + col * 0.58, y, b.size[1] / 2 + 0.5 + row * 0.55];
+        if (sack.drum) return (
+          <group key={`sack-${i}`} position={at}>
+            <mesh position={[0, 0.26, 0]} castShadow><cylinderGeometry args={[0.2, 0.2, 0.52, 14]} /><meshStandardMaterial color={sack.drum} metalness={0.45} roughness={0.4} /></mesh>
+            {[0.1, 0.42].map(h => <mesh key={h} position={[0, h, 0]}><cylinderGeometry args={[0.212, 0.212, 0.03, 14]} /><meshStandardMaterial color="#3a3a38" metalness={0.6} roughness={0.4} /></mesh>)}
+          </group>
+        );
         return (
           <Model
             key={`sack-${i}`}
             model={sack.flat ? 'box' : 'sack'}
             tint={sack.tint}
             scale={sack.flat ? 2.2 : 1.55}
-            position={[-2.4 + col * 0.58, y, b.size[1] / 2 + 0.5 + row * 0.55]}
+            position={at}
             rotation={[0, (i * 1.7) % 0.6, 0]}
           />
         );
@@ -285,11 +329,20 @@ export function ProcessingShed() {
   const b = BUILDINGS.shed;
   const jobs = useGameStore(s => s.dryingJobs);
   const mill = useGameStore(s => s.upgrades.mill), solar = useGameStore(s => s.upgrades.solarDryer);
+  const press = useGameStore(s => s.upgrades.oilPress), still = useGameStore(s => s.upgrades.still);
   const fx = useGameStore(s => s.fx);
   const zinc = useZincTexture();
-  const pulley = useRef<Mesh>(null), dust = useRef<Mesh>(null);
+  const screw = useRef<Group>(null), steam = useRef<Group>(null), pulley = useRef<Mesh>(null), dust = useRef<Mesh>(null);
   useFrame(({ clock }, dt) => {
     const grinding = fx?.kind === 'grind' && performance.now() - fx.at < 4000;
+    const busy = (kind: string) => fx?.kind === kind && performance.now() - fx.at < 4000;
+    if (screw.current && busy('press')) screw.current.rotation.y += dt * 5;
+    // The still breathes gently all day and puffs hard during a run.
+    steam.current?.children.forEach((puff, i) => {
+      const k = (clock.elapsedTime * (busy('distil') ? 1.1 : 0.3) + i / 3) % 1;
+      puff.position.y = k * 1.3; puff.scale.setScalar((busy('distil') ? 0.5 : 0.25) + k * 0.9);
+      ((puff as Mesh).material as MeshStandardMaterial).opacity = (1 - k) * 0.45;
+    });
     if (pulley.current) pulley.current.rotation.x += dt * (grinding ? 30 : 0);
     if (dust.current) { dust.current.visible = grinding; dust.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 20) * 0.15); }
   });
@@ -313,6 +366,27 @@ export function ProcessingShed() {
         <mesh ref={pulley} position={[0.45, 0.6, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.28, 0.28, 0.08, 12]} /><meshStandardMaterial color="#333" metalness={0.7} /></mesh>
         <Text position={[0, 1.6, 0.4]} fontSize={0.16} color="#fff">MILL</Text>
       </group>}
+      {/* Screw press for soybeans: hopper, turning wheel and an oil drum under the spout. */}
+      {press && <group position={[w / 2 + 0.9, 0, -0.9]}>
+        <mesh position={[0, 0.4, 0]} castShadow><boxGeometry args={[0.9, 0.8, 0.6]} /><meshStandardMaterial color="#2f6b3c" metalness={0.35} roughness={0.5} /></mesh>
+        <mesh position={[0, 1.2, 0]} castShadow><cylinderGeometry args={[0.06, 0.06, 0.9, 8]} /><meshStandardMaterial color="#9a9a9a" metalness={0.8} roughness={0.3} /></mesh>
+        <group ref={screw} position={[0, 1.6, 0]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.32, 0.035, 8, 20]} /><meshStandardMaterial color="#b23b2b" metalness={0.4} /></mesh>
+          {[0, Math.PI / 2].map(r => <mesh key={r} rotation={[0, r, 0]}><boxGeometry args={[0.62, 0.04, 0.05]} /><meshStandardMaterial color="#b23b2b" metalness={0.4} /></mesh>)}
+        </group>
+        <mesh position={[0.65, 0.2, 0]} castShadow><cylinderGeometry args={[0.17, 0.17, 0.4, 12]} /><meshStandardMaterial color="#d8b23a" metalness={0.5} roughness={0.4} /></mesh>
+        <Text position={[0, 2, 0]} fontSize={0.16} color="#fff">OIL PRESS</Text>
+      </group>}
+      {/* Copper pot still for ginger oil: boiler, swan neck and condenser. */}
+      {still && <group position={[-w / 2 - 1.9, 0, -0.4]}>
+        <mesh position={[0, 0.2, 0]} castShadow><cylinderGeometry args={[0.5, 0.56, 0.4, 14]} /><meshStandardMaterial color="#8b4a35" roughness={0.95} /></mesh>
+        <mesh position={[0, 0.8, 0]} castShadow><sphereGeometry args={[0.52, 20, 16]} /><meshStandardMaterial color="#c9733a" metalness={0.8} roughness={0.28} /></mesh>
+        <mesh position={[0, 1.45, 0]} castShadow><cylinderGeometry args={[0.09, 0.2, 0.55, 12]} /><meshStandardMaterial color="#c9733a" metalness={0.8} roughness={0.28} /></mesh>
+        <mesh position={[0.4, 1.55, 0.35]} rotation={[0, -Math.PI / 4, -1.1]}><cylinderGeometry args={[0.05, 0.06, 1.05, 10]} /><meshStandardMaterial color="#c9733a" metalness={0.8} roughness={0.28} /></mesh>
+        <mesh position={[0.75, 0.6, 0.7]} castShadow><cylinderGeometry args={[0.24, 0.24, 1.2, 14]} /><meshStandardMaterial color="#8d9aa0" metalness={0.7} roughness={0.35} /></mesh>
+        <group ref={steam} position={[0, 1.75, 0]}>{[0, 1, 2].map(i => <mesh key={i}><sphereGeometry args={[0.2, 8, 8]} /><meshStandardMaterial color="#ffffff" transparent opacity={0} depthWrite={false} /></mesh>)}</group>
+        <Text position={[0, 2.35, 0]} fontSize={0.16} color="#fff">GINGER OIL</Text>
+      </group>}
       <Model model="grinder" position={[-w / 2 - 0.7, 0, 1]} scale={3} />
       <Model model="barrel" position={[-w / 2 - 0.6, 0, -0.6]} scale={3} />
       <Model model="bucket" position={[-w / 2 - 1.1, 0, 0.1]} scale={3} />
@@ -331,7 +405,8 @@ export function WaterSystem() {
     if (jet.current) { jet.current.visible = pumping; jet.current.scale.y = 0.9 + Math.sin(clock.elapsedTime * 30) * 0.1; }
     if (genset.current) genset.current.position.y = pumping ? Math.sin(clock.elapsedTime * 60) * 0.015 : 0;
   });
-  const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).map(p => p.x)));
+  const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).filter(p => p.z < 4).map(p => p.x)));
+  const south = useGameStore(s => { const p = plotsAt(s.plots).filter(b => b.z >= 4); return p.length ? Math.max(...p.map(b => b.z)) * 100 + Math.max(...p.map(b => b.x)) : 0; });
   const rowZ = [0, 1, 2, 3].map(z => plotPosition(0, z)[2]);
   const fieldWest = plotPosition(0, 0)[0] - PLOT_SPACING / 2 - 0.2, fieldEast = plotPosition(cols - 1, 0)[0] + PLOT_SPACING / 2 + 0.2;
   return (
@@ -354,20 +429,29 @@ export function WaterSystem() {
         <mesh position={[(TANK_POS[0] + fieldEast) / 2, 0.08, TANK_POS[2]]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.06, 0.06, TANK_POS[0] - fieldEast, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>
         <mesh position={[fieldEast, 0.08, (rowZ[0] + rowZ[3]) / 2]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.06, 0.06, rowZ[3] - rowZ[0] + 1, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>
         {rowZ.map(z => <mesh key={z} position={[(fieldWest + fieldEast) / 2, 0.12, z + 0.85]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.03, 0.03, fieldEast - fieldWest, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>)}
+        {south > 0 && Array.from({ length: Math.floor(south / 100) - 3 }, (_, i) => plotPosition(0, i + 4)[2]).map(z => { const len = (south % 100 + 1) * PLOT_SPACING + 0.4; return <mesh key={z} position={[fieldWest + len / 2, 0.12, z + 0.85]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.03, 0.03, len, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>; })}
       </group>}
     </group>
   );
 }
 
 /** A Nigerian okada (motorcycle taxi), built from primitives since no CC0 pack ships one. */
-export function Okada(props: { position?: [number, number, number]; rotation?: [number, number, number] }) {
+export function Okada({ color = '#b51f1f', ...props }: { position?: [number, number, number]; rotation?: [number, number, number]; color?: string }) {
   return (
     <group {...props}>
-      {[-0.55, 0.55].map(z => <mesh key={z} position={[0, 0.3, z]} rotation={[0, Math.PI / 2, 0]} castShadow><torusGeometry args={[0.26, 0.07, 8, 16]} /><meshStandardMaterial color="#1a1a1a" /></mesh>)}
-      <mesh position={[0, 0.62, 0]} castShadow><boxGeometry args={[0.22, 0.25, 0.9]} /><meshStandardMaterial color="#b51f1f" metalness={0.4} roughness={0.4} /></mesh>
-      <mesh position={[0, 0.82, -0.12]}><boxGeometry args={[0.26, 0.1, 0.55]} /><meshStandardMaterial color="#111" /></mesh>
-      <mesh position={[0, 0.95, 0.5]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.025, 0.025, 0.7, 6]} /><meshStandardMaterial color="#aaa" metalness={0.8} /></mesh>
-      <mesh position={[0, 0.75, 0.55]} rotation={[0.35, 0, 0]}><cylinderGeometry args={[0.03, 0.03, 0.5, 6]} /><meshStandardMaterial color="#aaa" metalness={0.8} /></mesh>
+      {[-0.55, 0.55].map(z => <group key={z} position={[0, 0.3, z]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh castShadow><torusGeometry args={[0.25, 0.065, 10, 24]} /><meshStandardMaterial color="#161616" roughness={0.9} /></mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.07, 0.07, 0.12, 12]} /><meshStandardMaterial color="#b9bec2" metalness={0.8} roughness={0.3} /></mesh>
+        {[0, 1, 2].map(i => <mesh key={i} rotation={[0, 0, i * Math.PI / 3]}><boxGeometry args={[0.46, 0.02, 0.02]} /><meshStandardMaterial color="#b9bec2" metalness={0.8} roughness={0.3} /></mesh>)}
+      </group>)}
+      <mesh position={[0, 0.4, -0.02]} castShadow><boxGeometry args={[0.2, 0.24, 0.36]} /><meshStandardMaterial color="#5a5f63" metalness={0.7} roughness={0.4} /></mesh>
+      <mesh position={[0, 0.68, 0.16]} scale={[0.75, 0.75, 1.35]} castShadow><sphereGeometry args={[0.2, 14, 10]} /><meshStandardMaterial color={color} metalness={0.45} roughness={0.25} /></mesh>
+      <mesh position={[0, 0.7, -0.28]} castShadow><boxGeometry args={[0.24, 0.1, 0.62]} /><meshStandardMaterial color="#141414" roughness={0.6} /></mesh>
+      <mesh position={[0, 0.58, -0.55]} rotation={[0.35, 0, 0]}><boxGeometry args={[0.2, 0.05, 0.4]} /><meshStandardMaterial color={color} metalness={0.45} roughness={0.25} /></mesh>
+      <mesh position={[0.15, 0.3, -0.35]} rotation={[Math.PI / 2 - 0.1, 0, 0]}><cylinderGeometry args={[0.04, 0.05, 0.75, 10]} /><meshStandardMaterial color="#d0d4d6" metalness={0.9} roughness={0.2} /></mesh>
+      <mesh position={[0, 0.95, 0.42]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.022, 0.022, 0.7, 6]} /><meshStandardMaterial color="#aaa" metalness={0.8} /></mesh>
+      {[-0.07, 0.07].map(x => <mesh key={x} position={[x, 0.62, 0.5]} rotation={[-0.2, 0, 0]}><cylinderGeometry args={[0.022, 0.022, 0.68, 6]} /><meshStandardMaterial color="#c4c8ca" metalness={0.8} roughness={0.3} /></mesh>)}
+      <mesh position={[0, 0.84, 0.53]} material={lampGlow}><sphereGeometry args={[0.09, 12, 10]} /></mesh>
     </group>
   );
 }
@@ -394,8 +478,9 @@ export function FarmSignboard() {
         <planeGeometry args={[2.1, 0.75]} />
         <meshStandardMaterial color="#1f160e" roughness={0.9} />
       </mesh>
-      <Text position={[0, 1.6, 0.08]} fontSize={0.19} color="#ffd25a" outlineWidth={0.015} outlineColor="#140d06" anchorX="center" anchorY="middle">
-        {`${profile.emblem} ${profile.farmName}`}
+      <mesh position={[-0.85, 1.6, 0.08]}><planeGeometry args={[0.3, 0.3]} /><meshBasicMaterial map={emojiTexture(profile.emblem)} transparent /></mesh>
+      <Text position={[0.12, 1.6, 0.08]} maxWidth={1.6} fontSize={0.17} color="#ffd25a" outlineWidth={0.015} outlineColor="#140d06" anchorX="center" anchorY="middle">
+        {profile.farmName}
       </Text>
       <Text position={[0, 1.34, 0.08]} fontSize={0.12} color="#e5dfcf" outlineWidth={0.01} outlineColor="#140d06" anchorX="center" anchorY="middle">
         Southern Kaduna · Ginger Farmland

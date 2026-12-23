@@ -74,6 +74,8 @@ export const INPUT_BUNDLES = [5, 10, 25] as const;
 // ---- Soil Health & Crop Rotation (Phase 8) ----
 export const SOYBEAN_SEED_COST = 3_500;
 export const SOYBEAN_BASE_YIELD_KG = 75;
+/** Pods dry on the plant, so the grain comes in safe to store. */
+export const SOYBEAN_MOISTURE = 11;
 export const SOYBEAN_GROWTH_MULT = 1.35;
 export const SOYBEAN_NITROGEN_GAIN = 20; // +20 fertility fixed from atmosphere
 export const SOYBEAN_OM_GAIN = 10;        // +10% organic matter on harvest
@@ -129,9 +131,11 @@ export const UPGRADES = {
   warehouse: { label: 'Warehouse extension', cost: 150_000, blurb: `+${WAREHOUSE_UPGRADE_KG.toLocaleString()} kg dry, covered storage. Stock over capacity spoils fast.` },
   tank: { label: 'Bigger water tank', cost: 90_000, blurb: `+${TANK_UPGRADE_LITRES.toLocaleString()} L. Fewer borehole runs and more rainwater caught.` },
   mill: { label: 'Hammer mill', cost: 200_000, blurb: 'Grinds dried ginger into powder, the highest-value product. Runs on diesel.' },
+  oilPress: { label: 'Oil press', cost: 220_000, blurb: 'Presses soybeans into cooking oil, and leaves protein-rich cake that feed mills buy.' },
+  still: { label: 'Steam distillery', cost: 750_000, blurb: 'Distils dried ginger into essential oil. A tonne makes only about 22 kg, but perfumers pay more for it than for anything else you make.' },
   solarDryer: { label: 'Solar tunnel dryer', cost: 250_000, blurb: 'A plastic-covered drying tunnel: dries 30% faster and rain can no longer re-wet the racks.' },
   factory: { label: 'Processing Factory', cost: 900_000, blurb: 'A second drying line (double rack capacity) and a packaging line that cuts sealed-bag costs by 40%.' },
-  land: { label: 'Lease another hectare', cost: 400_000, blurb: '+8 plots beside your field, on a long lease from the village.' },
+  land: { label: 'Lease another hectare', cost: 400_000, blurb: '+8 plots each time, up to four hectares: first beside your field, then the South Field across the footbridge. Each costs more than the last.' },
   solarPump: { label: 'Solar borehole pump', cost: 350_000, blurb: 'Panels drive the borehole pump: filling the tank no longer burns diesel, and fuel spikes stop hurting.' },
   tractor: { label: 'Tractor & ridger', cost: 1_200_000, blurb: 'Field crews prepare and plant twice as many beds a day, and every bed costs 30% less to prepare.' },
   digger: { label: 'Mechanical ginger digger', cost: 650_000, blurb: 'Lifts rhizomes without snapping them: +6% harvest weight, harvesting takes half the energy, and crews lift three times as many beds.' },
@@ -141,7 +145,7 @@ export const UPGRADES = {
 
 /** Daily running costs of equipment. */
 export const MAINTENANCE: Partial<Record<UpgradeId, number>> = {
-  irrigation: 500, mill: 1_500, solarDryer: 400, factory: 2_500, solarPump: 200, tractor: 1_800, digger: 600, companyTruck: 2_000, exportOffice: 2_500,
+  irrigation: 500, mill: 1_500, oilPress: 1_000, still: 2_000, solarDryer: 400, factory: 2_500, solarPump: 200, tractor: 1_800, digger: 600, companyTruck: 2_000, exportOffice: 2_500,
 };
 /** Equipment effects. */
 export const TRACTOR_PREP_DISCOUNT = 0.3;
@@ -149,9 +153,11 @@ export const DIGGER_YIELD_BONUS = 0.06;
 export const COMPANY_TRUCK = { baseMult: 0.5, perKgMult: 0.7, breakdownMult: 0.3 };
 export const EXPORT_OFFICE_FEE_DISCOUNT = 0.5;
 export const LAND_PLOTS_PER_LEASE = 8;
-export const MAX_LAND_LEASES = 1;
+export const MAX_LAND_LEASES = 4;
+/** Price multiplier and level needed for each home hectare in turn. The first is beside the field; the rest lie across the stream. */
+export const LAND_LEASES = [{ mult: 1, level: 5 }, { mult: 1.5, level: 7 }, { mult: 2, level: 10 }, { mult: 2.75, level: 14 }];
 /** Hectares that can be leased beside each bought compound (it has no buildings in the way). */
-export const MAX_COMPOUND_LEASES = 2;
+export const MAX_COMPOUND_LEASES = 5;
 
 // ---- More farms: compounds bought away from home ----
 export interface CompoundSite {
@@ -196,13 +202,46 @@ export const COMPOUND_SITES: CompoundSite[] = [
   },
   {
     id: 'jos', name: 'Jos Plateau Estate', code: 'J', place: 'Jos', cost: 5_500_000, upkeep: 6_000, minLevel: 24, ground: '#4f7a4a',
-    blurb: 'Cool, high plateau with deep, balanced soil. The best all-round land in the game, priced like it.',
+    blurb: 'Cool, high plateau with deep, balanced soil and little disease.',
     lesson: 'Altitude means cooler nights and less disease pressure. Balanced drainage and fertility make this premium ginger country.',
     rows: [
       { drainage: 0.75, fertility: 62, moisture: 46, organicMatter: 45 },
       { drainage: 0.7, fertility: 65, moisture: 48, organicMatter: 47 },
       { drainage: 0.62, fertility: 68, moisture: 52, organicMatter: 49 },
       { drainage: 0.55, fertility: 72, moisture: 56, organicMatter: 52 },
+    ],
+  },
+  {
+    id: 'saminaka', name: 'Saminaka Grain Belt', code: 'S', place: 'Saminaka', cost: 8_000_000, upkeep: 8_000, minLevel: 28, ground: '#93803f',
+    blurb: 'Wide, flat savannah made for machinery. Even soil and good drainage, with a long dry season.',
+    lesson: 'Uniform land suits tractors: every bed behaves the same, so one plan fits the whole field.',
+    rows: [
+      { drainage: 0.8, fertility: 58, moisture: 38, organicMatter: 36 },
+      { drainage: 0.78, fertility: 60, moisture: 40, organicMatter: 38 },
+      { drainage: 0.74, fertility: 62, moisture: 42, organicMatter: 40 },
+      { drainage: 0.7, fertility: 64, moisture: 45, organicMatter: 42 },
+    ],
+  },
+  {
+    id: 'makurdi', name: 'Makurdi River Estate', code: 'M', place: 'Makurdi', cost: 13_000_000, upkeep: 11_000, minLevel: 34, ground: '#4d7d38',
+    blurb: 'Black silt on the banks of the Benue. The most fertile ground you can own, if you can keep it from flooding.',
+    lesson: 'River floods leave silt behind. That silt is free fertilizer, and the flood is the price.',
+    rows: [
+      { drainage: 0.5, fertility: 84, moisture: 56, organicMatter: 56 },
+      { drainage: 0.42, fertility: 87, moisture: 60, organicMatter: 58 },
+      { drainage: 0.34, fertility: 90, moisture: 65, organicMatter: 60 },
+      { drainage: 0.26, fertility: 93, moisture: 70, organicMatter: 62 },
+    ],
+  },
+  {
+    id: 'mambilla', name: 'Mambilla Highlands', code: 'H', place: 'Gembu', cost: 20_000_000, upkeep: 15_000, minLevel: 40, ground: '#3f8a4c',
+    blurb: 'Nigeria\'s roof: mist, tea hills and deep volcanic soil that drains perfectly.',
+    lesson: 'Volcanic soil holds nutrients and drains freely, which is almost everything ginger asks for.',
+    rows: [
+      { drainage: 0.86, fertility: 80, moisture: 50, organicMatter: 58 },
+      { drainage: 0.82, fertility: 82, moisture: 52, organicMatter: 60 },
+      { drainage: 0.78, fertility: 84, moisture: 54, organicMatter: 62 },
+      { drainage: 0.72, fertility: 86, moisture: 57, organicMatter: 64 },
     ],
   },
 ];
@@ -242,7 +281,7 @@ export interface TradeBuyer {
   seaDays: number;
   domestic: boolean;
   unlock: 'forwardContracts' | 'campaign' | 'europeBuyers' | 'gulfBuyers' | 'americasBuyers' | 'supermarket';
-  products: ('dried' | 'powder')[];
+  products: Exclude<Product, 'fresh'>[];
   minGrade: QualityGrade;
   /** Multiplier on the local market price, before grade. */
   premium: number;
@@ -256,11 +295,42 @@ export const TRADE_BUYERS: TradeBuyer[] = [
   { id: 'hamburg', name: 'Hamburger Gewürzhaus', country: 'Germany', flag: '🇩🇪', port: 'Hamburg', seaDays: 16, domestic: false, unlock: 'europeBuyers', products: ['powder'], minGrade: 'Premium', premium: 1.45, kg: [500, 1_200] },
   { id: 'dubai', name: 'Gulf Fresh Trading', country: 'UAE', flag: '🇦🇪', port: 'Jebel Ali', seaDays: 18, domestic: false, unlock: 'gulfBuyers', products: ['dried', 'powder'], minGrade: 'A', premium: 1.45, kg: [1_000, 2_500] },
   { id: 'savannah', name: 'Atlantic Organics', country: 'USA', flag: '🇺🇸', port: 'Savannah', seaDays: 20, domestic: false, unlock: 'americasBuyers', products: ['dried', 'powder'], minGrade: 'Premium', premium: 1.6, kg: [1_500, 3_000] },
+  { id: 'kanoFoods', name: 'Kano Golden Foods', country: 'Nigeria', flag: '🇳🇬', port: 'Kano', seaDays: 0, domestic: true, unlock: 'forwardContracts', products: ['soyOil', 'soyFlour'], minGrade: 'B', premium: 1.15, kg: [200, 500] },
+  { id: 'plateauFeeds', name: 'Plateau Poultry Feeds', country: 'Nigeria', flag: '🇳🇬', port: 'Jos', seaDays: 0, domestic: true, unlock: 'forwardContracts', products: ['soyCake'], minGrade: 'B', premium: 1.15, kg: [600, 1_200] },
+  { id: 'lagosAroma', name: 'Lagos Aroma House', country: 'Nigeria', flag: '🇳🇬', port: 'Lagos', seaDays: 0, domestic: true, unlock: 'supermarket', products: ['gingerOil'], minGrade: 'A', premium: 1.15, kg: [5, 15] },
+  { id: 'grasse', name: 'Aromatiques de Grasse', country: 'France', flag: '🇫🇷', port: 'Marseille', seaDays: 15, domestic: false, unlock: 'europeBuyers', products: ['gingerOil'], minGrade: 'A', premium: 1.45, kg: [12, 35] },
 ];
 export type UpgradeId = keyof typeof UPGRADES;
 
 /** ₦ per kg baseline the market mean-reverts toward. */
-export const BASE_PRICES: Record<Product, number> = { fresh: 600, dried: 4_500, powder: 5_800, soybean: 750 };
+export const BASE_PRICES: Record<Product, number> = { fresh: 600, dried: 4_500, powder: 5_800, gingerOil: 310_000, soybean: 750, soyFlour: 1_450, soyOil: 5_200, soyCake: 700 };
+
+export const PRODUCTS: Record<Product, { label: string; icon: string; liquid?: boolean }> = {
+  fresh: { label: 'Fresh ginger', icon: '🫚' }, dried: { label: 'Dried ginger', icon: '🍂' }, powder: { label: 'Ginger powder', icon: '🥄' },
+  gingerOil: { label: 'Ginger oil', icon: '🧴', liquid: true },
+  soybean: { label: 'Soybean grain', icon: '🫘' }, soyFlour: { label: 'Soya flour', icon: '🌾' }, soyOil: { label: 'Soya oil', icon: '🛢️', liquid: true }, soyCake: { label: 'Soya cake', icon: '🟤' },
+};
+/** Ginger goods, as opposed to the soybean side of the farm. */
+export const isGinger = (p: Product) => p === 'fresh' || p === 'dried' || p === 'powder' || p === 'gingerOil';
+
+/** One-step processing: a whole batch goes in, sealed goods come out. Drying ginger and milling powder have their own, more involved steps. */
+export interface Recipe {
+  label: string; from: Product; needs: 'mill' | 'oilPress' | 'still';
+  /** Kilos out per kilo in. */
+  makes: Partial<Record<Product, number>>;
+  /** Labour, water and packaging. */
+  costPerKg: number;
+  /** Litres of diesel per kg. */
+  fuelPerKg: number;
+  maxMoisture: number;
+  blurb: string;
+}
+export const RECIPES = {
+  soyFlour: { label: 'Roast & mill flour', from: 'soybean', needs: 'mill', makes: { soyFlour: 0.9 }, costPerKg: 90, fuelPerKg: 0.02, maxMoisture: 13, blurb: 'Bakers and school kitchens buy it.' },
+  soyOil: { label: 'Press oil & cake', from: 'soybean', needs: 'oilPress', makes: { soyOil: 0.17, soyCake: 0.76 }, costPerKg: 110, fuelPerKg: 0.03, maxMoisture: 13, blurb: 'Two products from one harvest.' },
+  gingerOil: { label: 'Distil ginger oil', from: 'dried', needs: 'still', makes: { gingerOil: 0.022 }, costPerKg: 350, fuelPerKg: 0.12, maxMoisture: SAFE_MOISTURE, blurb: 'Keeps for months and takes almost no space.' },
+} satisfies Record<string, Recipe>;
+export type RecipeId = keyof typeof RECIPES;
 export const GRADE_MULT: Record<QualityGrade, number> = { Premium: 1.3, A: 1.12, B: 1, C: 0.72 };
 
 export interface Buyer {
@@ -275,6 +345,13 @@ export const BUYERS: Buyer[] = [
   { id: 'spiceSellers', name: 'Kaduna spice sellers', place: 'Kaduna', product: 'powder', minGrade: 'C', minKg: 0, priceMult: 0.8, blurb: 'Market stalls. Take any powder, any packaging.' },
   { id: 'supermarket', name: 'Abuja supermarket chain', place: 'Abuja', product: 'powder', minGrade: 'A', minKg: 50, priceMult: 1.1, maxMoisture: SAFE_MOISTURE, sealedOnly: true, blurb: 'Shelf-ready only: Grade A or Premium, in sealed bags.' },
   { id: 'grainAggregator', name: 'Kaduna Grain & Oilseed Aggregator', place: 'Kaduna', product: 'soybean', minGrade: 'C', minKg: 0, priceMult: 1, blurb: 'Buys harvest soybean grain for local poultry feed and oil extraction.' },
+  { id: 'bakers', name: 'Kafanchan bakers', place: 'Kafanchan', product: 'soyFlour', minGrade: 'C', minKg: 0, priceMult: 0.85, blurb: 'Stretch their bread flour with soya. Any grade, any amount.' },
+  { id: 'schoolKitchens', name: 'Kaduna school kitchens', place: 'Kaduna', product: 'soyFlour', minGrade: 'A', minKg: 50, priceMult: 1.1, blurb: 'Protein for school meals. Grade A or better, 50 kg minimum.' },
+  { id: 'oilStalls', name: 'Kafanchan oil stalls', place: 'Kafanchan', product: 'soyOil', minGrade: 'C', minKg: 0, priceMult: 0.85, blurb: 'Sell cooking oil by the bottle. Take whatever you have.' },
+  { id: 'noodleFactory', name: 'Kaduna noodle factory', place: 'Kaduna', product: 'soyOil', minGrade: 'B', minKg: 40, priceMult: 1.08, blurb: 'Fries noodles all day. Grade B or better, 40 kg minimum.' },
+  { id: 'feedMill', name: 'Jos poultry feed mill', place: 'Jos', product: 'soyCake', minGrade: 'C', minKg: 0, priceMult: 1, blurb: 'Soya cake is the protein in layer and broiler feed.' },
+  { id: 'soapMakers', name: 'Kaduna soap & balm makers', place: 'Kaduna', product: 'gingerOil', minGrade: 'C', minKg: 0, priceMult: 0.82, blurb: 'Small workshops that buy oil by the litre.' },
+  { id: 'cosmetics', name: 'Abuja cosmetics house', place: 'Abuja', product: 'gingerOil', minGrade: 'A', minKg: 3, priceMult: 1.08, blurb: 'Creams and perfumes. Grade A or better, 3 kg minimum.' },
 ];
 
 /** The export buyer Amaka introduces in the campaign. Reached by shipping through Lagos, not a local sale. */

@@ -19,6 +19,10 @@ FRESH → WASH → SORT → SLICE → DRY → GRIND → QC → PACK. Each stage 
 - **Grind**: hammer mill upgrade; grinding above 10% moisture cakes the powder
 - **Pack**: jute sacks (cheap, pick up moisture) or sealed bags (needed for Premium grade and export)
 
+**Ginger oil**: a steam distillery turns dried ginger into essential oil. A tonne makes about 22 kg, sold to soap makers, cosmetics houses and, by contract, perfumers in Lagos and Grasse.
+
+**Soya**: sell soybeans as grain, mill them into flour (hammer mill), or press them into cooking oil and feed cake (oil press). Bakers, school kitchens, a noodle factory and feed mills buy them, and contracts appear once you own the machine. Recipes and prices are in `RECIPES`, `PRODUCTS` and `BUYERS` in `game/config.ts`.
+
 Grades: C, B, A, and **Premium** (excellent processing *and* sealed packaging). Every fresh batch shows a sell-fresh / dry / powder comparison with cost, projected revenue and risk.
 
 ### Farm to Fortune campaign
@@ -37,9 +41,19 @@ Level 1 Smallholder → 5 Commercial Farmer → 10 Agricultural Processor → 20
 
 Ten story missions given in person by Baba Musa, Amaka and Chinedu (a gold **!** marks who has your next mission): meet Baba Musa → plant → a scheduled storm you must prepare for → first harvest → the first offer (sell or process) → the drying lesson → build a processing facility → an international buyer → build a 400 kg export lot → ship your first container. Progress is measured from game state (`game/campaign.ts`), so missions react to whatever you actually do.
 
+### Beyond the farm gate
+
+- **People**: twelve characters with a hearts friendship meter. Each has a question a day with replies to choose from, takes gifts, and rewards friendship (`game/people.ts`).
+- **Expeditions**: five three-scene stories with risky and safe choices, led by the adventurers you befriend (`game/expeditions.ts`).
+- **Challenges**: Tunde's okada lap around the farm, and a crane shift at the port. One prize a day each.
+- **Relics**: thirteen to collect, eight of them lying somewhere in the world.
+- **Places**: Kafanchan Junction, a dig site, a hunter's camp, an abandoned railway, Matsirga Falls, and Apapa port in Lagos (by bus, west of the highway).
+- **Estate**: eighteen purchases from an okada to a school (`game/estateData.ts`). Each is built in the world; some earn every night.
+- **Land**: lease more beds on the home field, then the South Field, then whole compounds elsewhere.
+
 ## Playing
 
-You are a farmer on the land, not a dashboard. Walk with **WASD / arrow keys** (hold **Shift** to run), or click/tap the ground. Click a plot, building or person to walk there and use it, or press **E** when you're next to it. **Esc** closes panels; the mouse wheel zooms; **Q / R**, right-mouse drag or two-finger twist rotate the camera around your farmer (or use the on-screen **⟲ ⟳** and compass needle buttons). Switch interface orientation between auto, landscape, and portrait from the in-game menu or Settings.
+You are a farmer on the land, not a dashboard. Walk with **WASD / arrow keys** (hold **Shift** to run), or click/tap the ground. Click a plot, building or person to walk there and use it, or press **E** when you're next to it. **Esc** closes panels; the mouse wheel zooms; **Q / R**, right-mouse drag or two-finger twist rotate the camera around your farmer (or use the on-screen **⟲ ⟳** and compass needle buttons). Drag up or down to tilt. **F** gets on and off your okada once you own one. Switch interface orientation between auto, landscape, and portrait from the in-game menu or Settings.
 
 - **Farm signboard** (entrance gate): customize your farm name, emblem, farmer outfit & skin tone, export brand seal, and UI color theme (also accessible by clicking the topbar brand or in ☰ Menu)
 - **Plots**: prepare, plant, water, fertilize, inspect, treat, harvest
@@ -72,8 +86,23 @@ Weather is visible in the world: rain and storm intensity, drifting clouds, ligh
 - `stores/gameStore.ts` also holds world-interaction state: nearby target, open panel, NPC conversation, and short-lived `fx` cues the scene animates.
 - `components/` renders: `FarmScene.tsx` composes `world/` (layout, models, buildings, nature, field, actors, weather) and `hud/` panels. The R3F canvas is client-only via `next/dynamic` with `ssr: false`.
   - Per-frame player movement lives in `world/playerState.ts`, outside React, so walking doesn't re-render the tree.
-  - In development, `window.__h2h` (store), `window.__player` and `window.__gl` are exposed for debugging.
+  - In development, `window.__h2h` (store), `window.__player`, `window.__gl`, `window.__scene` and `window.__camera` are exposed for debugging.
 - `public/models/`: CC0 low-poly models by [Kenney](https://kenney.nl) (Mini Characters, Car Kit, Survival Kit, City Kit Industrial, Food Kit, Nature Kit). Character skin tones are repainted at load time in `world/models.tsx`. The okada and the Nigerian-style block buildings with zinc roofs are built from primitives.
+
+### Graphics
+
+Everything outdoors is lit by one painted sky (`world/Weather.tsx`); textures are generated in code (`world/textures.ts`), and fonts and textures are served from this site, so the scene needs no third-party CDN. Settings has Auto, High and Low. High adds ambient occlusion, bloom and denser grass; Auto falls back to Low if the frame rate sags (`world/quality.ts`).
+
+## Cloud saves (Firebase, optional)
+
+Without configuration the game saves to the browser only. With a Firebase project, players can sign in with Google and carry their farm between devices. The browser save stays the one being played; Cloud Firestore keeps a copy at `saves/{uid}` that only its owner can read (`firestore.rules`). If two devices both moved on, the player chooses which farm to keep (`stores/cloud.ts`).
+
+1. In the [Firebase console](https://console.firebase.google.com) create a project, add a **Web app**, create a **Firestore database** (production mode), and enable **Google** under Authentication > Sign-in method.
+2. Copy `.env.example` to `.env.local` and fill in the four values from the web app's config. Set the same variables wherever the site is hosted, then rebuild.
+3. Under Authentication > Settings > Authorized domains, add the site's domain.
+4. Publish the security rules: `npx firebase-tools login`, then `npx firebase-tools deploy --only firestore --project <project-id>`. **Until this is done, cloud saves are refused.**
+
+`npm run test:rules` checks the rules against the local Firestore emulator (needs Java 25 or newer).
 
 ## Run
 

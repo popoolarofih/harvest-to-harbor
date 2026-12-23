@@ -1,6 +1,6 @@
 import {
   BRAND_PREMIUM, BYPASS_DAMAGE, BYPASS_TROUBLE_CHANCE, CARGO_INSURANCE_RATE, LOKOJA_TOLL, COMPANY_TRUCK, DEMURRAGE_PER_DAY, ENERGY, EXPORT, EXPORT_FEES, EXPORT_OFFICE_FEE_DISCOUNT, GRADE_MULT, HAULAGE, PACKAGING,
-  PORT_DAYS, ROAD_DAYS,
+  PORT_DAYS, PRODUCTS, RECIPES, ROAD_DAYS, type Recipe,
   SAFE_MOISTURE, SEA_DAMAGE_CHANCE, TRADE_BUYERS, type TradeBuyer,
 } from './config';
 import { isUnlocked, lockedReason } from './levels';
@@ -12,6 +12,9 @@ import { calculateCrewPerks } from './workers';
 import { recordLedgerEntry } from './ledger';
 import { checkPrestigeAchievements, recordGoalProgress } from './endgame';
 import { isReservedNow, packagingCost } from './economy';
+
+/** A graded road out of the farm: temporary from the cooperative, permanent once you tar it. */
+const goodRoad = (s: GameState) => (s.coopRoadBenefitDays ?? 0) > 0 || s.estate.owned.includes('pavedRoad');
 
 export const buyerOf = (c: Pick<Contract, 'buyerId'>): TradeBuyer => TRADE_BUYERS.find(b => b.id === c.buyerId)!;
 export const isExport = (c: Pick<Contract, 'buyerId'>) => !buyerOf(c).domestic;
@@ -25,8 +28,7 @@ export const contractValue = (s: GameState, c: Contract) => Math.round(c.kg * c.
 export const formatPrice = (c: Contract) => (c.currency === 'USD' ? `$${c.pricePerKg.toFixed(2)}/kg` : `${money(c.pricePerKg)}/kg`);
 export const formatValue = (c: Contract) => (c.currency === 'USD' ? `$${Math.round(c.kg * c.pricePerKg).toLocaleString()}` : money(c.kg * c.pricePerKg));
 
-const PRODUCT_LABEL: Record<Exclude<Product, 'fresh'>, string> = { dried: 'dried ginger', powder: 'ginger powder', soybean: 'soybean grain' };
-export const contractProductLabel = (c: Contract) => (c.campaign ? 'dried ginger or powder' : PRODUCT_LABEL[c.product]);
+export const contractProductLabel = (c: Contract) => (c.campaign ? 'dried ginger or powder' : PRODUCTS[c.product].label.toLowerCase());
 
 /** Stock that meets the contract: right product and grade, safely dry; export also needs sealed, clean bags. */
 export function eligibleBatches(s: GameState, c: Contract): Batch[] {
@@ -35,7 +37,7 @@ export function eligibleBatches(s: GameState, c: Contract): Batch[] {
     // Stock reserved for another contract cannot be used
     if (b.reservedFor && b.reservedFor !== c.id && isReservedNow(s, b)) return false;
     // The campaign's first order takes dried ginger or powder.
-    if (c.campaign ? b.product === 'fresh' : b.product !== c.product) return false;
+    if (c.campaign ? b.product !== 'dried' && b.product !== 'powder' : b.product !== c.product) return false;
     if (b.moisture > SAFE_MOISTURE || !gradeAtLeast(gradeForBatch(b), c.minGrade)) return false;
     return !exportOrder || (b.packaging === 'sealed' && !b.soiled);
   });
@@ -131,14 +133,22 @@ export function campaignContract(s: GameState): Contract {
   };
 }
 
+/** Buyers only ask for goods you have the equipment, or the level, to make. */
+export function canSupply(s: GameState, p: Product): boolean {
+  if (p === 'dried') return true;
+  if (p === 'powder') return isUnlocked(s, 'mill');
+  return Object.values(RECIPES).some((r: Recipe) => r.makes[p] !== undefined && !!s.upgrades[r.needs]);
+}
+
 function makeOffer(s: GameState, rng: Rng): Contract | null {
-  const buyers = TRADE_BUYERS.filter(b => buyerAvailable(s, b));
+  const buyers = TRADE_BUYERS.filter(b => buyerAvailable(s, b) && (b.products.includes('powder') || b.products.some(p => canSupply(s, p))));
   if (!buyers.length) return null;
   const b = rng.pick(buyers);
-  const products = b.products.filter(p => p === 'dried' || isUnlocked(s, 'mill'));
+  const products = b.products.filter(p => canSupply(s, p));
   if (!products.length) return null;
   const product = rng.pick(products);
-  const kg = round50(rng.range(b.kg[0], b.kg[1]) * (1 + s.level / 60));
+  const wanted = rng.range(b.kg[0], b.kg[1]) * (1 + s.level / 60);
+  const kg = b.kg[1] < 50 ? Math.round(wanted) : round50(wanted);
   const naira = s.market[product] * b.premium * GRADE_MULT[b.minGrade] * rng.range(0.95, 1.08);
   const exportOrder = !b.domestic;
   return {
@@ -464,14 +474,14 @@ export function tickShipments(s: GameState, rng: Rng, lines: LogLine[]): GameSta
       sh.ferry = { choice: choice ?? 'toll', resolved: true };
     }
     if (sh.stage === 'road') {
-      const roadBenefitMult = (s.coopRoadBenefitDays ?? 0) > 0 ? 0.4 : 1.0;
+      const roadBenefitMult = goodRoad(s) ? 0.4 : 1.0;
       const breakdownChance = haulageInfo(s, sh.haulage).breakdownChance * perks.breakdownChanceMult * roadBenefitMult;
       if (rng.chance(breakdownChance)) {
         sh.daysLeft += 2;
         charge(40_000, 'Road breakdown repairs');
         event(`Truck broke down near ${rng.pick(STOPS)}. Two days lost and ₦40,000 in repairs.`, 'warning');
       }
-      else if (rng.chance((s.coopRoadBenefitDays ?? 0) > 0 ? 0.04 : 0.1)) {
+      else if (rng.chance(goodRoad(s) ? 0.04 : 0.1)) {
         sh.daysLeft += 1;
         event('Checkpoints and a bad stretch of road: one day lost.', 'warning');
       }

@@ -1,60 +1,117 @@
 'use client';
-import { Billboard, Text } from '@react-three/drei';
+import { Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
-import { Object3D, Vector3, type Group, type InstancedMesh } from 'three';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial, Object3D, Vector3, type InstancedMesh } from 'three';
 import { plotName } from '../../game/simulation';
-import type { Plot as PlotState, Weather } from '../../game/types';
+import type { Plot as PlotState } from '../../game/types';
 import { useGameStore, type Fx } from '../../stores/gameStore';
-import { reducedMotion } from '../../stores/session';
 import { plotPosition } from './layout';
-import { Model } from './models';
+import Text from './Label';
 import { walkTo } from './playerState';
+import { bumps, grain } from './textures';
+import { sway } from './wind';
 
-const SWAY: Record<Weather, number> = { sunny: 0.04, cloudy: 0.05, heatwave: 0.02, rain: 0.09, heavyRain: 0.14, storm: 0.3 };
-const CLUMPS = [-0.55, 0, 0.55].flatMap(x => [-0.55, 0, 0.55].map(z => [x, z] as const));
+const CLUMPS = [-0.55, 0, 0.55].flatMap(x => [-0.6, 0, 0.6].map(z => [x, z] as const));
 
 function cropTint(p: PlotState) {
-  if (p.issue?.detected) return '#b0744a';
-  if (p.crop === 'soybean') {
-    return p.status === 'ready' ? '#9eb048' : '#327322';
-  }
-  if (p.status === 'ready') return '#e9d47a'; // ginger leaves yellow and dry back at maturity
-  if (p.health < 55) return '#c9b064';
-  if (p.health < 75) return '#dcd59a';
-  if (p.moisture < 25) return '#d6cf8a';
-  return undefined;
+  if (p.issue?.detected) return '#d98a5c';
+  if (p.crop === 'soybean') return p.status === 'ready' ? '#f0e08a' : '#ffffff';
+  if (p.status === 'ready') return '#ffe27a'; // ginger leaves yellow and dry back at maturity
+  if (p.health < 55) return '#e8c878';
+  if (p.health < 75) return '#f2eaa8';
+  if (p.moisture < 25) return '#eee29a';
+  return '#ffffff';
 }
 
-function Crops({ p }: { p: PlotState }) {
-  const weather = useGameStore(s => s.weather);
-  const group = useRef<Group>(null);
-  const phase = p.id * 1.37;
-  useFrame(({ clock }) => {
-    if (!group.current) return;
-    const t = clock.elapsedTime, amp = reducedMotion() ? 0 : SWAY[weather];
-    group.current.children.forEach((c, i) => {
-      c.rotation.z = Math.sin(t * (1.6 + amp * 4) + phase + i * 0.7) * amp;
-      c.rotation.x = Math.cos(t * 1.3 + phase + i) * amp * 0.5;
-    });
-  });
-  const tall = p.growth >= 45;
-  const scale = tall ? 0.85 + ((p.growth - 45) / 55) * 0.3 : 0.6 + (p.growth / 45) * 0.6;
-  // After germination, gaps in the bed show how many setts actually came up.
-  const visible = p.germinated ? Math.max(1, Math.round(CLUMPS.length * p.stand)) : CLUMPS.length;
-  const tint = cropTint(p);
+type V3 = [number, number, number];
+class Shape3 {
+  pos: number[] = []; col: number[] = [];
+  tri(a: V3, b: V3, c: V3, ca: Color, cb = ca, cc = ca) { this.pos.push(...a, ...b, ...c); for (const k of [ca, cb, cc]) this.col.push(k.r, k.g, k.b); }
+  /** A folded, drooping blade from `base`, `len` long, heading `yaw`. */
+  leaf([x, y, z]: V3, yaw: number, len: number, width: number, rise: number, dark: Color, light: Color) {
+    const dx = Math.cos(yaw), dz = Math.sin(yaw), at = (k: number, side: number): V3 => [x + dx * len * k - dz * width * side, y + rise * k - len * 0.55 * k * k + Math.abs(side) * width * 0.5, z + dz * len * k + dx * width * side];
+    const b = at(0, 0), m = at(0.45, 0), l = at(0.4, 1), r = at(0.4, -1), tip = at(1, 0);
+    this.tri(b, m, l, dark, light, light); this.tri(b, r, m, dark, light, light); this.tri(l, m, tip, light, light, dark); this.tri(m, r, tip, light, light, dark);
+  }
+  build() {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
+    g.computeVertexNormals();
+    return g;
+  }
+}
+/** Real ginger: a clump of reed-like shoots with long alternate leaves, one metre tall when grown. */
+function gingerGeometry() {
+  const s = new Shape3(), dark = new Color('#2f6b22'), light = new Color('#74ab3c'), stem = new Color('#8fae58');
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.51, r = i ? 0.1 : 0, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.95 - i * 0.09, lx = Math.cos(a) * 0.14, lz = Math.sin(a) * 0.14;
+    const at = (k: number): V3 => [x + lx * k, h * k, z + lz * k], w = 0.014;
+    for (const [ox, oz] of [[w, 0], [0, w]]) { const b = at(0), t = at(1); s.tri([b[0] - ox, 0, b[2] - oz], [b[0] + ox, 0, b[2] + oz], t, stem); s.tri([b[0] + ox, 0, b[2] + oz], [b[0] - ox, 0, b[2] - oz], t, stem); }
+    for (let k = 0; k < 7; k++) s.leaf(at(0.22 + k * 0.125), a * 1.7 + (k % 2) * Math.PI + k * 0.12, 0.3 - Math.abs(k - 3) * 0.025, 0.035, 0.17, dark, light);
+  }
+  return s.build();
+}
+/** Soybean: a low bush of rounded leaflets in threes with fat pods. */
+function soyGeometry() {
+  const s = new Shape3(), dark = new Color('#356f28'), light = new Color('#6fae45'), pod = new Color('#a9b45a');
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, h = 0.18 + (i % 3) * 0.14, r = 0.1 + (i % 2) * 0.06, c: V3 = [Math.cos(a) * r, h, Math.sin(a) * r];
+    for (const k of [-0.9, 0, 0.9]) s.leaf(c, a + k, 0.17, 0.065, 0.06, dark, light);
+    if (i % 2) s.leaf([c[0], h - 0.05, c[2]], a + 1.4, 0.09, 0.02, -0.03, pod, pod);
+  }
+  return s.build();
+}
+/** Knobbly rhizomes pushing up through the ridge when a ginger bed is ready. */
+function rhizomeGeometry() {
+  const s = new Shape3(), c = new Color('#e3bf78'), d = new Color('#c89a55');
+  for (let i = 0; i < 4; i++) { const a = i * 1.7; s.leaf([Math.cos(a) * 0.04, 0.01, Math.sin(a) * 0.04], a, 0.17, 0.05, 0.1, d, c); s.leaf([Math.cos(a) * 0.04, 0.03, Math.sin(a) * 0.04], a + 0.3, 0.13, 0.055, 0.12, c, d); }
+  return s.build();
+}
+
+const plantMaterial = (flex: number) => sway(new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.6 }), flex);
+const CAPACITY = 1200;
+
+/** Every plant on the farm in three draw calls. Rebuilt only when a bed actually changes. */
+function Crops() {
+  const plots = useGameStore(s => s.plots), site = useGameStore(s => s.site);
+  const ginger = useRef<InstancedMesh>(null), soy = useRef<InstancedMesh>(null), roots = useRef<InstancedMesh>(null);
+  const geo = useMemo(() => ({ ginger: gingerGeometry(), soy: soyGeometry(), roots: rhizomeGeometry() }), []);
+  const mat = useMemo(() => ({ ginger: plantMaterial(1.7), soy: plantMaterial(1.4), roots: new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.7 }) }), []);
+  useLayoutEffect(() => {
+    const g = ginger.current, b = soy.current, r = roots.current;
+    if (!g || !b || !r) return;
+    const o = new Object3D(), c = new Color();
+    let ng = 0, nb = 0, nr = 0;
+    for (const p of plots) {
+      if (p.compound !== site || (p.status !== 'growing' && p.status !== 'ready')) continue;
+      const [px, , pz] = plotPosition(p.x, p.z), isSoy = p.crop === 'soybean';
+      // After germination, gaps in the bed show how many setts actually came up.
+      const visible = p.germinated ? Math.max(1, Math.round(CLUMPS.length * p.stand)) : CLUMPS.length;
+      const size = 0.22 + (Math.min(100, p.growth) / 100) * 1.0;
+      const base = p.ridged ? 0.24 : 0.09;
+      for (let i = 0; i < visible; i++) {
+        const [x, z] = CLUMPS[i], j = Math.sin(p.id * 7.1 + i * 12.9) * 0.5 + 0.5;
+        o.position.set(px + x + (j - 0.5) * 0.12, base - 0.03, pz + z); o.rotation.set(0, j * 6.28, 0); o.scale.setScalar(size * (0.88 + j * 0.26)); o.updateMatrix();
+        const m = isSoy ? b : g, n = isSoy ? nb++ : ng++;
+        if (n >= CAPACITY) continue;
+        m.setMatrixAt(n, o.matrix); m.setColorAt(n, c.set(cropTint(p)).multiplyScalar(0.9 + j * 0.2));
+        if (!isSoy && p.status === 'ready' && nr < CAPACITY) { o.position.y = base - 0.01; o.position.z += 0.13; o.scale.setScalar(0.9 + j * 0.4); o.updateMatrix(); r.setMatrixAt(nr++, o.matrix); }
+      }
+    }
+    g.count = Math.min(ng, CAPACITY); b.count = Math.min(nb, CAPACITY); r.count = nr;
+    for (const m of [g, b, r]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  }, [plots, site]);
   return (
-    <group ref={group}>
-      {CLUMPS.slice(0, visible).map(([x, z], i) => (
-        <group key={i} position={[x + ((i * 7) % 3) * 0.04, 0.09, z]}>
-          <Model model={tall ? 'gingerTall' : 'gingerYoung'} scale={scale} rotation={[0, i * 1.9, 0]} tint={tint} />
-        </group>
-      ))}
-    </group>
+    <>
+      <instancedMesh ref={ginger} args={[geo.ginger, mat.ginger, CAPACITY]} castShadow receiveShadow frustumCulled={false} />
+      <instancedMesh ref={soy} args={[geo.soy, mat.soy, CAPACITY]} castShadow receiveShadow frustumCulled={false} />
+      <instancedMesh ref={roots} args={[geo.roots, mat.roots, CAPACITY]} castShadow receiveShadow frustumCulled={false} />
+    </>
   );
 }
 
-const FX_COLORS: Record<Fx['kind'], string | null> = { water: '#6fb7e8', fertilize: '#f2f0e6', treat: '#9be07a', prepare: '#7a5a3a', harvest: '#6b4a2c', plant: '#7a5a3a', inspect: null, pump: null, process: null, grind: null, ship: null };
+const FX_COLORS: Record<Fx['kind'], string | null> = { water: '#6fb7e8', fertilize: '#f2f0e6', treat: '#9be07a', prepare: '#7a5a3a', harvest: '#6b4a2c', plant: '#7a5a3a', inspect: null, pump: null, process: null, grind: null, press: null, distil: null, ship: null };
 const FX_COUNT = 24;
 
 /** A short particle burst over a plot when the player works it. */
@@ -124,17 +181,16 @@ function Plot({ id }: { id: number }) {
   const pos = plotPosition(p.x, p.z);
   const wet = Math.min(1, p.moisture / 100);
   const soil = p.status === 'empty' ? `hsl(28, 28%, ${30 - wet * 9}%)` : `hsl(26, 38%, ${33 - wet * 13}%)`;
-  const cropped = p.status === 'growing' || p.status === 'ready';
   return (
     <group position={pos} onClick={e => { e.stopPropagation(); walkTo(new Vector3(...pos), { kind: 'plot', id }); }}
       onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
-      <mesh receiveShadow position={[0, 0.04, 0]}><boxGeometry args={[1.86, 0.08, 1.86]} /><meshStandardMaterial color={soil} roughness={1} /></mesh>
-      {p.ridged && [-0.6, 0, 0.6].map(z => <mesh key={z} position={[0, 0.12, z]} castShadow receiveShadow><boxGeometry args={[1.76, 0.12, 0.34]} /><meshStandardMaterial color={soil} roughness={1} /></mesh>)}
-      {(selected || near) && <mesh position={[0, 0.1, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 4]}><ringGeometry args={[1.28, 1.36, 4]} /><meshBasicMaterial color={selected ? '#b4e16e' : '#f3f1e7'} transparent opacity={selected ? 1 : 0.5} /></mesh>}
-      {cropped && <Crops p={p} />}
+      <mesh receiveShadow position={[0, 0.03, 0]}><boxGeometry args={[1.94, 0.1, 1.94]} /><meshStandardMaterial color={soil} map={grain(1, 0.45)} normalMap={bumps(1, 1, 3.4)} roughness={1 - wet * 0.45} /></mesh>
+      {/* Rounded ridges, darker and glossier when the soil is wet. */}
+      {p.ridged && [-0.6, 0, 0.6].map(z => <mesh key={z} position={[0, 0.06, z]} rotation={[0, 0, Math.PI / 2]} scale={[0.82, 1, 1]} castShadow receiveShadow><cylinderGeometry args={[0.23, 0.25, 1.86, 10, 1, false, 0, Math.PI]} /><meshStandardMaterial color={soil} map={grain(1, 0.45)} normalMap={bumps(1, 2, 4)} roughness={1 - wet * 0.45} /></mesh>)}
+      {(selected || near) && <mesh position={[0, 0.14, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 4]}><ringGeometry args={[1.28, 1.36, 4]} /><meshBasicMaterial color={selected ? '#b4e16e' : '#f3f1e7'} transparent opacity={selected ? 1 : 0.5} /></mesh>}
       {p.issue?.detected && <Billboard position={[0, 1.6, 0]}><Text fontSize={0.5} color="#ff7a5c" outlineWidth={0.03} outlineColor="#2a0f08">!</Text></Billboard>}
       {p.status === 'ready' && !p.issue?.detected && <Billboard position={[0, 1.5, 0]}><Text fontSize={0.32} color="#d7f5a8" outlineWidth={0.02} outlineColor="#1b2a12">READY</Text></Billboard>}
-      <Text position={[-0.72, 0.1, 0.84]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.16} color="#f1e6c8" anchorX="left">{plotName(p)}</Text>
+      <Text position={[-0.88, 0.1, 0.9]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.16} color="#f1e6c8" anchorX="left">{plotName(p)}</Text>
       <PlotFx id={id} />
       <HarvestPop id={id} />
     </group>
@@ -144,5 +200,5 @@ function Plot({ id }: { id: number }) {
 export default function Field() {
   // A string key, so the field only re-renders when beds are added or the player travels, not on every crop change.
   const ids = useGameStore(s => s.plots.filter(p => p.compound === s.site).map(p => p.id).join(','));
-  return <group>{ids.split(',').filter(Boolean).map(Number).map(id => <Plot key={id} id={id} />)}</group>;
+  return <group><Crops />{ids.split(',').filter(Boolean).map(Number).map(id => <Plot key={id} id={id} />)}</group>;
 }

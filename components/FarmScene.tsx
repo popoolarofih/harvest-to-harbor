@@ -1,13 +1,21 @@
 'use client';
+import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
 import { Suspense } from 'react';
+import { ACESFilmicToneMapping } from 'three';
 import Actors from './world/Actors';
 import { Equipment, Farmhouse, FarmSignboard, Outpost, ProcessingShed, Warehouse, WaterSystem } from './world/Buildings';
+import Estate from './world/Estate';
 import Field from './world/Field';
 import { TutorialBeacon, WorldPrompt } from './world/Guides';
 import Nature from './world/Nature';
+import Port from './world/Port';
+import Village from './world/Village';
 import Weather from './world/Weather';
 import { view, walkTo } from './world/playerState';
+import { useAutoQuality, useQuality } from './world/quality';
 import { useGameStore } from '../stores/gameStore';
 
 /** Invisible ground plane: click anywhere to walk there. */
@@ -22,34 +30,53 @@ function WalkPlane() {
         walkTo(e.point);
       }}
     >
-      <planeGeometry args={[80, 80]} />
+      <planeGeometry args={[170, 170]} />
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>
   );
 }
 
-/** The home farm's buildings, or a bought compound's caretaker hut. */
+/** The home farm's buildings and village, or a bought compound's caretaker hut. */
 function Site() {
   const site = useGameStore(s => s.site);
   if (site) return <Outpost site={site} />;
-  return <><Farmhouse /><Warehouse /><ProcessingShed /><WaterSystem /><FarmSignboard /><Equipment /></>;
+  return <><Farmhouse /><Warehouse /><ProcessingShed /><WaterSystem /><FarmSignboard /><Equipment /><Village /><Estate /></>;
+}
+
+/** Contact shadows, glow and a gentle grade. Skipped on low graphics, where the canvas tone-maps by itself. */
+function Effects() {
+  if (useQuality() === 'low') return null;
+  return (
+    <EffectComposer multisampling={0}>
+      <N8AO halfRes aoRadius={1.6} intensity={2.4} distanceFalloff={0.8} quality="medium" />
+      <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1} luminanceSmoothing={0.25} />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <HueSaturation saturation={0.12} />
+      <BrightnessContrast brightness={0.02} contrast={0.06} />
+      <Vignette offset={0.32} darkness={0.42} />
+      <SMAA />
+    </EffectComposer>
+  );
 }
 
 export default function FarmScene() {
+  const low = useQuality() === 'low';
+  const port = useGameStore(s => s.place === 'port');
   return (
     // offsetSize: measure the layout box, not the on-screen bounding box, so a CSS-rotated screen keeps the right aspect.
-    <Canvas shadows dpr={[1, 1.5]} resize={{ offsetSize: true }} camera={{ position: [0, 10.5, 3.5], fov: 45, near: 0.5, far: 200 }}
-      onCreated={({ gl }) => { if (process.env.NODE_ENV !== 'production') (window as unknown as { __gl: typeof gl }).__gl = gl; }}>
+    <Canvas shadows dpr={low ? [1, 1.25] : [1, 1.75]} resize={{ offsetSize: true }} camera={{ position: [0, 10.5, 3.5], fov: 45, near: 0.4, far: 320 }}
+      gl={{ toneMapping: ACESFilmicToneMapping, powerPreference: 'high-performance' }}
+      onCreated={({ gl, scene, camera }) => { if (process.env.NODE_ENV !== 'production') Object.assign(window, { __gl: gl, __scene: scene, __camera: camera }); }}>
+      {/* If the frame rate sags, "auto" graphics drops to low and stays there. */}
+      <PerformanceMonitor flipflops={0} bounds={() => [34, 70]} onDecline={() => useAutoQuality.setState({ level: 'low' })} />
       <Weather />
-      <Suspense fallback={null}>
-        <Nature />
-        <Field />
-        <Site />
-        <Actors />
-      </Suspense>
+      {/* Separate boundaries: the land shows as soon as it is ready instead of waiting for every character. */}
+      {port ? <Suspense fallback={null}><Port /></Suspense> : <><Suspense fallback={null}><Nature /><Field /></Suspense><Suspense fallback={null}><Site /></Suspense></>}
+      <Suspense fallback={null}><Actors /></Suspense>
       <TutorialBeacon />
       <WorldPrompt />
       <WalkPlane />
+      <Effects />
     </Canvas>
   );
 }

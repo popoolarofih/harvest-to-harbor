@@ -2,8 +2,8 @@ import { reducedMotion } from '../../stores/session';
 
 /**
  * The visual clock. The sim only knows days; this gives each day a morning, afternoon and dusk.
- * `hour` eases toward `target`. While idle, the target creeps from morning toward late afternoon
- * so a long play session drifts into golden hour on its own.
+ * `hour` eases toward `target`. While idle, the target creeps from morning toward dusk
+ * so a long play session drifts through golden hour on its own.
  */
 export const clock = {
   hour: 9,
@@ -15,7 +15,7 @@ export const clock = {
   busy: false,
 };
 
-const DRIFT_START = 8, DRIFT_END = 16.2, DRIFT_MINUTES = 9;
+const DRIFT_START = 8, DRIFT_END = 18.2, DRIFT_MINUTES = 9;
 
 export function tickClock(dt: number, now: number) {
   if (clock.mode === 'day') {

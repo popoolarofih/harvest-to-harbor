@@ -1,11 +1,12 @@
 'use client';
-import { Billboard, Text } from '@react-three/drei';
+import { Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { MathUtils, Object3D, Vector3, type Group, type InstancedMesh } from 'three';
 import { plotsAt, storedKg } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import { BUILDINGS, LOAD_PILE, LORRY_STOP, PLOT_SPACING, ROAD_X, TROUGH_POS, plotPosition } from './layout';
+import Text from './Label';
 import { Character, Model } from './models';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -245,7 +246,7 @@ const DRIP_PER = 26, DRIP_ROWS = [0, 1, 2, 3];
 export function DripDroplets() {
   const owned = useGameStore(s => !!s.upgrades.irrigation && !s.site);
   const fx = useGameStore(s => s.fx);
-  const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).map(p => p.x)));
+  const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).filter(p => p.z < 4).map(p => p.x)));
   const mesh = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
   const west = plotPosition(0, 0)[0] - PLOT_SPACING / 2 - 0.2, east = plotPosition(cols - 1, 0)[0] + PLOT_SPACING / 2 + 0.2;

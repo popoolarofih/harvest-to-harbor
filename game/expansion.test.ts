@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMPOUND_SITES, HARVEST_BEDS_PER_WORKER, MAINTENANCE, PREP, UPGRADES, advanceDay, buyCompound, buyUpgrade, campaignContract, compoundLeaseCost,
+  COMPOUND_SITES, HARVEST_BEDS_PER_WORKER, MAX_COMPOUND_LEASES, MAINTENANCE, PREP, UPGRADES, advanceDay, buyCompound, buyUpgrade, campaignContract, compoundLeaseCost,
   createRng, dispatchCosts, exportReadiness, harvestCapacity, hireWorker, initialState, leaseCompoundLand, maintenanceCost, plotName, plotsAt,
   prepCost, preparePlot, pumpWater, quickShip, runAutomation,
 } from './simulation';
@@ -183,6 +183,7 @@ describe('buying a second farm compound', () => {
     s = leaseCompoundLand(s, 'kachia');
     expect(plotsAt(s.plots, 'kachia')).toHaveLength(32);
     expect(Math.max(...plotsAt(s.plots, 'kachia').map(p => p.x))).toBe(7);
+    for (let i = 2; i < MAX_COMPOUND_LEASES; i++) s = leaseCompoundLand(s, 'kachia');
     expect(leaseCompoundLand(s, 'kachia').plots).toHaveLength(s.plots.length);
     expect(s.plots.every((p, i) => p.id === i)).toBe(true);
   });

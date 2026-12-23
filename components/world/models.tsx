@@ -1,7 +1,7 @@
 'use client';
 import { useAnimations, useGLTF } from '@react-three/drei';
-import type { ThreeElements } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { createPortal, type ThreeElements } from '@react-three/fiber';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { CanvasTexture, Color, Mesh, MeshStandardMaterial, SRGBColorSpace, type Object3D, type Texture } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
@@ -28,6 +28,11 @@ export const CHARACTER_VARIANTS = ['male-a', 'male-b', 'male-c', 'male-d', 'male
 
 type GroupProps = ThreeElements['group'];
 
+/** The nature kit ships with minty leaves and pink rock. These are savannah colours, by material name. */
+const NATURAL: Record<string, string> = { leafsGreen: '#5c8a32', grass: '#7d9c3f', dirt: '#94836f', woodBark: '#7d5a3c', wood: '#a9794c', woodDark: '#80583a', stone: '#a39d90' };
+/** Safe to repeat: it sets the shared material to a fixed colour. */
+export function naturalise<T extends MeshStandardMaterial>(m: T): T { if (NATURAL[m.name]) m.color.set(NATURAL[m.name]); return m; }
+
 /** A static Kenney model. Each use gets its own clone so it can be placed independently. */
 export function Model({ model, tint, ...props }: GroupProps & { model: ModelId; tint?: string }) {
   const { scene } = useGLTF(MODELS[model]);
@@ -36,6 +41,7 @@ export function Model({ model, tint, ...props }: GroupProps & { model: ModelId; 
     c.traverse(o => {
       if (!(o instanceof Mesh)) return;
       o.castShadow = true; o.receiveShadow = true;
+      naturalise(o.material as MeshStandardMaterial);
       if (tint) { o.material = (o.material as MeshStandardMaterial).clone(); (o.material as MeshStandardMaterial).color.multiply(new Color(tint)); }
     });
     return c;
@@ -81,8 +87,8 @@ function skinTexture(base: Texture, tone: string): Texture {
 
 export type CharacterAnim = 'idle' | 'walk' | 'sprint' | 'interact-right' | 'pick-up' | 'emote-yes' | 'sit' | 'drive' | 'holding-both';
 
-/** An animated Kenney mini character with a recoloured skin tone. */
-export function Character({ variant, tone = 0, anim = 'idle', ...props }: GroupProps & { variant: string; tone?: number; anim?: CharacterAnim }) {
+/** An animated Kenney mini character with a recoloured skin tone. `head` is worn on the head bone, so it moves with the animation. */
+export function Character({ variant, tone = 0, anim = 'idle', head, ...props }: GroupProps & { variant: string; tone?: number; anim?: CharacterAnim; head?: ReactNode }) {
   const { scene, animations } = useGLTF(characterUrl(variant));
   const object = useMemo<Object3D>(() => {
     const c = cloneSkinned(scene);
@@ -95,13 +101,16 @@ export function Character({ variant, tone = 0, anim = 'idle', ...props }: GroupP
     });
     return c;
   }, [scene, tone]);
+  const bone = useMemo(() => object.getObjectByName('head'), [object]);
   const { actions } = useAnimations(animations, object);
   useEffect(() => {
     const action = actions[anim];
     action?.reset().fadeIn(0.2).play();
     return () => { action?.fadeOut(0.2); };
   }, [anim, actions]);
-  return <group {...props}><primitive object={object} scale={CHARACTER_SCALE} /></group>;
+  return <group {...props}><primitive object={object} scale={CHARACTER_SCALE} />{head && bone && createPortal(head, bone)}</group>;
 }
 
 for (const url of Object.values(MODELS)) useGLTF.preload(url);
+// In parallel up front; otherwise each character waits for the one before it to finish loading.
+for (const sex of ['male', 'female']) for (const letter of 'abcdef') useGLTF.preload(characterUrl(`${sex}-${letter}`));

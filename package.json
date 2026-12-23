@@ -8,11 +8,14 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:rules": "npx --yes firebase-tools emulators:exec --only firestore --project demo-harvest \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {
     "@react-three/drei": "^10.7.6",
     "@react-three/fiber": "^9.4.0",
+    "@react-three/postprocessing": "^3.2.2",
+    "firebase": "^13.5.1",
     "framer-motion": "^12.23.24",
     "next": "^16.0.0",
     "react": "^19.2.0",
