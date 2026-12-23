@@ -1,6 +1,7 @@
 // The first-season tutorial. Steps advance on signals read from real store transitions (an fx cue
 // from a successful action, a day tick, a panel opening), so the tutorial never re-implements gameplay.
-import type { NpcId, Plot } from './types';
+import { isNpc } from './people';
+import type { NpcId, PersonId, Plot } from './types';
 
 export const TUTORIAL_STATUSES = ['active', 'done', 'skipped'] as const;
 export interface TutorialProgress { status: (typeof TUTORIAL_STATUSES)[number]; step: number }
@@ -16,7 +17,7 @@ export interface TutorialSnapshot {
   plots: Plot[];
   fx: { kind: string; at: number } | null;
   nearby: { kind: string; id: string | number } | null;
-  talkingTo: NpcId | null;
+  talkingTo: PersonId | null;
   panel: string;
 }
 
@@ -31,7 +32,7 @@ export type TutorialSignal =
 export function signalsBetween(prev: TutorialSnapshot, next: TutorialSnapshot): TutorialSignal[] {
   const out: TutorialSignal[] = [];
   if (next.nearby?.kind === 'npc' && (prev.nearby?.kind !== 'npc' || prev.nearby.id !== next.nearby.id)) out.push({ kind: 'near', npc: next.nearby.id as NpcId });
-  if (next.talkingTo && next.talkingTo !== prev.talkingTo) out.push({ kind: 'talk', npc: next.talkingTo });
+  if (next.talkingTo && next.talkingTo !== prev.talkingTo && isNpc(next.talkingTo)) out.push({ kind: 'talk', npc: next.talkingTo });
   // `fx` is only emitted when an action actually changed energy, cash or water: i.e. it succeeded.
   if (next.fx && next.fx !== prev.fx) out.push({ kind: 'action', action: next.fx.kind });
   if (next.day > prev.day) out.push({ kind: 'day' });
@@ -145,7 +146,10 @@ export function stepTutorial(progress: TutorialProgress, signals: TutorialSignal
   let p = settle(progress, plots);
   for (const sig of signals) {
     if (p.status !== 'active') break;
+    // A player who has already prepared or planted a bed isn't sent back to the introductions.
+    const ahead = TUTORIAL.findIndex((t, i) => i > p.step && (t.id === 'prepare' || t.id === 'plant') && t.done(sig));
     if (TUTORIAL[p.step].done(sig)) p = settle({ ...p, step: p.step + 1 }, plots);
+    else if (ahead > 0) p = settle({ ...p, step: ahead + 1 }, plots);
   }
   return p;
 }

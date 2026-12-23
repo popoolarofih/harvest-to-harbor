@@ -8,7 +8,7 @@
 
 type Bus = 'music' | 'fx' | 'amb';
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'heavyRain' | 'storm' | 'heatwave';
-export type ActionSound = 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'ship';
+export type ActionSound = 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'press' | 'distil' | 'ship';
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -400,6 +400,8 @@ export function playAction(kind: ActionSound) {
       noise(t, 0.5, 0.05, { filter: 'bandpass', freq: 1300, sweep: 600, attack: 0.05 });
       mill(t + 0.3, 2.4, false);
       break;
+    case 'press':
+    case 'distil':
     case 'grind':
       mill(t, 4, true);
       break;

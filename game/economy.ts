@@ -1,16 +1,16 @@
 import {
   BUYERS, CUT, DRYING_COST_PER_KG, DRYING_RACK_KG, ENERGY, FACTORY_SEALED_DISCOUNT, GRIND_COST_PER_KG, GRIND_FUEL_PER_KG, GRIND_MAX_MOISTURE, GRIND_YIELD,
-  HIRE_COST, IRRIGATION_REPAIR_COST, MAX_COMPOUND_LEASES, MAX_LAND_LEASES, compoundSite, PACKAGING, SAFE_MOISTURE, SORT, UPGRADES, WAGE_PER_DAY, WASH, WATER_PER_PLOT, WORKER_ENERGY, type UpgradeId,
+  HIRE_COST, IRRIGATION_REPAIR_COST, LAND_LEASES, MAX_COMPOUND_LEASES, MAX_LAND_LEASES, compoundSite, PACKAGING, PRODUCTS, RECIPES, SAFE_MOISTURE, SORT, UPGRADES, WAGE_PER_DAY, WASH, WATER_PER_PLOT, WORKER_ENERGY, type Recipe, type RecipeId, type UpgradeId,
 } from './config';
 import { lockedReason, maxWorkers, type UnlockId } from './levels';
 import { checkSale, gradeForBatch, gradeLabel, inspectBatchReport } from './quality';
-import { addXp, blocked, clamp, compoundPlots, earn, fail, fuelPrice, leasedPlots, log, money, plotsAt, pumpCost, spend, tankCapacity } from './state';
-import type { Batch, CompoundSiteId, DryingJob, GameState, Packaging, PrepChoices, WorkerProfile } from './types';
+import { addXp, blocked, clamp, compoundPlots, earn, fail, formatKg, fuelPrice, leasedPlots, log, money, pumpCost, spend, tankCapacity } from './state';
+import type { Batch, CompoundSiteId, DryingJob, GameState, Packaging, PrepChoices, Product, WorkerProfile } from './types';
 import { autoIrrigate } from './irrigation';
 import { ROLE_DETAILS } from './workers';
 import { recordLedgerEntry } from './ledger';
 
-const PRODUCT_NAME = { fresh: 'fresh ginger', dried: 'dried ginger', powder: 'ginger powder', soybean: 'soybean grain' } as const;
+const productName = (p: Product) => PRODUCTS[p].label.toLowerCase();
 
 /** True only while the batch is held for a contract that is still open. Leftover tags from shipped/failed contracts don't count. */
 export function isReservedNow(s: Pick<GameState, 'contracts'>, b: Pick<Batch, 'reservedFor'>): boolean {
@@ -36,10 +36,10 @@ export function sellBatch(s: GameState, batchId: number, buyerId: string): GameS
     category: 'domesticSales',
     amount: check.revenue,
     referenceId: batch.id,
-    description: `Sold ${Math.round(batch.kg)} kg ${label} ${PRODUCT_NAME[batch.product]} to ${buyer.name}`,
+    description: `Sold ${formatKg(batch.kg)} ${label} ${productName(batch.product)} to ${buyer.name}`,
   });
-  const logged = log(next, { text: `Sold ${Math.round(batch.kg)} kg ${label} ${PRODUCT_NAME[batch.product]} to ${buyer.name} for ${money(check.revenue)}.`, severity: 'good' });
-  const rep = { ...logged, reputation: s.reputation + (grade === 'C' ? 0 : grade === 'B' ? 1 : 2), toast: `${buyer.name} paid ${money(check.revenue)} for ${label} ${PRODUCT_NAME[batch.product]}.` };
+  const logged = log(next, { text: `Sold ${formatKg(batch.kg)} ${label} ${productName(batch.product)} to ${buyer.name} for ${money(check.revenue)}.`, severity: 'good' });
+  const rep = { ...logged, reputation: s.reputation + (grade === 'C' ? 0 : grade === 'B' ? 1 : 2), toast: `${buyer.name} paid ${money(check.revenue)} for ${label} ${productName(batch.product)}.` };
   return addXp(rep, batch.product === 'fresh' ? 30 : 60);
 }
 
@@ -176,6 +176,43 @@ export function grindBatch(s: GameState, batchId: number, packaging: Packaging =
   }
   const logged = log(next, { text: `Milled ${Math.round(powder.kg)} kg ginger powder (${gradeLabel(report.grade)}) for ${money(cost)}.`, severity: caking ? 'warning' : 'good' });
   return addXp({ ...logged, toast: `Milled ${Math.round(powder.kg)} kg ${gradeLabel(report.grade)} ginger powder.` }, 50);
+}
+
+/** What running a batch through a recipe costs and makes. Used for the buttons too. */
+export function recipePlan(s: GameState, b: Batch, id: RecipeId) {
+  const r: Recipe = RECIPES[id];
+  const damp = Math.max(0, b.moisture - r.maxMoisture);
+  const out = (Object.entries(r.makes) as [Product, number][]).map(([product, per]) => ({ product, kg: b.kg * per }));
+  return {
+    out, damp,
+    cost: Math.round(b.kg * (r.costPerKg + r.fuelPerKg * fuelPrice(s))),
+    quality: clamp(b.quality - 1 - (damp ? 6 + damp * 4 : 0), 5, 100),
+    /** Worth at today's market price, before grade and buyer. */
+    value: Math.round(out.reduce((sum, o) => sum + o.kg * s.market[o.product], 0)),
+  };
+}
+
+/** Mill soya flour, press soya oil and cake, or distil ginger oil from a whole batch. */
+export function runRecipe(s: GameState, batchId: number, id: RecipeId): GameState {
+  const r: Recipe = RECIPES[id], b = s.batches.find(x => x.id === batchId);
+  if (!s.upgrades[r.needs]) return fail(s, `You need a ${UPGRADES[r.needs].label.toLowerCase()} for this. Buy one in Business.`);
+  if (!b || b.product !== r.from) return fail(s, `This needs ${productName(r.from)}.`);
+  if (isReservedNow(s, b)) return fail(s, 'This batch is reserved for an active contract. Release it first.');
+  const plan = recipePlan(s, b, id);
+  const why = blocked(s, { energy: ENERGY.grind, cash: plan.cost });
+  if (why) return fail(s, why);
+  const made: Batch[] = plan.out.map((o, i) => ({
+    id: s.nextId + i, product: o.product, kg: o.kg, quality: plan.quality, moisture: PRODUCTS[o.product].liquid ? 0 : 9,
+    createdDay: s.day, packaging: 'sealed', soiled: PRODUCTS[o.product].liquid ? false : b.soiled,
+  }));
+  const report = inspectBatchReport(made[0], s.day);
+  if (plan.damp) report.warnings.unshift(`It went in at ${b.moisture.toFixed(1)}% moisture. Damp stock makes poorer goods.`);
+  const text = made.map(m => `${formatKg(m.kg)} ${productName(m.product)}`).join(' and ');
+  const next = recordLedgerEntry({
+    ...spend(s, plan.cost, ENERGY.grind), nextId: s.nextId + made.length, batches: [...s.batches.filter(x => x.id !== batchId), ...made], lastInspection: report,
+  }, { id: `recipe-${made[0].id}`, day: s.day, category: 'processingPackaging', amount: plan.cost, referenceId: made[0].id, description: `${r.label} from batch #${batchId}` });
+  const logged = log(next, { text: `Made ${text} (${gradeLabel(report.grade)}) for ${money(plan.cost)}.`, severity: plan.damp ? 'warning' : 'good' });
+  return addXp({ ...logged, toast: `Made ${text}, ${gradeLabel(report.grade)}.` }, 50);
 }
 
 export function inspectBatch(s: GameState, batchId: number): GameState {
@@ -334,7 +371,7 @@ export function dismissWorker(s: GameState): GameState {
 
 /** Which level unlock (if any) gates each upgrade. */
 export const UPGRADE_UNLOCK: Partial<Record<UpgradeId, UnlockId>> = {
-  solarDryer: 'solarDryer', mill: 'mill', warehouse: 'warehouse', factory: 'factory', land: 'landExpansion',
+  solarDryer: 'solarDryer', mill: 'mill', oilPress: 'oilPress', still: 'still', warehouse: 'warehouse', factory: 'factory', land: 'landExpansion',
   solarPump: 'solarPump', tractor: 'tractor', digger: 'digger', companyTruck: 'companyTruck', exportOffice: 'exportOffice',
 };
 
@@ -344,9 +381,14 @@ export function ownsUpgrade(s: GameState, id: UpgradeId): boolean {
   return !!s.upgrades[id];
 }
 
+/** What an upgrade costs right now. Each extra hectare is dearer than the one before. */
+export const upgradeCost = (s: GameState, id: UpgradeId) =>
+  Math.round(UPGRADES[id].cost * (id === 'land' ? LAND_LEASES[Math.min(s.upgrades.landLeased, MAX_LAND_LEASES - 1)].mult : 1));
+
 /** Why an upgrade can't be bought right now (ignoring cash), or null. */
 export function upgradeBlocked(s: GameState, id: UpgradeId): string | null {
   if (ownsUpgrade(s, id)) return `${UPGRADES[id].label} is already ${id === 'land' ? 'leased' : 'installed'}.`;
+  if (id === 'land' && s.upgrades.landLeased > 0 && s.level < LAND_LEASES[s.upgrades.landLeased].level) return `Unlocks at Level ${LAND_LEASES[s.upgrades.landLeased].level}`;
   const unlock = UPGRADE_UNLOCK[id];
   return unlock ? lockedReason(s, unlock) : null;
 }
@@ -357,14 +399,14 @@ export function applyUpgrade(s: GameState, id: UpgradeId): GameState {
   let plots = s.plots;
   if (id === 'warehouse') upgrades.warehouseLevel++;
   else if (id === 'tank') upgrades.tankLevel++;
-  else if (id === 'land') { upgrades.landLeased++; plots = [...s.plots, ...leasedPlots(s.plots.length)]; }
+  else if (id === 'land') { plots = [...s.plots, ...leasedPlots(s.plots.length, upgrades.landLeased++)]; }
   else if (id === 'exportOffice') { upgrades.exportOffice = true; return { ...s, upgrades, automation: { ...s.automation, autoShip: true }, reputation: s.reputation + 1 }; }
   else upgrades[id] = true;
   return { ...s, upgrades, plots, reputation: s.reputation + 1 };
 }
 
 export function buyUpgrade(s: GameState, id: UpgradeId): GameState {
-  const u = UPGRADES[id];
+  const u = { label: UPGRADES[id].label, cost: upgradeCost(s, id) };
   const no = upgradeBlocked(s, id);
   if (no) return fail(s, no);
   const why = blocked(s, { cash: u.cost });
@@ -462,10 +504,9 @@ export function leaseCompoundLand(s: GameState, site: CompoundSiteId): GameState
   const cost = compoundLeaseCost(s, site);
   const why = blocked(s, { cash: cost });
   if (why) return fail(s, why);
-  const firstCol = 1 + Math.max(...plotsAt(s.plots, site).map(p => p.x));
   let next: GameState = {
     ...spend(s, cost),
-    plots: [...s.plots, ...leasedPlots(s.plots.length, site, firstCol)],
+    plots: [...s.plots, ...leasedPlots(s.plots.length, owned.leases, site)],
     compounds: s.compounds.map(c => (c.site === site ? { ...c, leases: c.leases + 1 } : c)),
   };
   next = recordLedgerEntry(next, {

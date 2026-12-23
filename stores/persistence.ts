@@ -72,6 +72,17 @@ export function readSave(): ReadResult {
   return result;
 }
 
+/** The save slot exactly as stored, for copying to the cloud. */
+export function readRawSave(): string | null {
+  try { return storage()?.getItem(SAVE_KEY) ?? null; } catch { return null; }
+}
+
+/** Replaces the save slot with a save from elsewhere. Only a save this version can open is accepted. */
+export function writeRawSave(raw: string): boolean {
+  if (parseSave(raw).kind !== 'ok') return false;
+  try { const s = storage(); if (!s) return false; s.setItem(SAVE_KEY, raw); return true; } catch { return false; }
+}
+
 /** The preserved copy of the last save that failed to load, if any. */
 export function readUnreadable(): string | null {
   try { return storage()?.getItem(UNREADABLE_KEY) ?? null; } catch { return null; }

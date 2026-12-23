@@ -1,8 +1,11 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CloudSave } from './CloudSave';
 import { SAFE_MOISTURE } from '../../game/simulation';
+import { cloudConfigured } from '../../lib/firebase';
+import { clearCloudCopy, useCloud } from '../../stores/cloud';
 import { useSaveStatus } from '../../stores/persistence';
-import { resetSave, rotateScreen, setAmbienceOn, setEffects, setEffectsVolume, setVoices, setMotion, setMusic, setMusicVolume, setOrientation, toTitle, useSession, useSettings, type MotionPref, type OrientationPref } from '../../stores/session';
+import { resetSave, rotateScreen, setAmbienceOn, setEffects, setEffectsVolume, setGraphics, setVoices, setMotion, setMusic, setMusicVolume, setOrientation, toTitle, useSession, useSettings, type GraphicsPref, type MotionPref, type OrientationPref } from '../../stores/session';
 
 /** "Saved just now" / "Saved at 14:05" / "Saved 3 Oct, 14:05". */
 export function savedLabel(at: number | null, now = Date.now()) {
@@ -78,11 +81,14 @@ export function ConfirmDialog({ title, children, confirm, onConfirm, onCancel, d
 const noop = () => {};
 
 const MOTION: [MotionPref, string][] = [['system', 'Match device'], ['reduce', 'Reduced'], ['full', 'Full']];
+const GRAPHICS: [GraphicsPref, string][] = [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']];
 const ORIENTATION: [OrientationPref, string][] = [['auto', 'Auto'], ['landscape', 'Landscape'], ['portrait', 'Portrait']];
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const motion = useSettings(s => s.motion);
   const orientation = useSettings(s => s.orientation);
+  const graphics = useSettings(s => s.graphics);
+  const cloudUser = useCloud(s => s.user);
   const music = useSettings(s => s.music);
   const effects = useSettings(s => s.effects);
   const ambience = useSettings(s => s.ambience);
@@ -107,6 +113,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           {ORIENTATION.map(([id, label]) => <button key={id} id={`orientation-${id}`} role="radio" aria-checked={orientation === id} className={orientation === id ? 'on' : ''} onClick={() => setOrientation(id)}>{label}</button>)}
         </div>
         <p className="muted small">Auto follows how you hold your device. Landscape or Portrait keeps the game that way up, even with rotation lock on.</p>
+        {cloudConfigured && <><h4>Cloud save</h4><CloudSave /></>}
+        <h4>Graphics</h4>
+        <div className="seg" role="radiogroup" aria-label="Graphics quality">
+          {GRAPHICS.map(([id, label]) => <button key={id} id={`graphics-${id}`} role="radio" aria-checked={graphics === id} className={graphics === id ? 'on' : ''} onClick={() => setGraphics(id)}>{label}</button>)}
+        </div>
+        <p className="muted small">High adds soft contact shadows, glow and thicker grass. Auto lowers the detail if the game runs slowly on your device.</p>
         <h4>Motion</h4>
         <div className="seg" role="radiogroup" aria-label="Motion">
           {MOTION.map(([id, label]) => <button key={id} role="radio" aria-checked={motion === id} className={motion === id ? 'on' : ''} onClick={() => setMotion(id)}>{label}</button>)}
@@ -126,15 +138,15 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <h4>Your saved farm</h4>
         <p className="small">
           {save?.kind === 'unavailable' ? 'This browser is blocking site storage, so the game can\'t save here.' : hasSave ? `${savedLabel(savedAt)}. ` : 'No saved farm yet. '}
-          The game saves automatically to this browser on this device. Nothing is sent online.
+          The game saves automatically to this browser on this device{cloudUser ? ' and to your cloud save.' : '. Nothing is sent online.'}
         </p>
         {error && <div className="alert danger">{error}</div>}
         <button className="action danger" disabled={!hasSave} onClick={() => setConfirmReset(true)}><strong>Reset save</strong><small>Delete the saved farm from this device</small></button>
       </div>
       {confirmReset && (
         <ConfirmDialog title="Delete your saved farm?" confirm="Delete save" danger onCancel={() => setConfirmReset(false)}
-          onConfirm={() => { setConfirmReset(false); onClose(); resetSave(); }}>
-          <p>This permanently removes your farm, cash, contracts and progress from this browser. It can&apos;t be undone.</p>
+          onConfirm={() => { setConfirmReset(false); onClose(); resetSave(); void clearCloudCopy(); }}>
+          <p>This permanently removes your farm, cash, contracts and progress from this browser{cloudUser ? ' and from the cloud' : ''}. It can&apos;t be undone.</p>
         </ConfirmDialog>
       )}
     </div>
@@ -185,8 +197,8 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
         <div className="howto-grid">
           <section>
             <h4>🎮 Move and interact</h4>
-            <p><b>Keyboard and mouse:</b> walk with <kbd>WASD</kbd> or the arrow keys (hold <kbd>Shift</kbd> to run), or click the ground. Press <kbd>E</kbd> beside a plot, building or person. Scroll or <kbd>+</kbd>/<kbd>−</kbd> to zoom. Turn the view with <kbd>Q</kbd>/<kbd>R</kbd> or by dragging with the right mouse button.</p>
-            <p><b>Touch:</b> tap the ground to walk; tap a plot, building or person to go and use it. Pinch to zoom, twist two fingers to turn the view.</p>
+            <p><b>Keyboard and mouse:</b> walk with <kbd>WASD</kbd> or the arrow keys (hold <kbd>Shift</kbd> to run), or click the ground. Press <kbd>E</kbd> beside a plot, building or person. Scroll or <kbd>+</kbd>/<kbd>−</kbd> to zoom. Turn the view with <kbd>Q</kbd>/<kbd>R</kbd> or by dragging with the right mouse button; drag up or down to tilt it. With your own okada, <kbd>F</kbd> gets you on and off.</p>
+            <p><b>Touch:</b> tap the ground to walk; tap a plot, building or person to go and use it. Pinch to zoom, twist two fingers to turn the view, slide them up or down to tilt it.</p>
             <p><b>Camera buttons:</b> ⟲ ⟳ turn the view, the compass puts north back at the top. Use <b>Rotate screen</b> in the menu (or Settings) to switch between landscape and portrait.</p>
           </section>
           <section>
@@ -216,6 +228,14 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
           <section>
             <h4>🚢 Easy exporting</h4>
             <p>In <b>Trade</b>, each open contract shows a checklist of what is ready and what is wrong. <b>Prepare &amp; ship</b> repacks stock into sealed bags if needed and loads the truck in one click.</p>
+          </section>
+          <section>
+            <h4>🧭 Explore</h4>
+            <p>Leave by the main gate or the back gate. Talk to people every day to become friends, join their expeditions, race Tunde, find hidden relics, and take the bus to the port in Lagos. The <b>Explore</b> tab says where everyone is.</p>
+          </section>
+          <section>
+            <h4>🏡 Your estate</h4>
+            <p>Spend profits in the <b>Estate</b> tab: an okada, a villa, livestock that earns every night, roadside businesses, and a school or clinic for the village.</p>
           </section>
           <section>
             <h4>💾 Saving</h4>

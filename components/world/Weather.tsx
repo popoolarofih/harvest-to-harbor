@@ -1,12 +1,17 @@
 'use client';
-import { Cloud, Clouds, Sky } from '@react-three/drei';
+import { Cloud, Clouds, Environment, Sky, Stars } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { Color, Fog, Object3D, type AmbientLight, type DirectionalLight, type Group, type HemisphereLight, type InstancedMesh } from 'three';
+import { BackSide, Color, Fog, Object3D, type MeshBasicMaterial, type AmbientLight, type DirectionalLight, type Group, type HemisphereLight, type InstancedMesh } from 'three';
 import type { Weather as WeatherKind } from '../../game/types';
 import { setAmbience } from '../../lib/audio';
 import { useGameStore } from '../../stores/gameStore';
+import { reducedMotion } from '../../stores/session';
+import { night, setNight } from './glow';
 import { player } from './playerState';
+import { useQuality } from './quality';
+import { cloudTextureUrl } from './textures';
+import { wind } from './wind';
 import { clock, tickClock } from './timeOfDay';
 
 const LOOK: Record<WeatherKind, { sun: number; ambient: number; fog: string; sunColor: string; clouds: number; cloudColor: string; rain: number; turbidity: number }> = {
@@ -91,15 +96,50 @@ function DriftingClouds({ count, color, speed }: { count: number; color: string;
   });
   return (
     <group ref={group}>
-      <Clouds limit={400}>
+      <Clouds limit={400} texture={cloudTextureUrl()}>
         {Array.from({ length: count }, (_, i) => (
-          <Cloud key={i} seed={i + 1} position={[((i * 37) % 70) - 35, 16 + (i % 3) * 2, ((i * 23) % 50) - 35]} bounds={[8, 2, 4]} volume={6} segments={14} color={color} opacity={0.8} fade={30} />
+          <Cloud key={i} seed={i + 1} position={[((i * 47) % 150) - 75, 27 + (i % 3) * 4, -30 - ((i * 23) % 60)]} bounds={[13, 3, 6]} volume={11} segments={14} color={color} opacity={0.8} fade={60} />
         ))}
       </Clouds>
     </group>
   );
 }
 
+const FLIES = 70;
+/** Fireflies over the grass once it gets dark and dry. */
+function Fireflies({ active }: { active: boolean }) {
+  const mesh = useRef<InstancedMesh>(null), dummy = useMemo(() => new Object3D(), []);
+  useFrame(({ clock: c }) => {
+    const m = mesh.current; if (!m) return;
+    m.visible = active && night.value > 0.25;
+    if (!m.visible) return;
+    const t = c.elapsedTime;
+    for (let i = 0; i < FLIES; i++) {
+      const a = i * 2.4, r = 3 + (i % 17);
+      dummy.position.set(player.pos.x + Math.cos(a) * r + Math.sin(t * 0.5 + i) * 1.2, 0.5 + (i % 5) * 0.35 + Math.sin(t * 0.9 + i * 2) * 0.3, player.pos.z + Math.sin(a) * r + Math.cos(t * 0.4 + i) * 1.2);
+      dummy.scale.setScalar(0.035 * Math.max(0, Math.sin(t * 1.7 + i * 1.3)) + 0.004); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+    (m.material as MeshBasicMaterial).opacity = night.value;
+  });
+  return <instancedMesh ref={mesh} args={[undefined, undefined, FLIES]} frustumCulled={false} visible={false}><sphereGeometry args={[1, 6, 6]} /><meshBasicMaterial color={[3.4, 3.2, 0.9]} transparent toneMapped={false} /></instancedMesh>;
+}
+
+/** Image-based light from a painted sky dome, so shaded sides pick up blue from above and warm earth from below. No HDR to download. */
+function SkyLight() {
+  return (
+    <Environment resolution={64} frames={1}>
+      <mesh scale={50}>
+        <sphereGeometry args={[1, 24, 16]} />
+        <shaderMaterial side={BackSide} depthWrite={false}
+          vertexShader="varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }"
+          fragmentShader="varying vec3 vP; void main(){ vec3 sky = mix(vec3(0.95,0.9,0.78), vec3(0.24,0.46,0.86), smoothstep(0.0, 0.7, vP.y)); vec3 c = mix(vec3(0.34,0.26,0.15), sky, smoothstep(-0.08, 0.06, vP.y)); float s = max(dot(vP, normalize(vec3(-0.6,0.7,0.35))), 0.0); c += vec3(1.0,0.85,0.6) * pow(s, 60.0) * 6.0; gl_FragColor = vec4(c, 1.0); }" />
+      </mesh>
+    </Environment>
+  );
+}
+
+const WIND_FORCE: Record<WeatherKind, number> = { sunny: 0.045, cloudy: 0.055, heatwave: 0.07, rain: 0.09, heavyRain: 0.13, storm: 0.24 };
 const NIGHT_FOG = new Color('#141b30'), DUSK_FOG = new Color('#e8935c'), MIST_FOG = new Color('#e4ebee');
 const NIGHT_SUN = new Color('#8da4ff'), GOLD_SUN = new Color('#ff9a45');
 
@@ -110,12 +150,13 @@ export default function Weather() {
   const look = LOOK[weather];
   const sun = useRef<DirectionalLight>(null), ambient = useRef<AmbientLight>(null), hemi = useRef<HemisphereLight>(null);
   const skyRef = useRef<SkyObject>(null);
+  const stars = useRef<Group>(null), low = useQuality() === 'low';
   const flash = useRef({ next: 5, until: 0, audio: 0 });
   const { scene } = useThree();
   const tmp = useMemo(() => new Color(), []);
   useEffect(() => {
     clock.dayStartedAt = performance.now();
-    scene.fog = new Fog(look.fog, 35, 95);
+    scene.fog = new Fog(look.fog, 45, 170);
     scene.background = new Color(look.fog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
@@ -125,6 +166,11 @@ export default function Weather() {
     tickClock(Math.min(dt, 0.1), performance.now());
     const h = clock.hour;
     const dl = daylight(h);
+    setNight(1 - dl);
+    wind.uTime.value += Math.min(dt, 0.1);
+    wind.uWind.value += ((reducedMotion() ? 0 : WIND_FORCE[weather]) - wind.uWind.value) * Math.min(1, dt);
+    scene.environmentIntensity = (0.12 + 0.5 * dl) * (look.sun < 1.6 ? 0.8 : 1);
+    if (stars.current) stars.current.visible = dl < 0.5 && look.clouds < 6;
     const glow = Math.max(bump(h, 6.1, 0.9), bump(h, 18.5, 1.1));      // sunrise / sunset warmth
     const mist = bump(h, 6.0, 1.1) * (weather === 'sunny' || weather === 'cloudy' ? 1 : 0.4); // dawn mist off the plateau
     const haze = weather === 'heatwave' ? 1 : 0;
@@ -133,10 +179,12 @@ export default function Weather() {
     const arc = clamp01((h - 5.8) / 12.4) * Math.PI;
     const sx = Math.cos(arc) * -22, sy = Math.max(3.2, Math.sin(arc) * 24), sz = 8;
     if (sun.current) {
-      sun.current.position.set(player.pos.x + sx, sy, player.pos.z + sz);
-      sun.current.target.position.set(player.pos.x, 0, player.pos.z);
+      // Move in whole metres so shadow edges don't crawl as the player walks.
+      const px = Math.round(player.pos.x), pz = Math.round(player.pos.z);
+      sun.current.position.set(px + sx, sy, pz + sz);
+      sun.current.target.position.set(px, 0, pz);
       sun.current.target.updateMatrixWorld();
-      sun.current.intensity = look.sun * dl * (haze ? 0.9 : 1) + 0.28 * (1 - dl);
+      sun.current.intensity = look.sun * 1.25 * dl * (haze ? 0.9 : 1) + 0.45 * (1 - dl);
       sun.current.color.set(look.sunColor).lerp(GOLD_SUN, glow * 0.75).lerp(NIGHT_SUN, 1 - dl);
     }
     skyRef.current?.material.uniforms.sunPosition.value.set(sx, dl > 0.05 ? Math.sin(arc) * 20 + 2 : -8, sz);
@@ -146,32 +194,35 @@ export default function Weather() {
       if (t > flash.current.next) { flash.current.until = t + 0.12; flash.current.next = t + 4 + Math.random() * 6; }
       if (t < flash.current.until) boost = 3;
     }
-    if (ambient.current) ambient.current.intensity = look.ambient * (0.32 + 0.68 * dl) + boost;
-    if (hemi.current) hemi.current.intensity = 0.6 * (0.25 + 0.75 * dl);
+    if (ambient.current) ambient.current.intensity = look.ambient * 0.42 * (0.45 + 0.55 * dl) + boost;
+    if (hemi.current) hemi.current.intensity = 0.75 * (0.25 + 0.75 * dl);
 
     if (scene.fog instanceof Fog) {
       tmp.set(look.fog).lerp(NIGHT_FOG, 1 - dl).lerp(DUSK_FOG, glow * 0.55 * (weather === 'sunny' || weather === 'heatwave' ? 1 : 0.5)).lerp(MIST_FOG, mist * 0.7);
       scene.fog.color.copy(tmp);
       (scene.background as Color).copy(tmp);
       // Harmattan and dawn mist pull the fog in close; clear afternoons see to the ridges.
-      scene.fog.near = 35 - haze * 24 - mist * 26 - (1 - dl) * 12;
-      scene.fog.far = 95 - haze * 42 - mist * 40 - (1 - dl) * 25;
+      scene.fog.near = 45 - haze * 28 - mist * 30 - (1 - dl) * 14;
+      scene.fog.far = 170 - haze * 95 - mist * 80 - (1 - dl) * 45 - look.rain * 0.045;
     }
 
     // Keep the sound bed matched to the sky, about twice a second.
     flash.current.audio -= dt;
     if (flash.current.audio <= 0) { flash.current.audio = 0.5; setAmbience(weather, h); }
   });
-  const wind = weather === 'storm' ? 6 : weather === 'heavyRain' ? 2.5 : weather === 'heatwave' ? 2 : 1;
+  const gust = weather === 'storm' ? 6 : weather === 'heavyRain' ? 2.5 : weather === 'heatwave' ? 2 : 1;
   return (
     <>
       <Sky ref={skyRef as never} sunPosition={[-20, 20, 8]} turbidity={look.turbidity} rayleigh={weather === 'sunny' ? 1.6 : weather === 'heatwave' ? 0.8 : 3} mieCoefficient={weather === 'heatwave' ? 0.03 : 0.01} />
       <hemisphereLight ref={hemi} args={['#dbe8f5', '#6b5a3a', 0.6]} />
       <ambientLight ref={ambient} intensity={look.ambient} />
-      <directionalLight ref={sun} castShadow intensity={look.sun} color={look.sunColor} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
+      <directionalLight ref={sun} castShadow intensity={look.sun} color={look.sunColor} key={low ? 'low' : 'high'} shadow-mapSize={low ? [1024, 1024] : [3072, 3072]} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-radius={3}
         shadow-camera-left={-26} shadow-camera-right={26} shadow-camera-top={26} shadow-camera-bottom={-26} shadow-camera-far={70} />
-      <DriftingClouds count={look.clouds} color={look.cloudColor} speed={wind * 0.4} />
-      <Rain count={look.rain} wind={wind} />
+      <DriftingClouds count={look.clouds} color={look.cloudColor} speed={gust * 0.4} />
+      <Rain count={look.rain} wind={gust} />
+      <Fireflies active={look.rain === 0} />
+      <group ref={stars}><Stars radius={90} depth={30} count={1400} factor={5} saturation={0} fade speed={0.6} /></group>
+      <SkyLight />
       <DustMotes active={weather === 'heatwave'} />
     </>
   );

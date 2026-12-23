@@ -7,13 +7,13 @@ import { currentStep } from '../../game/tutorial';
 import { useGameStore, type Target } from '../../stores/gameStore';
 import { reducedMotion, useSession } from '../../stores/session';
 import { describeTarget } from '../hud/WorldCards';
-import { NPC_SPOTS, STATIONS, plotPosition } from './layout';
+import { NPC_SPOTS, STATIONS, personSpot, plotPosition } from './layout';
 import { view } from './playerState';
 
 /** "plot:5" / "npc:baba" / "station:warehouse": a string, so the selector only re-renders when the target moves. */
 function beaconKey(s: ReturnType<typeof useGameStore.getState>): string | null {
   const step = currentStep(s.tutorial);
-  if (!step?.world || s.story || s.site) return null;
+  if (!step?.world || s.story || s.site || s.place === 'port') return null;
   const t = step.world(s.plots);
   return t ? `${t.kind}:${t.id}` : null;
 }
@@ -54,11 +54,11 @@ export function TutorialBeacon() {
 
 /** Where the prompt sits: [x, y, z, offset]. It's pushed `offset` toward the camera so it never hides the thing's label. */
 function promptAnchor(t: Target, plots: { x: number; z: number }[]): [number, number, number, number] {
-  if (t.kind === 'plot') { const [x, , z] = plotPosition(plots[t.id].x, plots[t.id].z); return [x, 0.25, z, 1.2]; }
-  if (t.kind === 'npc') { const [x, , z] = NPC_SPOTS[t.id].pos; return [x, 0.1, z, 0.9]; }
+  if (t.kind === 'plot') { const [x, , z] = plotPosition(plots[t.id].x, plots[t.id].z); return [x, 0.25, z, 1.75]; }
+  if (t.kind === 'npc') { const [x, , z] = personSpot(t.id).pos; return [x, 0.1, z, 1.5]; }
   if (t.kind === 'station' && t.id === 'signboard') return [STATIONS.signboard.pos[0], 1.3, STATIONS.signboard.pos[2], 1.2];
   const [x, , z] = STATIONS[t.id].pos;
-  return [x, 0.4, z, 0.8];
+  return [x, 0.4, z, 1.4];
 }
 
 /** "[E] Talk to Baba Musa", drawn next to the nearby object. Positioned by drei every frame without React renders. */

@@ -1,12 +1,14 @@
 export type PlotStatus = 'empty' | 'prepared' | 'growing' | 'ready';
 export type QualityGrade = 'Premium' | 'A' | 'B' | 'C';
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'heavyRain' | 'storm' | 'heatwave';
-export type Product = 'fresh' | 'dried' | 'powder' | 'soybean';
+export type Product = 'fresh' | 'dried' | 'powder' | 'gingerOil' | 'soybean' | 'soyFlour' | 'soyOil' | 'soyCake';
 export type Packaging = 'bulk' | 'sealed';
 export type WashMethod = 'rinse' | 'thorough';
 export type SortLevel = 'none' | 'standard' | 'strict';
 export type CutStyle = 'split' | 'sliced';
 export type NpcId = 'baba' | 'amaka' | 'chinedu' | 'hauwa';
+/** Everyone you can talk to: the farm's own four, plus adventurers, villagers and harbour folk. */
+export type PersonId = NpcId | 'zara' | 'danladi' | 'ngozi' | 'tunde' | 'titi' | 'folake' | 'emeka' | 'ibrahim';
 export type SeedTier = 'local' | 'improved' | 'certified';
 export type CropType = 'ginger' | 'soybean';
 export type PrepMethod = 'clear' | 'ridge';
@@ -61,7 +63,7 @@ export interface Plot {
   compound?: CompoundSiteId;
 }
 
-export type CompoundSiteId = 'kachia' | 'zonkwa' | 'jos';
+export type CompoundSiteId = 'kachia' | 'zonkwa' | 'jos' | 'saminaka' | 'makurdi' | 'mambilla';
 
 /** A second (or third...) farm bought away from the home farm. Its beds live in `GameState.plots`. */
 export interface Compound {
@@ -113,6 +115,8 @@ export interface DayReport {
   lines: LogLine[];
   wages: number; insurance: number; payouts: number;
   automation: AutomationSummary;
+  /** Set when several days were rested through; wages and insurance then cover all of them. */
+  nights?: number;
 }
 
 export interface AutomationSettings {
@@ -184,6 +188,9 @@ export interface InspectionReport {
 export interface Upgrades {
   irrigation: boolean; warehouseLevel: number; tankLevel: number; insurance: boolean; mill: boolean; solarDryer: boolean; factory: boolean; landLeased: number;
   /** Solar borehole pump: filling the tank costs no diesel. */
+  /** Soybean oil press, and the steam still for ginger oil. */
+  oilPress?: boolean;
+  still?: boolean;
   solarPump?: boolean;
   /** Tractor: crews prepare and plant twice as many beds, and ridging costs less. */
   tractor?: boolean;
@@ -405,7 +412,28 @@ export interface CooperativeEvent {
   status: 'pending' | 'accepted' | 'declined';
 }
 
+export interface ActiveExpedition {
+  id: string; step: number; loot: number; relic: string | null;
+  story: { choice: string; text: string; won: boolean }[];
+}
+/** Friendships, expeditions, relics and mini-game records. Keyed records start empty; days start at 0 = never. */
+export interface AdventureState {
+  bonds: Partial<Record<PersonId, number>>;
+  lastChat: Partial<Record<PersonId, number>>;
+  lastGift: Partial<Record<PersonId, number>>;
+  milestones: string[];
+  relics: string[];
+  expedition: ActiveExpedition | null;
+  lastExpeditionDay: number;
+  completed: Record<string, number>;
+  lastRaceDay: number; bestRace: number | null;
+  lastCraneDay: number; bestCrane: number;
+}
+export interface EstateState { owned: string[] }
+
 export interface GameState {
+  adventure: AdventureState;
+  estate: EstateState;
   day: number; cash: number; energy: number; xp: number; reputation: number; level: number;
   /** Seeded RNG state. All randomness flows through it so a run is reproducible. */
   rng: number;

@@ -4196,3 +4196,218 @@ details.dispatch[open] > summary { margin-bottom: 8px; }
 .cert-stamp.brand small { font-size: 9px; font-weight: 700; text-align: center; max-width: 76px; line-height: 1.1; }
 @keyframes stamp-in { from { transform: scale(2.4) rotate(-30deg); opacity: 0; } }
 [data-motion='reduce'] .port-ship, [data-motion='reduce'] .crane-trolley, [data-motion='reduce'] .ferry-boat, [data-motion='reduce'] .cert-stamp { animation: none; }
+
+/* ============================================================
+   Explore, Estate, expeditions, race, crane and minimap
+   ============================================================ */
+:root { --ink: #0d2b1c; --ginger: #c9761a; --gold: #f2b632; --cream: #fffaf0; }
+
+.hearts { display: inline-flex; gap: 1px; font-size: 14px; line-height: 1; vertical-align: middle; }
+.hearts i { font-style: normal; color: #d8ddd6; }
+.hearts i.full { color: #cf2f5b; }
+
+.talk { margin: 10px 0; }
+.talk p { margin: 0 0 8px; }
+.reply-said { padding: 8px 12px; border-radius: 12px 12px 2px 12px; background: var(--green-light); font-size: 13px; }
+.replies { display: grid; gap: 6px; }
+.replies button { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--green-border); background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.replies button:hover { background: var(--green-subtle); border-color: var(--green); }
+
+.hero-strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; margin-bottom: 8px; border-radius: 16px; background: #0b4a30; color: #fff; }
+.hero-strip b { font-size: 17px; }
+.hero-strip p { margin: 4px 0 0; color: #d3e9da; }
+.hero-strip .action { flex-shrink: 0; width: auto; }
+.hero-stats { display: flex; gap: 18px; text-align: right; font-size: 12px; color: #d3e9da; }
+.hero-stats b { display: block; font-size: 19px; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; margin: 10px 0 22px; }
+.tile-grid.two { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.tile { display: flex; flex-direction: column; gap: 5px; padding: 14px; border-radius: 16px; background: #fff; border: 1.5px solid var(--line); }
+.tile .tile-icon { font-size: 30px; line-height: 1.1; }
+.tile p { margin: 0; flex: 1; }
+.tile.locked .tile-icon { filter: grayscale(1); opacity: .55; }
+.tile.owned { background: var(--green-subtle); border-color: var(--green-border); }
+.tile > button { margin-top: 6px; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: #0f7a45; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.tile > button:hover:not(:disabled) { background: #0b5f35; }
+.tile > button:disabled { background: #e8eee9; color: #4f6656; cursor: default; }
+.perks { display: flex; flex-wrap: wrap; gap: 5px; }
+.perks span { padding: 3px 8px; border-radius: 99px; background: #fdf0d3; color: #7a4a08; font-size: 11.5px; font-weight: 700; }
+
+.people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin: 10px 0 22px; }
+.person { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: start; padding: 11px 13px; border-radius: 14px; background: #fff; border: 1.5px solid var(--line); }
+.person small { display: block; }
+.person .where { grid-column: 1 / -1; color: #3f5a48; }
+.relic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.relic { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 10px; text-align: center; border-radius: 14px; border: 1.5px dashed #c5d3c8; color: #4f6656; }
+.relic span { font-size: 28px; line-height: 1.2; }
+.relic.got { border-style: solid; border-color: var(--gold); background: #fff8e4; color: var(--ink); }
+
+.modal.expedition { width: min(560px, calc(100vw - 32px)); padding-top: 0; }
+.expedition-art { display: grid; place-items: center; height: 130px; margin: 0 -28px 18px; font-size: 68px; background: linear-gradient(#f3b45c, #d9743a 62%, #5b3a22 62%, #40291a); }
+.modal.expedition.falls .expedition-art { background: linear-gradient(#a9dbe6, #4f9fb4 62%, #2f5b3a 62%, #234429); }
+.modal.expedition.convoy .expedition-art { background: linear-gradient(#27324f, #5a4a68 62%, #2b2b30 62%, #1d1d20); }
+.modal.expedition.wreck .expedition-art { background: linear-gradient(#8fd0dc, #2f86a0 45%, #17536c); }
+.scene-text { font-size: 16px; line-height: 1.55; }
+.outcome { padding: 11px 14px; border-radius: 12px; font-size: 14px; }
+.outcome.won { background: var(--green-light); }
+.outcome.lost { background: #fdeccf; }
+.choices { display: grid; gap: 8px; margin-bottom: 12px; }
+.steps { display: flex; gap: 6px; margin: 8px 0 14px; }
+.steps i { flex: 1; height: 7px; border-radius: 9px; background: #dfe8e1; }
+.steps i.now { background: var(--gold); }
+.steps i.won { background: var(--green); }
+.steps i.lost { background: #c9642d; }
+
+.race-hud { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 10px 14px 10px 22px; border-radius: 16px; background: rgba(8, 38, 25, .9); color: #fff; pointer-events: auto; z-index: 30; }
+.race-hud b { min-width: 96px; font-size: 30px; font-variant-numeric: tabular-nums; }
+.race-hud b.count { min-width: 40px; font-size: 48px; text-align: center; color: var(--gold); animation: countPop .4s ease-out; }
+.race-hud small { color: var(--gold); }
+.race-hud button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .16); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+@keyframes countPop { from { transform: scale(1.7); opacity: 0; } }
+
+.modal.crane-game { width: min(620px, calc(100vw - 32px)); }
+.crane-stage { position: relative; height: 270px; margin: 12px 0; overflow: hidden; border-radius: 16px; background: linear-gradient(#bfe2ea 0 72%, #1d3247 72% 82%, #1f6078 82%); cursor: pointer; touch-action: manipulation; }
+.crane-beam { position: absolute; inset: 16px 0 auto; height: 14px; background: #d9541e; }
+.crane-target { position: absolute; bottom: 28%; width: 92px; height: 11px; transform: translateX(-50%); background: var(--gold); }
+.crane-load { position: absolute; top: 26px; width: 92px; transform: translateX(-50%); }
+.crane-load i { display: block; width: 4px; height: 58px; margin: 0 auto; background: #26292d; transition: height .55s cubic-bezier(.5, 0, .8, .6); }
+.crane-load.down i { height: 119px; }
+.crane-load span { display: block; height: 42px; border-radius: 3px; background: repeating-linear-gradient(90deg, #2d7a4f 0 7px, #256842 7px 11px); }
+.crane-score { position: absolute; top: 42%; left: 0; right: 0; text-align: center; font-size: 26px; color: var(--ink); }
+
+.minimap { position: absolute; right: 24px; bottom: 24px; width: 168px; height: 168px; border-radius: 50%; overflow: hidden; border: 4px solid #fffaf0; box-shadow: 0 6px 20px rgba(8, 38, 25, .3); z-index: 9; }
+.minimap canvas { display: block; width: 100%; height: 100%; }
+.minimap span { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; }
+.hud-right { max-height: calc(100vh - 300px); }
+.port-visit { margin: 10px 0; }
+
+@media (prefers-reduced-motion: reduce) { .race-hud b.count { animation: none; } }
+
+/* ============================================================
+   HUD refresh: slimmer panels over a scene worth looking at.
+   Dark leaf-green chrome for navigation and numbers, cream cards for reading.
+   ============================================================ */
+.topbar { background: rgba(9, 44, 29, .94); border-bottom: 3px solid var(--gold); }
+.brand, .menu-btn { color: #fff; }
+.brand small { color: var(--gold); }
+.stat { background: rgba(255, 255, 255, .09); border-color: rgba(255, 255, 255, .12); box-shadow: none; }
+.stat:hover { border-color: var(--gold); transform: none; }
+.stat span { color: #b9d8c5; }
+.stat b { color: #fff; font-variant-numeric: tabular-nums; }
+.topbar .menu-btn, .topbar .zen-btn { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .2); color: #fff; }
+.topbar .save-ind, .topbar .save-ind * { color: #d3e9da; }
+
+.side, .hud .card, .zoom-ctrl { background: rgba(255, 252, 244, .96); border: 0; backdrop-filter: none; box-shadow: 0 6px 22px rgba(8, 38, 25, .24); }
+.side .forecast, .side .weather, .side .mission { background: #f3efe2; border-color: transparent; }
+.side .mission { border-left: 4px solid var(--ginger); }
+.forecast-days > div { background: #fffdf7; border-color: transparent; }
+
+.bottom { background: rgba(9, 44, 29, .95); border: 0; backdrop-filter: none; }
+.tab { display: inline-flex; align-items: center; gap: 7px; color: #d3e9da; }
+.tab.active { background: var(--gold); color: #2b1c02; box-shadow: none; }
+.tab:hover:not(.active) { background: rgba(255, 255, 255, .12); color: #fff; }
+.tab:focus-visible, .action:focus-visible, .tile > button:focus-visible, .replies button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+.action.primary { background: #0f7a45; border-color: #0f7a45; box-shadow: none; }
+.action.primary:hover { background: #0b5f35; border-color: #0b5f35; box-shadow: none; }
+.action:hover { transform: none; box-shadow: none; }
+
+@media (min-width: 769px) {
+  .topbar { height: 62px; padding: 0 20px; }
+  .stat { padding: 5px 12px; min-width: 0; }
+  .side { left: 16px; top: 78px; width: 264px; padding: 14px; border-radius: 18px; max-height: calc(100vh - 170px); }
+  .side .eyebrow { font-size: 10.5px; letter-spacing: .1em; padding-right: 30px; }
+  .side .mission { font-size: 13.5px; padding: 12px; }
+  .side .forecast, .side .weather { margin-top: 10px; padding: 10px; }
+  .side .weather { gap: 6px; grid-template-columns: auto 1fr; }
+  .hud-right { right: 16px; top: 78px; width: 218px; max-height: calc(100vh - 290px); }
+  .hud-right:has(.plot-panel) { width: 300px; }
+  .hud .card { padding: 14px; border-radius: 18px; }
+  .operations-card .eyebrow, .operations-card h3 { display: none; }
+  .operations-card > p { margin: 0; font-size: 11.5px; line-height: 1.9; }
+  .operations-card .action-grid { grid-template-columns: 1fr; gap: 6px; margin-top: 8px; }
+  .operations-card .action { padding: 8px 12px; border-radius: 11px; }
+  .operations-card .action strong { font-size: 13.5px; }
+  .operations-card .action small { font-size: 11.5px; margin-top: 1px; }
+  .mini-stats { display: none; }
+  .bottom { bottom: 16px; padding: 6px; gap: 3px; border-radius: 16px; }
+  .tab { padding: 10px 12px; font-size: 13.5px; }
+  .zoom-ctrl { left: 16px; bottom: 16px; }
+  .zoom-ctrl button { width: 34px; height: 34px; background: transparent; }
+  .minimap { right: 16px; bottom: 16px; width: 160px; height: 160px; }
+}
+/* Narrow desktops and tablets: the camera buttons move up so the tab bar has the bottom edge to itself. */
+@media (min-width: 769px) and (max-width: 1360px) {
+  .zoom-ctrl { bottom: 80px; }
+  .side { max-height: calc(100vh - 220px); }
+}
+@media (min-width: 769px) and (max-width: 1180px) {
+  .tab { padding: 10px 9px; } .tab span { display: none; }
+  .minimap { bottom: 80px; width: 130px; height: 130px; }
+  .brand-text { display: none; }
+}
+
+@media (max-width: 768px) {
+  .topbar { background: rgba(9, 44, 29, .96); border-bottom: 2px solid var(--gold); }
+  .stat { background: rgba(255, 255, 255, .1); border-color: transparent; }
+  .stat span { color: #b9d8c5; } .stat b { color: #fff; }
+  .bottom { background: rgba(9, 44, 29, .97); }
+  .tab { flex-direction: column; gap: 1px; }
+  .tab span { font-size: 17px; line-height: 1.2; }
+  .minimap { top: calc(120px + env(safe-area-inset-top)); left: 8px; right: auto; bottom: auto; width: 84px; height: 84px; border-width: 3px; }
+  .side:not(.compact) ~ .minimap, .hud.zen-mode .minimap { display: none; }
+  .hud-right { max-height: none; }
+  .hero-strip { flex-direction: column; align-items: stretch; }
+  .hero-stats { text-align: left; }
+  .tile-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { padding: 11px; }
+  .race-hud { top: calc(122px + env(safe-area-inset-top)); gap: 10px; padding: 8px 10px 8px 16px; white-space: nowrap; }
+}
+
+/* Title: the farm is the picture, so the card stands to one side of it. */
+.screen.title { background: linear-gradient(90deg, rgba(7, 34, 22, .82), rgba(7, 34, 22, .35) 48%, transparent 72%); justify-items: start; padding-left: max(6vw, 20px); }
+.screen.title .title-card { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; padding: 0; width: min(440px, 100%); color: #fff; }
+.screen.title .title-mark small { color: var(--gold); }
+.screen.title .title-mark h1 { background: none; color: #fff; -webkit-text-fill-color: #fff; font-size: clamp(56px, 8vw, 92px); line-height: 1; }
+.screen.title .title-intro { color: #eaf4ec; }
+.screen.title .title-foot, .screen.title .title-foot a { color: #d3e9da; }
+@media (max-width: 768px) {
+  .screen.title { background: linear-gradient(rgba(7, 34, 22, .15), rgba(7, 34, 22, .9) 58%); align-items: end; padding-left: max(20px, env(safe-area-inset-left)); }
+}
+
+.side .level-line { padding-right: 30px; }
+@media (max-width: 768px) { .hud-right { bottom: calc(66px + env(safe-area-inset-bottom)); } }
+
+/* Cloud save */
+.cloud-box { display: grid; gap: 10px; }
+.cloud-box p { margin: 0; }
+.cloud-versions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cloud-versions .tile p { flex: 0; }
+@media (max-width: 480px) { .cloud-versions { grid-template-columns: 1fr; } }
+
+/* An open plot or person card gets the whole right edge. */
+@media (min-width: 769px) {
+  .hud:has(.plot-panel) .minimap { display: none; }
+  .hud-right:has(.plot-panel) { max-height: calc(100vh - 170px); }
+}
+.modal.expedition .action.big, .modal.crane-game .action.big { width: 100%; }
+.modal.expedition > .muted { display: block; margin-top: 10px; }
+@media (min-width: 769px) { .toast { top: 74px; } }
+.recipe-hint { display: block; margin: 6px 0; }
+.batch .action-grid + .buyers, .batch .recipe-hint + .buyers { margin-top: 10px; }
+@media (max-width: 768px) {
+  .side.compact .mission.tutorial { display: flex; }
+  .side.compact .mission.tutorial .eyebrow { display: block; padding: 0; font-size: 9.5px; letter-spacing: .04em; flex-shrink: 0; }
+  .operations-card .action { min-width: 0; }
+  .actions .operations-card.card:not(.plot-panel) .action strong { font-size: 10.5px; white-space: normal; line-height: 1.15; }
+}
+
+/* The tabs stay usable while a panel is open, so you can go straight from one to the next. */
+@media (min-width: 769px) {
+  .hud:has(.panel-modal) .bottom { z-index: 101; }
+  .hud .modal.panel-modal { max-height: min(calc(100vh - 118px), 800px); margin-bottom: 72px; }
+}
+/* Soil readings sit two across, which leaves the actions in view without scrolling. */
+.plot-panel .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 10px 0 8px; }
+.plot-panel .bar { margin: 0; min-width: 0; }
+.plot-panel .bar-label { font-size: 12px; align-items: center; }

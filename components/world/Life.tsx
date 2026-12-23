@@ -1,11 +1,12 @@
 'use client';
-import { Billboard, Text } from '@react-three/drei';
+import { Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { MathUtils, Object3D, Vector3, type Group, type InstancedMesh } from 'three';
 import { plotsAt, storedKg } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import { BUILDINGS, LOAD_PILE, LORRY_STOP, PLOT_SPACING, ROAD_X, TROUGH_POS, plotPosition } from './layout';
+import Text from './Label';
 import { Character, Model } from './models';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -79,7 +80,7 @@ export function HaulageLorry() {
         </group>
         {loaders.map((r, k) => (
           <group key={k} ref={r} visible={false}>
-            <Character variant={k ? 'male-d' : 'male-a'} tone={k + 2} anim="walk" />
+            <Character variant={k ? 'male-d' : 'male-a'} tone={k + 2} anim="carry" />
             <group ref={carried[k]} position={[0, 1.15, 0.3]}><Model model="sack" tint="#d9c39a" scale={1.3} /></group>
           </group>
         ))}
@@ -127,7 +128,7 @@ export function Porter() {
   if (!active) return null;
   return (
     <group ref={ref}>
-      <Character variant="male-e" tone={4} anim="walk" />
+      <Character variant="male-e" tone={4} anim="carry" />
       <group position={[0, 0, 0.85]}>
         <HandTruck />
         <group ref={loaded}>{[0, 1, 2].map(i => <Model key={i} model="sack" tint="#b58a5a" scale={1.35} position={[0, 0.2 + i * 0.3, 0.2]} rotation={[-0.2, 0, 0]} />)}</group>
@@ -245,7 +246,7 @@ const DRIP_PER = 26, DRIP_ROWS = [0, 1, 2, 3];
 export function DripDroplets() {
   const owned = useGameStore(s => !!s.upgrades.irrigation && !s.site);
   const fx = useGameStore(s => s.fx);
-  const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).map(p => p.x)));
+  const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).filter(p => p.z < 4).map(p => p.x)));
   const mesh = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
   const west = plotPosition(0, 0)[0] - PLOT_SPACING / 2 - 0.2, east = plotPosition(cols - 1, 0)[0] + PLOT_SPACING / 2 + 0.2;

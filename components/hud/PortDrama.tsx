@@ -1,5 +1,5 @@
 'use client';
-import { LOKOJA_TOLL, buyerOf, gradeLabel, money } from '../../game/simulation';
+import { LOKOJA_TOLL, PRODUCTS, buyerOf, gradeLabel, money } from '../../game/simulation';
 import type { Contract, Shipment } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 
@@ -106,7 +106,7 @@ export function ExportCertificate({ sh, c }: { sh: Shipment; c: Contract }) {
           <div><dt>Exporter</dt><dd>{profile.emblem} {profile.farmName}</dd></div>
           <div><dt>Brand</dt><dd>{profile.exportBrand}</dd></div>
           <div><dt>Lot no.</dt><dd>{lot}</dd></div>
-          <div><dt>Product</dt><dd>{c.product === 'powder' ? 'Ginger powder' : 'Dried ginger'} · {sh.kg.toLocaleString()} kg</dd></div>
+          <div><dt>Product</dt><dd>{PRODUCTS[c.product].label} · {sh.kg.toLocaleString()} kg</dd></div>
           <div><dt>Grade</dt><dd>{gradeLabel(sh.grade)}</dd></div>
           <div><dt>Consignee</dt><dd>{b.flag} {b.name}, {b.port}</dd></div>
           <div><dt>Inspected</dt><dd>Apapa, day {sh.dispatchedDay + 3}</dd></div>

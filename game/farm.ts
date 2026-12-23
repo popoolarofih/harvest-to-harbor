@@ -1,6 +1,6 @@
 import {
   CONSECUTIVE_GINGER_ROT_PENALTY, CONSECUTIVE_GINGER_YIELD_PENALTY, DIGGER_YIELD_BONUS, EARLY_HARVEST_GROWTH, ENERGY, TRACTOR_PREP_DISCOUNT,
-  FERTILIZER_COST, FERTILIZER_GAIN, FRESH_MOISTURE, PREP, SEEDS, SOYBEAN_BASE_YIELD_KG, SOYBEAN_NITROGEN_GAIN,
+  FERTILIZER_COST, FERTILIZER_GAIN, FRESH_MOISTURE, PREP, SEEDS, SOYBEAN_BASE_YIELD_KG, SOYBEAN_MOISTURE, SOYBEAN_NITROGEN_GAIN,
   SOYBEAN_OM_GAIN, SOYBEAN_ROT_SUPPRESSION, SOYBEAN_SEED_COST, TREATMENTS, WATER_MOISTURE_GAIN, WATER_PER_PLOT,
 } from './config';
 import { isUnlocked, lockedReason } from './levels';
@@ -245,7 +245,7 @@ export function harvestPlot(s: GameState, id: number): GameState {
       const merged = { ...todays, kg: total, quality: (todays.quality * todays.kg + quality * kg) / total };
       batches = s.batches.map(b => (b.id === todays.id ? merged : b));
     } else {
-      batches = [...s.batches, { id: nextId++, product: 'soybean', kg, quality, moisture: 13, createdDay: s.day }];
+      batches = [...s.batches, { id: nextId++, product: 'soybean', kg, quality, moisture: SOYBEAN_MOISTURE, createdDay: s.day }];
     }
 
     const fertGain = SOYBEAN_NITROGEN_GAIN;
@@ -258,7 +258,7 @@ export function harvestPlot(s: GameState, id: number): GameState {
       season: Math.ceil(s.day / 60),
       harvestDay: s.day,
       yieldKg: kg,
-      grade: gradeForBatch({ product: 'soybean', quality, moisture: 13 }),
+      grade: gradeForBatch({ product: 'soybean', quality, moisture: SOYBEAN_MOISTURE }),
       fertilityChange: fertGain,
       organicMatterChange: omGain,
       greenManured: false,

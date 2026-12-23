@@ -163,6 +163,7 @@ function ShipmentCard({ sh }: { sh: Shipment }) {
       <JourneyMap shipment={sh} buyer={b} />
       <FerryChoicePanel sh={sh} />
       <PortScene stage={sh.stage} />
+      {(sh.stage === 'port' || sh.stage === 'sea') && <button className="action port-visit" onClick={() => s.goTo('port')}><strong>🚌 Visit the port in 3D</strong></button>}
       {isExport(c) && <ExportCertificate sh={sh} c={c} />}
       <ul className="ship-events">{[...sh.events].reverse().slice(0, 5).map((e, i) => <li key={i} className={e.severity}><small>Day {e.day}</small> {e.text}</li>)}</ul>
       {sh.stage === 'delivered' && sh.payDay !== null && <small className="muted">Payment expected on day {sh.payDay}.</small>}

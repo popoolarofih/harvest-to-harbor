@@ -1,13 +1,15 @@
 // Versioned save format. Plain TypeScript (no browser APIs) so it can be unit-tested in node;
 // the browser storage adapter lives in stores/persistence.ts.
+import { BASE_PRICES } from './config';
 import { CAMPAIGN } from './missions';
 import { pruneReservations } from './contracts';
+import { expedition } from './expeditions';
 import { DEFAULT_PROFILE } from './config';
-import { initialState } from './state';
+import { initialAdventure, initialState } from './state';
 import { TUTORIAL_STATUSES, type TutorialProgress } from './tutorial';
 import type { GameState } from './types';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_KEY = 'h2h.save';
 /** Where an unreadable save is copied before anything else may overwrite the main slot. */
 export const UNREADABLE_KEY = 'h2h.save.unreadable';
@@ -109,6 +111,17 @@ export const MIGRATIONS: Record<number, Migration> = {
     const flags = (game?.flags as Json) || {};
     return { ...data, game: { ...game, flags: { ...flags, talked: { hauwa: 0, ...((flags.talked as Json) || {}) } } } };
   },
+  // v6: friendships, expeditions, relics, mini-games, the homestead estate, and the soya and ginger-oil markets.
+  5: (data: Json) => {
+    const game = data.game as Json;
+    const market = { ...BASE_PRICES, ...((game?.market as Json) || {}) };
+    return { ...data, game: {
+      ...game, market,
+      priceHistory: Array.isArray(game?.priceHistory) ? game.priceHistory.map(h => ({ ...BASE_PRICES, ...(h as Json) })) : [],
+      upgrades: { oilPress: false, still: false, ...((game?.upgrades as Json) || {}) },
+      adventure: { ...initialAdventure(), ...((game?.adventure as Json) || {}) }, estate: { owned: [], ...((game?.estate as Json) || {}) },
+    } };
+  },
 };
 
 export function serializeSave(game: GameState, meta: SaveMeta, now = Date.now()): string {
@@ -188,6 +201,8 @@ export function validateGame(game: unknown): string | null {
   if (g.plots.length < template.plots.length) return 'plots are missing';
   if (g.plots.some((p, i) => p.id !== i)) return 'plot ids are out of order';
   if (g.missions.length !== CAMPAIGN.length || g.missions.some((m, i) => m.id !== CAMPAIGN[i].id)) return 'missions do not match this campaign';
+  const run = g.adventure.expedition;
+  if (run && (!expedition(run.id) || !Number.isInteger(run.step) || !Array.isArray(run.story))) return 'the expedition in progress is unknown';
   const ids = [...g.batches, ...g.dryingJobs, ...g.contracts, ...g.shipments, ...g.loans].map(x => x.id);
   if (ids.some(id => id >= g.nextId)) return 'an item id is ahead of nextId';
   return null;

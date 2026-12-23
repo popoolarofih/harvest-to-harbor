@@ -1,5 +1,5 @@
 import {
-  BASE_PRICES, BASE_YIELD_KG, FX_BASE, DRY_FLOOR_MOISTURE, INSURANCE_COVER, INSURANCE_PREMIUM, SAFE_MOISTURE, SEEDS, TREATMENTS,
+  BASE_PRICES, BASE_YIELD_KG, FX_BASE, DRY_FLOOR_MOISTURE, INSURANCE_COVER, INSURANCE_PREMIUM, PRODUCTS, SAFE_MOISTURE, SEEDS, TREATMENTS,
   WAGE_PER_DAY, WATER_PER_PLOT, WEATHER_INFO,
 } from './config';
 import { checkCampaign, judgeStorm } from './campaign';
@@ -7,13 +7,14 @@ import { tickContracts, tickShipments } from './contracts';
 import { maintenanceCost, tickLoans } from './finance';
 import { createRng, type Rng } from './rng';
 import {
-  addXp, clamp, effectiveDrainage, hasEvent, log, maxEnergy, money, plotName, storedKg, tankCapacity, warehouseCapacity,
+  addXp, clamp, effectiveDrainage, formatKg, hasEvent, log, maxEnergy, money, plotName, storedKg, tankCapacity, warehouseCapacity,
 } from './state';
 import type { ActiveEvent, Batch, GameState, IssueKind, LogLine, Plot, Product, Weather, WorkerProfile } from './types';
 import { buildForecast, isWet, nextWeather } from './weather';
 import { runAutomation } from './automation';
 import { calculateCrewPerks, createWorkerCandidate, LEVEL_REQUIREMENTS, ROLE_DETAILS } from './workers';
 import { recordLedgerEntry } from './ledger';
+import { tickEstate } from './estate';
 import { tickEndgame } from './endgame';
 
 const ISSUE_GROWTH: Record<IssueKind, number> = { pest: 4, leafSpot: 4, rot: 5 };
@@ -39,6 +40,7 @@ export function advanceDay(s: GameState): GameState {
   st = dryRacks(st, weather, lines);
   const paid = payBills(st, grown.insuredLoss, lines);
   st = paid.state;
+  st = tickEstate(st, lines);
   st = tickCrew(st, rng, lines);
   st = tickLoans(st, lines);
   st = tickContracts(st, rng, lines);
@@ -84,15 +86,20 @@ function tickEvents(s: GameState, rng: Rng, lines: LogLine[]): GameState {
 
 function updateMarket(s: GameState, rng: Rng, weather: Weather): GameState {
   const crash = hasEvent(s, 'priceCrash');
-  const move = (product: Product) => {
+  const move = (product: Product, dice = rng) => {
     const base = BASE_PRICES[product];
     const target = crash ? base * (product === 'fresh' ? crash.magnitude : (1 + crash.magnitude) / 2) : base;
     let p = s.market[product];
-    p += (target - p) * 0.15 + p * rng.range(-0.03, 0.03);
+    p += (target - p) * 0.15 + p * dice.range(-0.03, 0.03);
     if (weather === 'storm' && product === 'fresh') p *= 1.03; // supply worries
     return Math.round(clamp(p, base * 0.5, base * 1.6));
   };
-  const market = { fresh: move('fresh'), dried: move('dried'), powder: move('powder'), soybean: move('soybean') };
+  // Processed soya and ginger oil roll their own dice, so adding them left weather and events in existing seasons unchanged.
+  const side = createRng(s.rng ^ 0x5eed);
+  const market: GameState['market'] = {
+    fresh: move('fresh'), dried: move('dried'), powder: move('powder'), soybean: move('soybean'),
+    gingerOil: move('gingerOil', side), soyFlour: move('soyFlour', side), soyOil: move('soyOil', side), soyCake: move('soyCake', side),
+  };
   // The naira drifts against the dollar, which moves the value of every export contract.
   const fxRate = Math.round(clamp(s.fxRate + (FX_BASE - s.fxRate) * 0.05 + s.fxRate * rng.range(-0.012, 0.012), FX_BASE * 0.8, FX_BASE * 1.4));
   const priceHistory = [...s.priceHistory, { day: s.day, ...market }].slice(-PRICE_HISTORY_DAYS);
@@ -257,10 +264,10 @@ function ageStock(s: GameState, weather: Weather, lines: LogLine[]): GameState {
       // Jute breathes: on wet days unsealed stock takes up moisture, much more if it's piled outside.
       if (isWet(weather) && b.packaging !== 'sealed') next.moisture += (over ? 1.5 : 0) + (b.product === 'powder' ? 0.8 : 0.4);
       next.quality -= next.moisture > SAFE_MOISTURE ? (next.moisture - SAFE_MOISTURE) * 0.8 : 0.1;
-      if (next.moisture > SAFE_MOISTURE) lines.push({ text: `Mould spreading in damp dried batch #${b.id} (${next.moisture.toFixed(1)}% moisture).`, severity: 'warning' });
+      if (next.moisture > SAFE_MOISTURE) lines.push({ text: `Mould spreading in damp batch #${b.id} (${next.moisture.toFixed(1)}% moisture).`, severity: 'warning' });
     }
     if (next.quality <= 15) {
-      lines.push({ text: `Batch #${b.id} (${Math.round(b.kg)} kg ${b.product}) spoiled in storage and was thrown away.`, severity: 'danger' });
+      lines.push({ text: `Batch #${b.id} (${formatKg(b.kg)} ${PRODUCTS[b.product].label.toLowerCase()}) spoiled in storage and was thrown away.`, severity: 'danger' });
       continue;
     }
     kept.push(next);

@@ -1,7 +1,7 @@
 'use client';
 import { create } from 'zustand';
 import { useGameStore } from './gameStore';
-import { deleteSave, installAutosave, readSave, saveNow, setAutosave, type ReadResult } from './persistence';
+import { deleteSave, installAutosave, readSave, saveNow, setAutosave, writeRawSave, type ReadResult } from './persistence';
 
 /**
  * boot: server render and first client render, before storage has been read (keeps hydration stable).
@@ -53,6 +53,16 @@ export function toTitle() {
   useSession.setState({ phase: 'title', save: readSave() });
 }
 
+/** Puts a farm from the cloud into the save slot and shows it on the title screen, ready to continue. */
+export function adoptSave(raw: string): boolean {
+  if (useSession.getState().phase !== 'title') toTitle();
+  if (!writeRawSave(raw)) return false;
+  const save = readSave();
+  if (save.kind === 'ok') useGameStore.getState().loadGame(save.save);
+  useSession.setState({ save });
+  return true;
+}
+
 /** Deletes the save slot and leaves an unsaved fresh farm behind the title screen. */
 export function resetSave() {
   deleteSave();
@@ -66,7 +76,9 @@ export type MotionPref = 'system' | 'reduce' | 'full';
 /** auto follows the device; landscape/portrait keep the game that way up even if the device can't rotate the page. */
 export type OrientationPref = 'auto' | 'landscape' | 'portrait';
 const SETTINGS_KEY = 'h2h.settings';
-export const useSettings = create<{ motion: MotionPref; orientation: OrientationPref; music: boolean; effects: boolean; ambience: boolean; voices: boolean; musicVolume: number; effectsVolume: number }>(() => ({ motion: 'system', orientation: 'auto', music: true, effects: true, ambience: true, voices: true, musicVolume: 0.55, effectsVolume: 0.65 }));
+/** auto starts from what the device looks capable of and steps down if the frame rate drops. */
+export type GraphicsPref = 'auto' | 'high' | 'low';
+export const useSettings = create<{ graphics: GraphicsPref; motion: MotionPref; orientation: OrientationPref; music: boolean; effects: boolean; ambience: boolean; voices: boolean; musicVolume: number; effectsVolume: number }>(() => ({ graphics: 'auto', motion: 'system', orientation: 'auto', music: true, effects: true, ambience: true, voices: true, musicVolume: 0.55, effectsVolume: 0.65 }));
 
 const systemReduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** Read by per-frame animation code, so it's a plain getter rather than a hook. */
@@ -83,6 +95,7 @@ function loadSettings() {
     const m = saved.motion, o = saved.orientation;
     if (m === 'reduce' || m === 'full' || m === 'system') useSettings.setState({ motion: m });
     if (o === 'auto' || o === 'landscape' || o === 'portrait') useSettings.setState({ orientation: o });
+    if (saved.graphics === 'high' || saved.graphics === 'low') useSettings.setState({ graphics: saved.graphics });
     if (typeof saved.music === 'boolean') useSettings.setState({ music: saved.music });
     if (typeof saved.effects === 'boolean') useSettings.setState({ effects: saved.effects });
     if (typeof saved.ambience === 'boolean') useSettings.setState({ ambience: saved.ambience });
@@ -105,6 +118,7 @@ export function setMotion(motion: MotionPref) {
   persistSettings();
 }
 
+export function setGraphics(graphics: GraphicsPref) { useSettings.setState({ graphics }); persistSettings(); }
 export function setMusic(music: boolean) { useSettings.setState({ music }); persistSettings(); }
 export function setEffects(effects: boolean) { useSettings.setState({ effects }); persistSettings(); }
 export function setAmbienceOn(ambience: boolean) { useSettings.setState({ ambience }); persistSettings(); }
