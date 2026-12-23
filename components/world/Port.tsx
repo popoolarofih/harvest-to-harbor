@@ -11,10 +11,12 @@ import Text from './Label';
 import { STATIONS } from './layout';
 import { Character, Model } from './models';
 import { walkTo } from './playerState';
+import { PortPeople } from './Staff';
 import { bumps, grain } from './textures';
 import { Vector3 } from 'three';
 import { Water } from './Nature';
 import { BusStop } from './Village';
+import Pieces from './Pieces';
 
 // Apapa quayside. The player walks the apron (z -6.6 to 11); the berth, the ship and the Lagos skyline lie to the north.
 
@@ -226,7 +228,7 @@ export default function Port() {
     onPointerOver: () => { document.body.style.cursor = 'pointer'; }, onPointerOut: () => { document.body.style.cursor = ''; },
   });
   return (
-    <group>
+    <Pieces>
       <Water size={OCEAN} position={[0, -1.1, -107]} color="#1f5f78" speed={0.03} scale={0.11} opacity={1} />
       <Quay /><Yard /><Ship /><Skyline /><Gulls /><Forklift /><MyContainer />
       <Gantry x={-15.5} z={-1} phase={0} color="#d9541e" /><Gantry x={15.5} z={-2} phase={11} color="#d9541e" />
@@ -236,8 +238,8 @@ export default function Port() {
         <Text position={[0, 2.3, 1.56]} fontSize={0.32} color="#17456b">SHIPPING OFFICE</Text><Halo position={[0, 0, 2.4]} /></group>
       <group {...use('portBus')} position={[-1.4, 0, 5.2]}><BusStop to="KAFANCHAN" /></group>
       {[[3, -4.8], [-6, 9.8], [10.6, 2.2]].map(([x, z], i) => <group key={i} position={[x, 0, z]}><Model model="planks" scale={2.4} />{[0, 1, 2, 3, 4, 5].map(k => <Model key={k} model="sack" tint={i === 1 ? '#f6f6f2' : '#d9c39a'} scale={1.45} position={[(k % 3 - 1) * 0.5, 0.18 + Math.floor(k / 3) * 0.32, 0]} />)}</group>)}
-      {[[-3.4, -4.4, 1.2], [8.8, -4.9, 2.6], [-9.4, 0.6, -0.6]].map(([x, z, r], i) => <Character key={i} variant={['male-c', 'female-d', 'male-a'][i]} tone={i + 1} anim={i === 1 ? 'interact-right' : 'idle'} position={[x, 0, z]} rotation={[0, r, 0]} head={portHat} />)}
-    </group>
+      <PortPeople />
+    </Pieces>
   );
 }
 const OCEAN: [number, number] = [260, 199.4];

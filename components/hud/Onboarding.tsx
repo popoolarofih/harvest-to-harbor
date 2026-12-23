@@ -59,7 +59,7 @@ export function IntroStory() {
   );
 }
 
-/** One tutorial instruction at a time, shown as the active objective in the side panel. */
+/** One tutorial instruction at a time, shown as the active objective under the top bar. */
 export function TutorialCard() {
   const tutorial = useGameStore(s => s.tutorial);
   const skipStep = useGameStore(s => s.skipTutorialStep), skip = useGameStore(s => s.skipTutorial);

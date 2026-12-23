@@ -7,6 +7,7 @@ import { isUnlocked, lockedReason } from './levels';
 import { expectedQuality, expectedYieldKg, gradeForBatch, inspectPlotReport } from './quality';
 import { getConsecutiveGingerCount } from './soil';
 import { addXp, blocked, clamp, fail, log, plotName, spend, updatePlot } from './state';
+import { estatePerk } from './estateData';
 import type { Batch, CropHistoryEntry, CropType, GameState, PrepMethod, SeedTier } from './types';
 import { isWet } from './weather';
 import { recordLedgerEntry } from './ledger';
@@ -235,7 +236,7 @@ export function harvestPlot(s: GameState, id: number): GameState {
 
   if (p.crop === 'soybean') {
     const early = p.status !== 'ready';
-    const kg = Math.round(SOYBEAN_BASE_YIELD_KG * (p.stand || 0.9) * (p.health / 100) * (early ? 0.8 : 1));
+    const kg = Math.round((estatePerk(s, 'bees') ? 1.2 : 1) * SOYBEAN_BASE_YIELD_KG * (p.stand || 0.9) * (p.health / 100) * (early ? 0.8 : 1));
     const quality = Math.round(clamp(p.health, 20, 100));
 
     const todays = s.batches.find(b => b.product === 'soybean' && b.createdDay === s.day);

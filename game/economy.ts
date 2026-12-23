@@ -7,6 +7,7 @@ import { checkSale, gradeForBatch, gradeLabel, inspectBatchReport } from './qual
 import { addXp, blocked, clamp, compoundPlots, earn, fail, formatKg, fuelPrice, leasedPlots, log, money, pumpCost, spend, tankCapacity } from './state';
 import type { Batch, CompoundSiteId, DryingJob, GameState, Packaging, PrepChoices, Product, WorkerProfile } from './types';
 import { autoIrrigate } from './irrigation';
+import { farmHand, findHand } from './roster';
 import { ROLE_DETAILS } from './workers';
 import { recordLedgerEntry } from './ledger';
 
@@ -276,7 +277,7 @@ export function hireCandidate(s: GameState, candidateId: number): GameState {
     crew,
     candidates,
     automation: { ...s.automation, fieldWorkers, processingWorkers },
-    toast: `Hired ${cand.name} (${ROLE_DETAILS[cand.role].title})! +${WORKER_ENERGY} energy from tomorrow.`,
+    toast: `${farmHand(cand.name).hello} ${cand.name} joins as ${ROLE_DETAILS[cand.role].title}: +${WORKER_ENERGY} energy from tomorrow.`,
   };
   hiredState = recordLedgerEntry(hiredState, {
     id: `hire-candidate-${cand.id}`,
@@ -319,7 +320,7 @@ export function hireWorker(s: GameState): GameState {
 
   const fallbackWorker: WorkerProfile = {
     id: s.nextId,
-    name: 'Yakubu Danladi',
+    name: findHand('general', (s.nextId % 7) / 7, [...s.crew, ...s.candidates].map(p => p.name)).name,
     role: 'general',
     level: 'rookie',
     xp: 0,

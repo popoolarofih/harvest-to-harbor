@@ -4,6 +4,8 @@ import {
   PREP, SEEDS, executeBulk, previewBulk, money, isUnlocked, SOYBEAN_SEED_COST, type BulkActionKind, type CropType, type PrepMethod, type SeedTier,
 } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
+import { X } from 'lucide-react';
+import { Glyph } from './icons';
 
 interface BulkActionsModalProps {
   onClose: () => void;
@@ -46,9 +48,9 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
         <div className="bulk-header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
             <div className="eyebrow" style={{ margin: 0 }}>Operations · Field Automation</div>
-            <button className="close" onClick={onClose} aria-label="Close modal" style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}>✕</button>
+            <button className="close" onClick={onClose} aria-label="Close modal" style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}><X size={17} aria-hidden /></button>
           </div>
-          <h2>🚜 Bulk Field Operations</h2>
+          <h2><Glyph e="🚜" /> Bulk Field Operations</h2>
           <p className="muted small">
             Batch-automate operations across multiple field beds.
           </p>
@@ -62,7 +64,7 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
                 className={`bulk-tab-btn ${action === k ? 'active' : ''}`}
                 onClick={() => { setAction(k); setConfirmed(false); }}
               >
-                <span className="icon">{ACTION_DESCRIPTIONS[k].icon}</span>
+                <span className="icon"><Glyph e={ACTION_DESCRIPTIONS[k].icon} /></span>
                 <b>{ACTION_DESCRIPTIONS[k].short}</b>
               </button>
             ))}
@@ -72,7 +74,7 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
         <div className="bulk-body">
           <div className="batch">
             <div className="batch-head">
-              <b>{ACTION_DESCRIPTIONS[action].icon} {ACTION_DESCRIPTIONS[action].title}</b>
+              <b><Glyph e={ACTION_DESCRIPTIONS[action].icon} /> {ACTION_DESCRIPTIONS[action].title}</b>
               <span className={preview.eligibleCount > 0 ? 'grade gA' : 'grade gC'}>
                 {preview.eligibleCount} bed{preview.eligibleCount === 1 ? '' : 's'} eligible
               </span>
@@ -84,8 +86,8 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
                 <label>
                   <span>Crop selection</span>
                   <select value={plantCrop} onChange={e => setPlantCrop(e.target.value as CropType)}>
-                    <option value="ginger">🌾 Ginger (Cash rhizome crop)</option>
-                    <option value="soybean">🌱 Soybean TGX-1448-2E (Nitrogen rotation crop)</option>
+                    <option value="ginger"><Glyph e="🌾" /> Ginger (Cash rhizome crop)</option>
+                    <option value="soybean"><Glyph e="🌱" /> Soybean TGX-1448-2E (Nitrogen rotation crop)</option>
                   </select>
                 </label>
                 <label>
@@ -108,7 +110,7 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
                   </label>
                 ) : (
                   <div style={{ fontSize: '12px', color: 'var(--green)', padding: '6px 0' }}>
-                    🌱 Soybean seeds: {money(SOYBEAN_SEED_COST)}/bed. Fixes +20 nitrogen, cuts rot by 50%.
+                    <Glyph e="🌱" /> Soybean seeds: {money(SOYBEAN_SEED_COST)}/bed. Fixes +20 nitrogen, cuts rot by 50%.
                   </div>
                 )}
               </div>
@@ -123,7 +125,7 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
               <div>
                 <span>Energy required</span>
                 <b className={s.energy < preview.reqEnergy ? 'warn' : ''}>
-                  {preview.reqEnergy}⚡ / {s.energy}⚡
+                  {preview.reqEnergy} energy / {s.energy} energy
                 </b>
                 <small>{s.energy >= preview.reqEnergy ? 'Sufficient' : 'Low energy'}</small>
               </div>
@@ -147,13 +149,13 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
 
             {Object.keys(preview.reqStock).length > 0 && (
               <div className="alert" style={{ background: 'rgba(94, 234, 212, 0.1)', borderColor: 'var(--primary)' }}>
-                📦 Warehouse stock will be used: {Object.entries(preview.reqStock).map(([k, qty]) => `${qty} ${k}`).join(', ')} (saving cash!).
+                <Glyph e="📦" /> Warehouse stock will be used: {Object.entries(preview.reqStock).map(([k, qty]) => `${qty} ${k}`).join(', ')} (saving cash!).
               </div>
             )}
 
             {preview.risks.length > 0 && (
               <div className="alert warn">
-                <b>⚠️ Caution:</b>
+                <b><Glyph e="⚠" /> Caution:</b>
                 <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
                   {preview.risks.map((r, i) => <li key={i}>{r}</li>)}
                 </ul>
@@ -175,7 +177,7 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
 
             {preview.blockReason && (
               <div className="alert danger">
-                🚫 {preview.blockReason}
+                <Glyph e="🚫" /> {preview.blockReason}
               </div>
             )}
           </div>
@@ -198,7 +200,7 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
               onClick={() => setConfirmed(true)}
             >
               <strong>{ACTION_DESCRIPTIONS[action].title}</strong>
-              <small>{beds} of {preview.eligibleCount} beds · {money(cost)} · {energy}⚡</small>
+              <small>{beds} of {preview.eligibleCount} beds · {money(cost)} · {energy} energy</small>
             </button>
           ) : (
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -210,7 +212,7 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
                 onClick={handleExecute}
               >
                 <strong>Yes, do it</strong>
-                <small>{beds} bed{beds === 1 ? '' : 's'} · {money(cost)} · {energy}⚡, leaving {money(s.cash - cost)}</small>
+                <small>{beds} bed{beds === 1 ? '' : 's'} · {money(cost)} · {energy} energy, leaving {money(s.cash - cost)}</small>
               </button>
             </div>
           )}

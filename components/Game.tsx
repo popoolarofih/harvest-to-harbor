@@ -1,43 +1,56 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState } from 'react';
-import { WEATHER_INFO, compoundSite, dailyFixedCosts, maxEnergy, money, plotName, tankCapacity, titleFor } from '../game/simulation';
+import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { WEATHER_INFO, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
 import { currentStep } from '../game/tutorial';
 import { useGameStore, type Panel } from '../stores/gameStore';
 import { boot, setMusic, startNewSeason, useScreenTurn, useSession } from '../stores/session';
 import TitleScreen from './TitleScreen';
 import { installCloud } from '../stores/cloud';
 import { CloudConflict } from './hud/CloudSave';
-import { CraneGame, ExpeditionModal, Minimap, RaceHud } from './hud/Adventures';
+import { CraneGame, ExpeditionModal, RaceHud } from './hud/Adventures';
 import BusinessPanel from './hud/BusinessPanel';
-import { CampaignJournal, MissionCard, StoryCard } from './hud/Campaign';
-import { CareerLadder, LevelUpCard, XpBar } from './hud/Career';
+import { CampaignJournal, MissionCard } from './hud/Campaign';
+import { CareerLadder, XpBar } from './hud/Career';
 import EstatePanel from './hud/EstatePanel';
 import ExplorePanel from './hud/ExplorePanel';
+import MapOverview, { openMap } from './hud/MapOverview';
 import MarketPanel from './hud/MarketPanel';
 import { ConfirmDialog, GameMenu, SaveErrorBanner, SaveIndicator, Tip } from './hud/Menus';
 import { IntroStory, TutorialCard } from './hud/Onboarding';
 import PlotPanel from './hud/PlotPanel';
-import { InspectionModal, MorningReport } from './hud/Reports';
+import Notices, { LastNight } from './hud/Notices';
+import { SectionHead, Tabs, sectionNote } from './hud/Section';
 import StoragePanel from './hud/StoragePanel';
 import TradePanel from './hud/TradePanel';
 import ProfileModal from './hud/ProfileModal';
 import BulkActionsModal from './hud/BulkActionsModal';
 import { NpcCard, TankCard } from './hud/WorldCards';
 import { endDayWithTransition } from './world/timeOfDay';
-import { faceNorth, rotateStep, setCameraMode, toggleCameraMode, view, zoomBy } from './world/playerState';
+import { faceNorth, rotateStep, setCameraMode, toggleCameraMode, useCameraMode, view, zoomBy } from './world/playerState';
+import { useRace } from './world/race';
 import { enableAudio, playClick, setAudioPreferences } from '../lib/audio';
 import { useSettings } from '../stores/session';
+import { Face, Glyph, plain } from './hud/icons';
 
 const FarmScene = dynamic(() => import('./FarmScene'), { ssr: false, loading: () => <div className="scene-loading">Preparing your farm...</div> });
-const TAB_ICONS: Record<Panel, string> = { farm: '🌱', storage: '📦', market: '📈', trade: '🚢', business: '🏢', estate: '🏡', explore: '🧭', journal: '📖' };
-const TABS: [Panel, string][] = [['farm', 'Farm'], ['storage', 'Storage'], ['market', 'Market'], ['trade', 'Trade'], ['business', 'Business'], ['estate', 'Estate'], ['explore', 'Explore'], ['journal', 'Journal']];
-const EVENT_LABEL = { priceCrash: '📉 Price crash', fuelSpike: '⛽ Fuel spike', workerShortage: '👷 Worker shortage' } as const;
+const SECTIONS: Record<Exclude<Panel, 'farm'>, { label: string; title: string; icon: LucideIcon }> = {
+  storage: { label: 'Storage', title: 'Storage & processing', icon: Package },
+  market: { label: 'Market', title: 'Market & prices', icon: TrendingUp },
+  trade: { label: 'Trade', title: 'Trade & shipping', icon: Ship },
+  business: { label: 'Business', title: 'Run the business', icon: Building2 },
+  estate: { label: 'Estate', title: 'Your estate', icon: Home },
+  explore: { label: 'Explore', title: 'People & adventures', icon: Compass },
+  journal: { label: 'Journal', title: 'Farmer’s journal', icon: BookOpen },
+};
+const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'estate', 'explore', 'journal'] as const;
+const EVENT_LABEL = { priceCrash: 'Price crash', fuelSpike: 'Fuel spike', workerShortage: 'Worker shortage' } as const;
 
 const TIPS = {
   cash: 'Cash on hand. Seed, fertiliser, diesel and fees come out of it, and wages and upkeep are paid every night.',
   day: 'Days only pass when you press End day. Each night runs the weather, crop growth, wages and market prices.',
-  weather: 'Rain fills the tank and waters crops but washes fertiliser away. Storms flood flat beds in the low field. The 5-day forecast is in the side panel.',
+  weather: 'Rain fills the tank and waters crops but washes fertiliser away. Storms flood flat beds in the low field. The 5-day outlook is just below.',
   energy: 'Every action uses energy. It refills when you end the day, and each worker you hire adds 30 more.',
   tank: 'Water for irrigation and washing. Each bed takes 400 L. Rain refills it for free; the borehole pump burns diesel.',
   level: 'Earn XP from missions, harvests and sales. Levels unlock better seed, equipment, buyers and loans.',
@@ -82,283 +95,197 @@ export default function Game() {
   );
 }
 
-/** Zoom, turn, inspect and north-up buttons. The compass needle is moved every frame without React renders. */
+/** Zoom, turn, look around and north-up. The compass needle is moved every frame without React renders. */
 function CameraControls() {
   const needle = useRef<HTMLSpanElement>(null);
-  const [inspecting, setInspecting] = useState(view.mode === 'inspect');
+  const mode = useCameraMode(c => c.mode);
   useEffect(() => {
     let raf = 0, last = NaN;
     const tick = () => {
       // The needle points to north on screen: it turns opposite to the world.
       if (needle.current && view.yawNow !== last) { last = view.yawNow; needle.current.style.transform = `rotate(${-last}rad)`; }
-      if ((view.mode === 'inspect') !== inspecting) {
-        setInspecting(view.mode === 'inspect');
-      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [inspecting]);
-
+  }, []);
   return (
     <>
-      <div className="zoom-ctrl" role="group" aria-label="Camera">
-        <button id="cam-zoom-in" onClick={() => zoomBy(1 / 1.2)} aria-label="Zoom in" title="Zoom in (+)">+</button>
-        <button id="cam-zoom-out" onClick={() => zoomBy(1.2)} aria-label="Zoom out" title="Zoom out (−)">−</button>
-        <button id="cam-rotate-left" className="rot" onClick={() => rotateStep(-1)} aria-label="Turn camera left" title="Turn left (Q)">⟲</button>
-        <button id="cam-rotate-right" className="rot" onClick={() => rotateStep(1)} aria-label="Turn camera right" title="Turn right (R)">⟳</button>
-        <button
-          id="cam-inspect"
-          className="rot"
-          onClick={() => { toggleCameraMode(); setInspecting(view.mode === 'inspect'); }}
-          aria-label="Toggle inspection mode"
-          title="Free Inspection Mode (C)"
-          style={{ background: inspecting ? '#2d6a4f' : undefined, color: inspecting ? '#fff' : undefined }}
-        >
-          🔭
-        </button>
-        <button id="cam-north" className="compass" onClick={faceNorth} aria-label="Face north" title="North up">
-          <span ref={needle} className="needle" aria-hidden><i>N</i></span>
-        </button>
+      <div className="cam" role="group" aria-label="Camera">
+        <button id="cam-zoom-in" onClick={() => zoomBy(1 / 1.2)} aria-label="Zoom in" title="Zoom in (+)"><Plus size={18} aria-hidden /></button>
+        <button id="cam-zoom-out" onClick={() => zoomBy(1.2)} aria-label="Zoom out" title="Zoom out (−)"><Minus size={18} aria-hidden /></button>
+        <button id="cam-rotate" onClick={() => rotateStep(1)} aria-label="Turn camera" title="Turn (Q and R)"><RotateCw size={17} aria-hidden /></button>
+        {mode !== 'map' && <button id="cam-inspect" className={mode === 'inspect' ? 'on' : ''} aria-pressed={mode === 'inspect'} onClick={toggleCameraMode} aria-label="Look around freely" title="Look around freely (C)"><Telescope size={17} aria-hidden /></button>}
+        <button id="cam-north" className="compass" onClick={faceNorth} aria-label="Face north" title="North up"><span ref={needle} className="needle" aria-hidden><i>N</i></span></button>
       </div>
-      {inspecting && (
-        <div className="inspect-banner">
-          <span>🔭 <strong>Inspection</strong>: WASD pan · Drag to turn and tilt · Scroll zoom</span>
-          <button
-            onClick={() => { setCameraMode('follow'); setInspecting(false); }}
-            className="inspect-exit-btn"
-          >
-            Exit (ESC)
-          </button>
+      {mode === 'inspect' && (
+        <div className="look-banner">
+          <span className="hint-mouse">Looking around: WASD to move, drag to turn, scroll to zoom</span><span className="hint-touch">Looking around: two fingers turn and zoom</span>
+          <button onClick={() => setCameraMode('follow')}>Done</button>
         </div>
       )}
     </>
   );
 }
 
+type Pop = 'details' | 'actions' | 'more' | null;
+
+/** A small card that opens from a pill. Clicking anywhere else, or Escape, puts it away. */
+function Popover({ className, label, onClose, children }: { className: string; label: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [onClose]);
+  return <><div className="pop-shade" onClick={onClose} /><div className={`pop ${className}`} role="dialog" aria-label={label}>{children}</div></>;
+}
+
+/** Everything that used to sit on screen all the time: one tap away on the top pill. */
+function FarmDetails() {
+  const s = useGameStore();
+  const weather = WEATHER_INFO[s.weather];
+  const kg = (product: string) => Math.round(s.batches.filter(b => b.product === product).reduce((a, b) => a + b.kg, 0)).toLocaleString();
+  const rows: [string, string, string?][] = [
+    ['Cash', money(s.cash), TIPS.cash], ['Energy', `${s.energy} of ${maxEnergy(s)}`, TIPS.energy], ['Water tank', `${s.water.toLocaleString()} L`, TIPS.tank],
+    ['Paid every night', money(dailyFixedCosts(s)), TIPS.day], ['Beds planted', `${s.plots.filter(p => p.status === 'growing' || p.status === 'ready').length} of ${s.plots.length}`],
+    ['Workers', String(s.workers)], ['Ginger in store', `${kg('fresh')} kg fresh, ${kg('dried')} kg dried`], ['Racks drying', String(s.dryingJobs.length)],
+    ['Fresh ginger price', `${money(s.market.fresh)}/kg`], ['Dried ginger price', `${money(s.market.dried)}/kg`],
+  ];
+  return <>
+    <XpBar />
+    <h4><Glyph e={weather.icon} /> {weather.label} today <Tip text={TIPS.weather} align="left" /></h4>
+    <div className="outlook">{s.forecast.map(f => (
+      <div key={f.day} title={`${WEATHER_INFO[f.weather].label}, ${Math.round(f.confidence * 100)}% sure`}><small>Day {f.day}</small><b><Glyph e={WEATHER_INFO[f.weather].icon} /></b><small>{Math.round(f.confidence * 100)}%</small></div>
+    ))}</div>
+    {s.events.length > 0 && <div className="event-chips">{s.events.map(e => <span key={e.kind}>{EVENT_LABEL[e.kind]}, {plural(e.daysLeft, 'day')} left</span>)}</div>}
+    <LastNight />
+    <h4>The farm today</h4>
+    <dl>{rows.map(([k, v, tip]) => <div key={k}><dt>{k}{tip && <> <Tip text={tip} align="left" /></>}</dt><dd>{v}</dd></div>)}</dl>
+  </>;
+}
+
 function Hud() {
   const s = useGameStore();
   const panel = s.panel, setPanel = s.openPanel;
-  const [compact, setCompact] = useState(false);
+  const mode = useCameraMode(c => c.mode), racing = useRace(r => r.phase !== 'idle');
+  const tutorialOn = s.tutorial.status === 'active';
+  const [folded, setFolded] = useState(true);
+  const [pop, setPop] = useState<Pop>(null);
   const [menu, setMenu] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
   const [bulkModal, setBulkModal] = useState(false);
-  const [cleanView, setCleanView] = useState(false);
-  const [opsCollapsed, setOpsCollapsed] = useState(false);
+  const [clean, setClean] = useState(false);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-      setCompact(true);
-    }
-  }, []);
-
+  // Lessons open by themselves where there is room to read them; missions stay a one-line pill until asked.
+  useEffect(() => { setFolded(!tutorialOn || window.innerWidth <= 768); }, [tutorialOn]);
   useEffect(() => { if (!s.toast) return; const t = setTimeout(s.clearToast, 3600); return () => clearTimeout(t); }, [s.toast, s.clearToast]);
-  // After the truck pulls out of the gate, follow the shipment on the map.
-  const shipAt = s.fx?.kind === 'ship' ? s.fx.at : null, openPanel = s.openPanel;
-  useEffect(() => { if (shipAt === null) return; const t = setTimeout(() => openPanel('trade'), 14500); return () => clearTimeout(t); }, [shipAt, openPanel]);
-
-  const crops = s.plots.filter(p => p.status === 'growing' || p.status === 'ready');
-  const ready = s.plots.filter(p => p.status === 'ready' && p.compound === s.site);
+  const ready = s.place === 'port' ? [] : s.plots.filter(p => p.status === 'ready' && p.compound === s.site);
   const readyElsewhere = s.plots.filter(p => p.status === 'ready' && p.compound !== s.site).length;
-  const crewHarvests = (s.automation.fieldWorkers ?? 0) > 0 && (s.automation.autoHarvest ?? true);
-  const place = s.place === 'port' ? 'Apapa, Lagos' : s.site ? compoundSite(s.site).place : 'Kafanchan';
-  const freshKg = s.batches.filter(b => b.product === 'fresh').reduce((a, b) => a + b.kg, 0);
-  const driedKg = s.batches.filter(b => b.product === 'dried').reduce((a, b) => a + b.kg, 0);
-  const nightly = dailyFixedCosts(s);
-  const weather = WEATHER_INFO[s.weather];
-  const tutorialOn = s.tutorial.status === 'active';
+  const crew = planHarvest(s, ready.map(p => p.id));
+  const weather = WEATHER_INFO[s.weather], nightly = dailyFixedCosts(s);
+  const map = mode === 'map', card = s.selectedPlot !== null || s.tankOpen || s.talkingTo !== null;
+  const here = s.place === 'port' ? 'Apapa Port' : s.site ? compoundSite(s.site).name : s.profile.farmName;
+  const status = s.place === 'port' ? 'Lagos' : ready.length ? `${plural(ready.length, 'bed')} ready` : readyElsewhere ? `${plural(readyElsewhere, 'bed')} ready on another farm` : s.site ? compoundSite(s.site).place : 'Kafanchan';
+  const closePop = () => setPop(null), toggle = (p: Pop) => setPop(pop === p ? null : p);
+  const goFarm = () => { closePop(); setPanel('farm'); if (mode === 'map') setCameraMode('follow'); };
+  const goPanel = (p: Panel) => { closePop(); setPanel(p); };
+  const run = (fn: () => void) => () => { closePop(); fn(); };
 
+  if (clean) return (
+    <div className="hud">
+      <button className="show-hud" onClick={() => setClean(false)}><Eye size={16} aria-hidden />Show controls</button>
+      {s.toast && <div className="toast" role="status">{plain(s.toast)}</div>}
+    </div>
+  );
   return (
-    <div className={`hud ${cleanView ? 'zen-mode' : ''}`}>
-      {cleanView && (
-        <button
-          className="zen-floating-toggle"
-          onClick={() => setCleanView(false)}
-          aria-label="Exit Zen view and show HUD controls"
-        >
-          👁️ Show Controls
+    <div className={`hud ${map ? 'mapping' : ''} ${card ? 'has-card' : ''}`}>
+      <header className="status">
+        <button className="avatar" onClick={s.openProfile} aria-label="Personalize your farm and farmer" title={`${s.profile.farmName} · Level ${s.level}`}><Face name={`look-${s.profile.avatar}-${s.profile.skinTone}`} size={38} /><i>{s.level}</i></button>
+        <button className="facts" onClick={() => toggle('details')} aria-expanded={pop === 'details'} title="Farm details">
+          <span className="stat"><span>Day</span> <b>{s.day}</b></span>
+          <span className="stat"><span aria-hidden><Glyph e={weather.icon} /></span><b className="wide-only">{weather.label}</b></span>
+          <span className="stat" title={`Energy ${s.energy} of ${maxEnergy(s)}`}><span aria-label="Energy"><Zap size={15} aria-hidden /></span><b>{s.energy}</b></span>
+          <span className="stat wide-only" title="Water tank"><span aria-label="Water tank"><Droplet size={15} aria-hidden /></span><b>{s.water.toLocaleString()} L</b></span>
+          <span className="stat cash"><b>{money(s.cash)}</b></span>
+          <ChevronDown size={15} aria-hidden />
         </button>
-      )}
-      <header className="topbar">
-        <div className="brand brand-btn" role="button" tabIndex={0} onClick={s.openProfile} title="Personalize your farm and farmer">
-          <small>{s.profile.emblem} {s.profile.farmName}</small>
-          <span className="brand-text">HARVEST TO HARBOR</span>
-        </div>
-        <div className="stats">
-          <div className="stat"><span>Cash <Tip text={TIPS.cash} /></span><b>{money(s.cash)}</b></div>
-          <div className="stat"><span>Day <Tip text={TIPS.day} /></span><b>{s.day}</b></div>
-          <div className="stat"><span>Weather <Tip text={TIPS.weather} /></span><b>{weather.icon} <span className="wx-label">{weather.label}</span></b></div>
-          <div className="stat"><span>Energy <Tip text={TIPS.energy} /></span><b>{s.energy}/{maxEnergy(s)}</b></div>
-          <div className="stat"><span>Tank <Tip text={TIPS.tank} /></span><b>{s.water.toLocaleString()} L</b></div>
-          <div className="stat" title={titleFor(s.level)}><span>Level <Tip text={TIPS.level} align="right" /></span><b>{s.level}</b></div>
-        </div>
-        <div className="top-right">
-          <button
-            className="zen-btn"
-            onClick={() => setCleanView(true)}
-            aria-label="Clean view (Hide HUD)"
-            title="Clean View / Full Screen Farm"
-          >
-            🌿
-          </button>
-          <SaveIndicator />
-          <button className="menu-btn" onClick={() => setMenu(true)} aria-label="Menu" title="Menu">☰</button>
-        </div>
+        <SaveIndicator />
+        <button className="round-btn wide-only" onClick={() => setClean(true)} aria-label="Clean screen" title="Clean screen"><EyeOff size={17} aria-hidden /></button>
+        <button className="round-btn" onClick={() => setMenu(true)} aria-label="Menu" title="Menu"><Menu size={18} aria-hidden /></button>
       </header>
+      {pop === 'details' && <Popover className="details" label="Farm details" onClose={closePop}><FarmDetails /></Popover>}
       <SaveErrorBanner />
 
-      <section
-        className={`side ${compact ? 'compact' : ''} ${tutorialOn ? 'with-tutorial' : ''}`}
-        onClick={compact ? () => setCompact(false) : undefined}
-      >
-        <button
-          className="collapse"
-          onClick={(e) => {
-            e.stopPropagation();
-            setCompact(!compact);
-          }}
-          aria-label={compact ? 'Expand panel' : 'Collapse panel'}
-        >
-          {compact ? '▸' : '✕'}
-        </button>
-        <div className="eyebrow" onClick={() => setCompact(!compact)} style={{ cursor: 'pointer' }}>Season 01 · {s.profile.farmerName} · {place}</div>
-        {(s.compounds ?? []).length > 0 && (
-          <div className="site-switch" role="group" aria-label="Travel between your farms" onClick={e => e.stopPropagation()}>
-            <button className={!s.site ? 'on' : ''} onClick={() => s.travel(undefined)} title={s.profile.farmName}>🏠 Home</button>
-            {s.compounds.map(c => (
-              <button key={c.site} className={s.site === c.site ? 'on' : ''} onClick={() => s.travel(c.site)} title={compoundSite(c.site).name}>
-                🌍 {compoundSite(c.site).place}
-              </button>
-            ))}
-          </div>
-        )}
-        <XpBar />
-        <TutorialCard />
-        {/* The first mission and the first two lessons are the same errand, so only one is shown. */}
-        {!(tutorialOn && s.tutorial.step < 2) && <MissionCard />}
-        <div className="forecast">
-          <span className="label">Today: {weather.icon} {weather.label}</span>
-          <div className="forecast-days">
-            {s.forecast.map(f => (
-              <div key={f.day} title={`${WEATHER_INFO[f.weather].label}, ${Math.round(f.confidence * 100)}% confidence`}>
-                <small>D{f.day}</small><b>{WEATHER_INFO[f.weather].icon}</b><em>{Math.round(f.confidence * 100)}%</em>
-              </div>
-            ))}
-          </div>
-          <small className="muted">5-day weather outlook</small>
-        </div>
-        {s.events.length > 0 && <div className="events">{s.events.map(e => <span key={e.kind} className="chip">{EVENT_LABEL[e.kind]} · {e.daysLeft}d</span>)}</div>}
-        <div className="weather"><span>FRESH</span><b>{money(s.market.fresh)}/kg</b><span>DRIED</span><b>{money(s.market.dried)}/kg</b></div>
-      </section>
-
-      <aside className={`hud-right ${opsCollapsed ? 'ops-min' : ''}`}>
-        <section className="actions">
-          {s.selectedPlot !== null ? <PlotPanel key={`${s.selectedPlot}-${s.plots[s.selectedPlot]?.status}`} /> : s.tankOpen ? <TankCard /> : s.talkingTo ? <NpcCard /> : (
-            <div className={`card operations-card ${opsCollapsed ? 'minimized' : ''}`}>
-              <div className="mobile-ops-header mobile-only">
-                <span className="ops-title">Operations</span>
-                <button
-                  type="button"
-                  className="ops-min-btn"
-                  onClick={() => setOpsCollapsed(!opsCollapsed)}
-                  aria-label={opsCollapsed ? 'Expand operations' : 'Minimize operations'}
-                >
-                  {opsCollapsed ? '▲ Actions' : '▼ Hide'}
-                </button>
-              </div>
-              <div className="eyebrow desktop-only">Operations</div>
-              <h3 className="desktop-only">Run the farm</h3>
-              <p className="muted small desktop-only">
-                <span className="hint-mouse"><kbd>WASD</kbd> Move · <kbd>E</kbd> Interact · <kbd>Q</kbd>/<kbd>R</kbd> Turn{s.estate.owned.includes('okada') && <> · <kbd>F</kbd> Ride</>} · Scroll Zoom</span>
-                <span className="hint-touch">Tap to walk & interact · Pinch zoom</span>
-              </p>
-              <div className="action-grid">
-                <button className="action primary" data-tut="end-day" onClick={() => endDayWithTransition(s.advance)}><strong>🌙 End day</strong><small>{nightly > 0 ? `${money(nightly)} nightly costs` : 'Advance day'}</small></button>
-                <button className="action" onClick={() => endDayWithTransition(s.rest)} title="Ends days until a crop, buyer or storm needs you"><strong>😴 Rest</strong><small className="desktop-only">Until something needs you</small></button>
-                <button className="action" onClick={s.pump} disabled={s.water >= tankCapacity(s)}><strong>⛽ Pump borehole</strong><small className="desktop-only">Fill water tank</small></button>
-                {s.estate.owned.includes('okada') && s.place === 'farm' && <button className="action" onClick={s.toggleRide}><strong>🏍️ {s.riding ? 'Get off' : 'Ride okada'}</strong><small className="desktop-only">Get around faster</small></button>}
-                {s.place === 'port' && <button className="action" onClick={() => s.goTo('farm')}><strong>🚌 Bus home</strong><small className="desktop-only">Back to Kafanchan</small></button>}
-                <button className="action" onClick={() => setBulkModal(true)}><strong>🚜 Bulk operations</strong><small className="desktop-only">{(s.compounds ?? []).length ? 'Across all your farms' : 'Field automation'}</small></button>
-              </div>
-              {ready.length > 0 && (
-                <div
-                  className="alert good harvest-chip"
-                  onClick={() => s.select(ready[0].id)}
-                  title="Click to view ready plot"
-                >
-                  🌾 Ready: {ready.map(plotName).join(', ')}
-                  {crewHarvests && <small className="chip-note"> · your crew lifts them tomorrow morning</small>}
-                </div>
-              )}
-              {readyElsewhere > 0 && <div className="alert harvest-chip muted">🌾 {readyElsewhere} bed{readyElsewhere > 1 ? 's' : ''} ready on your other farm{(s.compounds ?? []).length > 1 ? 's' : ''}</div>}
-              {s.site && <div className="alert site-note">📍 {compoundSite(s.site).name}: no office here. Stock is trucked to the home warehouse.</div>}
-            </div>
-          )}
+      {!map && !racing && (
+        <section className={`objective ${folded ? 'folded' : ''}`} onClick={folded ? () => setFolded(false) : undefined}>
+          {tutorialOn ? <TutorialCard /> : <MissionCard />}
+          <button className="fold" onClick={e => { e.stopPropagation(); setFolded(!folded); }} aria-expanded={!folded} aria-label={folded ? 'Expand panel' : 'Collapse panel'}><ChevronDown size={17} aria-hidden /></button>
         </section>
+      )}
 
-        <div className="mini-stats">
-          <div><span>Planted</span><b>{crops.length}/{s.plots.length}</b></div>
-          <div><span>Fresh</span><b>{Math.round(freshKg)} kg</b></div>
-          <div><span>Drying</span><b>{s.dryingJobs.length} racks</b></div>
-          <div><span>Workers</span><b>{s.workers}</b></div>
-        </div>
-      </aside>
-
-      <nav className="bottom">
-        {TABS.map(([id, label]) => <button key={id} className={`tab ${panel === id ? 'active' : ''}`} data-tut={id === 'storage' ? 'storage-tab' : undefined} onClick={() => setPanel(id)}><span aria-hidden>{TAB_ICONS[id]}</span>{label}</button>)}
-      </nav>
-
+      {card && <aside className="side-card">{s.selectedPlot !== null ? <PlotPanel key={`${s.selectedPlot}-${s.plots[s.selectedPlot]?.status}`} /> : s.tankOpen ? <TankCard /> : <NpcCard />}</aside>}
+      {map && <MapOverview />}
       <CameraControls />
 
-      {s.toast && <div className="toast" role="status">{s.toast}</div>}
-      <MorningReport />
+      <div className="dock-area">
+        {!map && !racing && (
+          <div className="here">
+            <div className="here-name"><b>{here}</b><small className={ready.length ? 'good' : ''} title={ready.map(plotName).join(', ')}>{status}</small></div>
+            {ready.length > 0 && <button className="btn" onClick={() => s.sendCrew(crew.ids)} disabled={s.cash < crew.cost} title={crew.cost ? `${plural(crew.casual, 'bed')} need day labourers` : 'Your workers do this for their daily wage'}>Send workers{ready.length > 1 && ` (${ready.length})`}<small>{crew.cost ? money(crew.cost) : 'No fee'}</small></button>}
+            <button className="btn primary" data-tut="end-day" onClick={() => endDayWithTransition(s.advance)} title={nightly > 0 ? `${money(nightly)} nightly costs` : undefined}><Moon size={16} aria-hidden />End day</button>
+            <button className="round-btn" onClick={() => toggle('actions')} aria-expanded={pop === 'actions'} aria-label="More actions"><Ellipsis size={19} aria-hidden /></button>
+          </div>
+        )}
+        <nav className="dock" aria-label="Sections">
+          <DockButton icon={Sprout} label="Farm" on={panel === 'farm' && !map} onClick={goFarm} />
+          <DockButton icon={MapIcon} label="Map" on={panel === 'farm' && map} onClick={() => { closePop(); if (racing) return; if (map) setPanel('farm'); else openMap(); }} />
+          {DOCK.map(id => <DockButton key={id} icon={SECTIONS[id].icon} label={SECTIONS[id].label} on={panel === id} tut={id === 'storage' ? 'storage-tab' : undefined} onClick={() => goPanel(id)} />)}
+          <DockButton icon={LayoutGrid} label="More" on={(MORE as readonly Panel[]).includes(panel)} open={pop === 'more'} onClick={() => toggle('more')} />
+        </nav>
+      </div>
+      {pop === 'actions' && (
+        <Popover className="action-list" label="More actions" onClose={closePop}>
+          <ActionRow icon={Hourglass} label="Rest" note="Ends days until something needs you" onClick={run(() => endDayWithTransition(s.rest))} />
+          <ActionRow icon={Tractor} label="Bulk operations" note={s.compounds.length ? 'Plant, water or feed all your farms' : 'Plant, water or feed many beds at once'} onClick={run(() => setBulkModal(true))} />
+          <ActionRow icon={Fuel} label="Pump borehole" note={s.water >= tankCapacity(s) ? 'The tank is full' : `Fill the tank to ${tankCapacity(s).toLocaleString()} L`} disabled={s.water >= tankCapacity(s)} onClick={run(s.pump)} />
+          {s.estate.owned.includes('okada') && s.place === 'farm' && <ActionRow icon={Bike} label={s.riding ? 'Get off the okada' : 'Ride okada'} note="Get around faster" onClick={run(s.toggleRide)} />}
+          {s.place === 'port' && <ActionRow icon={Bus} label="Bus home" note="Back to Kafanchan" onClick={run(() => s.goTo('farm'))} />}
+          <ActionRow icon={EyeOff} label="Clean screen" note="Hide everything but the farm" onClick={run(() => setClean(true))} />
+        </Popover>
+      )}
+      {pop === 'more' && (
+        <Popover className="more-grid" label="More sections" onClose={closePop}>
+          {MORE.map(id => (
+            <button key={id} className={panel === id ? 'on' : ''} onClick={() => goPanel(id)} aria-label={SECTIONS[id].label} aria-describedby={`note-${id}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/sections/${id}.webp`} alt="" width={320} height={140} /><b>{SECTIONS[id].label}</b><small id={`note-${id}`}>{sectionNote(s, id)}</small>
+            </button>
+          ))}
+        </Popover>
+      )}
+
+      {s.toast && !(s.toast.startsWith('Day ') && s.lastReport && s.reportSeenDay < s.lastReport.day) && <div className="toast" role="status">{plain(s.toast)}</div>}
 
       {panel !== 'farm' && (
-        <div className="modal-backdrop" onClick={() => setPanel('farm')}>
-          <div className="modal panel-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-top-bar">
-              <span className="modal-top-title">
-                {panel === 'storage' && '📦 Storage & Processing'}
-                {panel === 'market' && '📈 Market & Prices'}
-                {panel === 'trade' && '🚢 Trade & Logistics'}
-                {panel === 'business' && '🏢 Agribusiness Management'}
-                {panel === 'estate' && '🏡 Your Estate'}
-                {panel === 'explore' && '🧭 Explore'}
-                {panel === 'journal' && '📖 Farmer’s Journal'}
-              </span>
-              <button className="close modal-close-btn" onClick={() => setPanel('farm')} aria-label="Close panel">✕ Close</button>
-            </div>
-            <div className="modal-body-content">
+        <div className="modal-backdrop sheet-shade" onClick={() => setPanel('farm')}>
+          <div className="modal panel-modal" role="dialog" aria-label={SECTIONS[panel].title} onClick={e => e.stopPropagation()}>
+            <SectionHead id={panel} title={SECTIONS[panel].title} onClose={() => setPanel('farm')} />
+            <div className="sheet-body" key={panel}>
               {panel === 'storage' && <StoragePanel />}
               {panel === 'market' && <MarketPanel />}
               {panel === 'trade' && <TradePanel />}
               {panel === 'business' && <BusinessPanel />}
               {panel === 'estate' && <EstatePanel />}
               {panel === 'explore' && <ExplorePanel />}
-              {panel === 'journal' && <>
-                <div className="eyebrow">Farmer&apos;s journal</div>
-                <h2>Farm to Fortune</h2>
-                <CampaignJournal />
-                <h4>Career</h4>
-                <CareerLadder />
-                <h4>What the farm is teaching you</h4>
-                {s.log.map((l, i) => <div key={i} className={`log ${l.severity}`}><small>Day {l.day}</small> {l.text}</div>)}
-                <div className="journal-actions">
-                  <button className="action" onClick={s.replayTutorial} disabled={tutorialOn}><strong>🎓 Replay tutorial</strong><small>{tutorialOn ? 'Tutorial in progress' : 'Review farming basics'}</small></button>
-                  <button className="action" onClick={() => setConfirmNew(true)}><strong>🌱 Start a new season</strong><small>Begin fresh season</small></button>
-                </div>
-              </>}
+              {panel === 'journal' && <JournalPanel onNewSeason={() => setConfirmNew(true)} />}
             </div>
           </div>
         </div>
       )}
-      <Minimap />
       <RaceHud />
-      <InspectionModal />
       <ExpeditionModal />
       <CraneGame />
-      <StoryCard />
-      <LevelUpCard />
+      <Notices onDetails={() => setPop('details')} />
       {bulkModal && <BulkActionsModal onClose={() => setBulkModal(false)} />}
       {menu && <GameMenu onClose={() => setMenu(false)} onOpenProfile={s.openProfile} />}
       {s.customizingProfile && <ProfileModal onClose={s.closeProfile} />}
@@ -369,4 +296,25 @@ function Hud() {
       )}
     </div>
   );
+}
+
+function JournalPanel({ onNewSeason }: { onNewSeason: () => void }) {
+  const s = useGameStore(), [view, setView] = useState<'story' | 'career' | 'diary'>('story');
+  return <>
+    <Tabs label="Parts of the journal" value={view} onChange={setView} options={[['story', 'Missions'], ['career', 'Career'], ['diary', 'Diary']]} />
+    {view === 'story' && <><CampaignJournal /><div className="journal-actions">
+      <button className="buy quiet" onClick={s.replayTutorial} disabled={s.tutorial.status === 'active'}>Replay tutorial</button>
+      <button className="buy quiet" onClick={onNewSeason}>Start a new season</button>
+    </div></>}
+    {view === 'career' && <CareerLadder />}
+    {view === 'diary' && <div className="diary">{s.log.map((l, i) => <div key={i} className={l.severity}><small>Day {l.day}</small><p>{plain(l.text)}</p></div>)}</div>}
+  </>;
+}
+
+function DockButton({ icon: Icon, label, on, open, tut, onClick }: { icon: LucideIcon; label: string; on: boolean; open?: boolean; tut?: string; onClick: () => void }) {
+  return <button className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} aria-expanded={open} data-tut={tut} onClick={onClick}><Icon size={20} aria-hidden /><span>{label}</span></button>;
+}
+
+function ActionRow({ icon: Icon, label, note, disabled, onClick }: { icon: LucideIcon; label: string; note: string; disabled?: boolean; onClick: () => void }) {
+  return <button onClick={onClick} disabled={disabled}><Icon size={19} aria-hidden /><span><b>{label}</b><small>{note}</small></span></button>;
 }

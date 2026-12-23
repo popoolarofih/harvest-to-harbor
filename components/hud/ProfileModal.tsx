@@ -1,6 +1,8 @@
 'use client';
+import { X } from 'lucide-react';
 import { useState } from 'react';
-import { DEFAULT_PROFILE, EMBLEMS, THEMES, type ThemeId } from '../../game/config';
+import { Face, Glyph } from './icons';
+import { DEFAULT_PROFILE, EMBLEMS } from '../../game/config';
 import { titleFor } from '../../game/simulation';
 import { CHARACTER_VARIANTS, SKIN_TONES } from '../world/models';
 import { useGameStore } from '../../stores/gameStore';
@@ -48,7 +50,7 @@ export default function ProfileModal({ onClose }: { onClose: () => void }) {
   const updateProfile = useGameStore(s => s.updateProfile);
   const level = useGameStore(s => s.level);
 
-  const [tab, setTab] = useState<'farmer' | 'farm' | 'export' | 'theme'>('farmer');
+  const [tab, setTab] = useState<'farmer' | 'farm' | 'export'>('farmer');
   const [profile, setProfile] = useState({ ...storeProfile });
 
   const setPatch = (patch: Partial<typeof profile>) => {
@@ -70,23 +72,20 @@ export default function ProfileModal({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal profile-modal" role="dialog" aria-modal="true" aria-label="Personalization" onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-          <div className="eyebrow" style={{ margin: 0 }}>Personalization &amp; Identity</div>
-          <button className="close" onClick={onClose} aria-label="Close dialog" style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}>✕ Close</button>
+          <div className="eyebrow" style={{ margin: 0 }}>You and your farm</div>
+          <button className="close" onClick={onClose} aria-label="Close dialog" style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}><X size={17} aria-hidden /></button>
         </div>
-        <h2>{profile.emblem} {profile.farmName}</h2>
+        <h2>{profile.farmName}</h2>
 
         <div className="profile-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'farmer'} className={`tab-btn ${tab === 'farmer' ? 'on' : ''}`} onClick={() => setTab('farmer')}>
-            👤 Farmer
+            Farmer
           </button>
           <button role="tab" aria-selected={tab === 'farm'} className={`tab-btn ${tab === 'farm' ? 'on' : ''}`} onClick={() => setTab('farm')}>
-            🏡 Farm Branding
+            Farm
           </button>
           <button role="tab" aria-selected={tab === 'export'} className={`tab-btn ${tab === 'export' ? 'on' : ''}`} onClick={() => setTab('export')}>
-            📦 Export Brand
-          </button>
-          <button role="tab" aria-selected={tab === 'theme'} className={`tab-btn ${tab === 'theme' ? 'on' : ''}`} onClick={() => setTab('theme')}>
-            🎨 UI Theme
+            Export brand
           </button>
         </div>
 
@@ -104,7 +103,7 @@ export default function ProfileModal({ onClose }: { onClose: () => void }) {
                   placeholder="Your Name"
                 />
                 <button type="button" className="action" onClick={randomizeName} title="Random Nigerian name">
-                  🎲 Randomize
+                  Randomize
                 </button>
               </div>
               <small className="muted">Level {level} {titleFor(level)} · Appears in dialogue, contracts and in the 3D farm.</small>
@@ -140,9 +139,8 @@ export default function ProfileModal({ onClose }: { onClose: () => void }) {
                     className={`variant-card ${profile.avatar === variant ? 'on' : ''}`}
                     onClick={() => setPatch({ avatar: variant })}
                   >
-                    <span className="variant-avatar">{variant.startsWith('female') ? '👩🏾‍🌾' : '👨🏾‍🌾'}</span>
+                    <Face name={`look-${variant}-${profile.skinTone}`} size={72} />
                     <strong className="variant-name">{VARIANT_LABELS[variant] ?? variant}</strong>
-                    <small className="muted">{variant}</small>
                   </button>
                 ))}
               </div>
@@ -184,7 +182,7 @@ export default function ProfileModal({ onClose }: { onClose: () => void }) {
                     className={`emblem-btn ${profile.emblem === emblem ? 'on' : ''}`}
                     onClick={() => setPatch({ emblem })}
                   >
-                    {emblem}
+                    <Glyph e={emblem} size={22} />
                   </button>
                 ))}
               </div>
@@ -193,7 +191,7 @@ export default function ProfileModal({ onClose }: { onClose: () => void }) {
             <div className="signboard-preview">
               <span className="preview-label">Entrance Signboard Preview</span>
               <div className="preview-board">
-                <div className="board-emblem">{profile.emblem}</div>
+                <div className="board-emblem"><Glyph e={profile.emblem} size={26} /></div>
                 <div className="board-title">{profile.farmName}</div>
                 <div className="board-sub">Southern Kaduna · Ginger Farmland · Est. 2026</div>
               </div>
@@ -226,39 +224,11 @@ export default function ProfileModal({ onClose }: { onClose: () => void }) {
 
             <div className="export-stamp-preview">
               <div className="stamp-box">
-                <span className="stamp-seal">★ CERTIFIED NIGERIAN GINGER ★</span>
+                <span className="stamp-seal">Certified Nigerian ginger</span>
                 <strong className="stamp-brand">{profile.exportBrand}</strong>
                 <small className="stamp-origin">Packed in Kafanchan · Exported via Apapa Port, Lagos</small>
-                <div className="stamp-grade">PREMIUM EXPORT GRADE · SEALED PACKAGING</div>
+                <div className="stamp-grade">Premium export grade, sealed</div>
               </div>
-            </div>
-          </div>
-        )}
-
-        {tab === 'theme' && (
-          <div className="tab-pane">
-            <label>Interface Color Theme</label>
-            <p className="muted small">Tailor the visual aesthetic across buttons, highlights, badges and progress indicators.</p>
-            <div className="theme-grid" role="radiogroup" aria-label="Color theme">
-              {(Object.keys(THEMES) as ThemeId[]).map(themeId => {
-                const info = THEMES[themeId];
-                return (
-                  <button
-                    key={themeId}
-                    type="button"
-                    role="radio"
-                    aria-checked={profile.theme === themeId}
-                    className={`theme-card ${profile.theme === themeId ? 'on' : ''}`}
-                    onClick={() => setPatch({ theme: themeId })}
-                  >
-                    <div className="theme-swatch" style={{ background: `linear-gradient(135deg, ${info.primary}, ${info.secondary})` }}>
-                      <span className="theme-pip" style={{ background: info.bg }} />
-                    </div>
-                    <strong>{info.label}</strong>
-                    <small className="muted">{info.primary}</small>
-                  </button>
-                );
-              })}
             </div>
           </div>
         )}

@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './hud.css';
+import './ui.css';
 
 export const metadata: Metadata = {
   title: 'Harvest to Harbor: Nigeria',

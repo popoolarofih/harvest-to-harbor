@@ -3,18 +3,19 @@ import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Suspense } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import Actors from './world/Actors';
 import { Equipment, Farmhouse, FarmSignboard, Outpost, ProcessingShed, Warehouse, WaterSystem } from './world/Buildings';
 import Estate from './world/Estate';
 import Field from './world/Field';
 import { TutorialBeacon, WorldPrompt } from './world/Guides';
+import MapProjector from './world/MapProjector';
 import Nature from './world/Nature';
+import Pieces from './world/Pieces';
 import Port from './world/Port';
 import Village from './world/Village';
 import Weather from './world/Weather';
-import { view, walkTo } from './world/playerState';
+import { walkTo } from './world/playerState';
 import { useAutoQuality, useQuality } from './world/quality';
 import { useGameStore } from '../stores/gameStore';
 
@@ -26,7 +27,6 @@ function WalkPlane() {
       position={[0, 0.005, 0]}
       onClick={e => {
         e.stopPropagation();
-        if (view.mode === 'inspect') return;
         walkTo(e.point);
       }}
     >
@@ -39,8 +39,8 @@ function WalkPlane() {
 /** The home farm's buildings and village, or a bought compound's caretaker hut. */
 function Site() {
   const site = useGameStore(s => s.site);
-  if (site) return <Outpost site={site} />;
-  return <><Farmhouse /><Warehouse /><ProcessingShed /><WaterSystem /><FarmSignboard /><Equipment /><Village /><Estate /></>;
+  if (site) return <Pieces><Outpost site={site} /></Pieces>;
+  return <Pieces><Farmhouse /><Warehouse /><ProcessingShed /><WaterSystem /><FarmSignboard /><Equipment /><Village /><Estate /></Pieces>;
 }
 
 /** Contact shadows, glow and a gentle grade. Skipped on low graphics, where the canvas tone-maps by itself. */
@@ -70,11 +70,12 @@ export default function FarmScene() {
       {/* If the frame rate sags, "auto" graphics drops to low and stays there. */}
       <PerformanceMonitor flipflops={0} bounds={() => [34, 70]} onDecline={() => useAutoQuality.setState({ level: 'low' })} />
       <Weather />
-      {/* Separate boundaries: the land shows as soon as it is ready instead of waiting for every character. */}
-      {port ? <Suspense fallback={null}><Port /></Suspense> : <><Suspense fallback={null}><Nature /><Field /></Suspense><Suspense fallback={null}><Site /></Suspense></>}
-      <Suspense fallback={null}><Actors /></Suspense>
+      {/* Everything loads on its own, so the land shows as soon as it is ready. */}
+      {port ? <Port /> : <><Nature /><Pieces><Field /></Pieces><Site /></>}
+      <Actors />
       <TutorialBeacon />
       <WorldPrompt />
+      <MapProjector />
       <WalkPlane />
       <Effects />
     </Canvas>

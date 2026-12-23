@@ -1,7 +1,8 @@
 'use client';
-import { BASE_PRICES, BUYERS, GRADE_MULT, hasEvent, money, PRODUCTS } from '../../game/simulation';
+import { BASE_PRICES, BUYERS, GRADE_MULT, formatKg, hasEvent, isReservedNow, money, PRODUCTS } from '../../game/simulation';
 import type { Product } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
+import { Glyph } from './icons';
 
 function Sparkline({ values, base }: { values: number[]; base: number }) {
   if (values.length < 2) return null;
@@ -16,38 +17,36 @@ function Sparkline({ values, base }: { values: number[]; base: number }) {
   );
 }
 
+/** What is in store for a product, and who buys it, next to its price. Selling happens right here. */
+function PriceCard({ product }: { product: Product }) {
+  const s = useGameStore();
+  const now = s.market[product], normal = BASE_PRICES[product], diff = Math.round((now / normal - 1) * 100);
+  const kg = s.batches.filter(b => b.product === product && !isReservedNow(s, b)).reduce((t, b) => t + b.kg, 0);
+  return (
+    <button className="price-card" onClick={() => s.openPanel('storage', PRODUCTS[product].label.startsWith('Soy') ? 'soya' : 'ginger')} disabled={!kg}>
+      <span><Glyph e={PRODUCTS[product].icon} size={18} tile /> {PRODUCTS[product].label}</span>
+      <b>{money(now)}<small>/kg</small></b>
+      <em className={diff >= 0 ? 'good' : 'warn'}>{diff === 0 ? 'Normal price' : `${Math.abs(diff)}% ${diff > 0 ? 'above' : 'below'} normal`}</em>
+      <Sparkline values={s.priceHistory.map(h => h[product])} base={normal} />
+      <small>{kg ? `Sell ${formatKg(kg)}, worth about ${money(kg * now)}` : 'None in store'}</small>
+    </button>
+  );
+}
+
 export default function MarketPanel() {
   const s = useGameStore();
-  const crash = hasEvent(s, 'priceCrash');
-  const card = (product: Product) => (
-    <div className="price-card" key={product}>
-      <span>{PRODUCTS[product].icon} {PRODUCTS[product].label}</span>
-      <b>{money(s.market[product])} / kg</b>
-      <Sparkline values={s.priceHistory.map(h => h[product])} base={BASE_PRICES[product]} />
-      <small>Normal: around {money(BASE_PRICES[product])}/kg (dashed line).</small>
-    </div>
-  );
+  const crash = hasEvent(s, 'priceCrash'), pct = (g: keyof typeof GRADE_MULT) => Math.round((GRADE_MULT[g] - 1) * 100);
   return <>
-    <div className="eyebrow">Market</div>
-    <h2>Prices & buyers</h2>
-    <div className="modal-row"><span>Exchange rate (USD exports)</span><b>₦{Math.round(s.fxRate).toLocaleString()} / $</b></div>
-    {crash && <div className="alert danger">Price crash active ({crash.daysLeft} days left). Hold dried stock or choose domestic buyers.</div>}
+    {crash && <div className="alert danger">Prices have crashed for {crash.daysLeft} more days. Dried ginger keeps, so hold it if you can.</div>}
     <h4>Ginger</h4>
-    <div className="inventory-grid">{(['fresh', 'dried', 'powder', 'gingerOil'] as const).map(card)}</div>
+    <div className="price-grid">{(['fresh', 'dried', 'powder', 'gingerOil'] as const).map(p => <PriceCard key={p} product={p} />)}</div>
     <h4>Soya</h4>
-    <div className="inventory-grid">{(['soybean', 'soyFlour', 'soyOil', 'soyCake'] as const).map(card)}</div>
-    <h4>Grade premiums</h4>
-    <div className="modal-row"><span>Premium (processed, sealed)</span><b>+{Math.round((GRADE_MULT.Premium - 1) * 100)}%</b></div>
-    <div className="modal-row"><span>Grade A</span><b>+{Math.round((GRADE_MULT.A - 1) * 100)}%</b></div>
-    <div className="modal-row"><span>Grade B</span><b>Market base</b></div>
-    <div className="modal-row"><span>Grade C</span><b>{Math.round((GRADE_MULT.C - 1) * 100)}%</b></div>
-    <h4>Buyers</h4>
-    {BUYERS.map(b => (
-      <div key={b.id} className="upgrade">
-        <div><b>{b.name}</b><small>{PRODUCTS[b.product].label} · min Grade {b.minGrade}{b.minKg ? ` · ${b.minKg} kg+` : ''}{b.maxMoisture ? ` · ≤${b.maxMoisture}% moisture` : ''}. {b.blurb}</small></div>
-        <b>{Math.round(b.priceMult * 100)}%</b>
-      </div>
-    ))}
-    <p className="muted">Simulated market prices.</p>
+    <div className="price-grid">{(['soybean', 'soyFlour', 'soyOil', 'soyCake'] as const).map(p => <PriceCard key={p} product={p} />)}</div>
+    <h4>What quality adds</h4>
+    <div className="grades"><div><span className="grade gPremium">Premium</span><b>+{pct('Premium')}%</b></div><div><span className="grade gA">Grade A</span><b>+{pct('A')}%</b></div><div><span className="grade gB">Grade B</span><b>Market price</b></div><div><span className="grade gC">Grade C</span><b>{pct('C')}%</b></div></div>
+    <h4>Who buys</h4>
+    <div className="rows">{BUYERS.map(b => (
+      <div key={b.id} className="row"><div><b>{b.name}</b><small>{b.blurb} Takes {PRODUCTS[b.product].label.toLowerCase()}, Grade {b.minGrade} or better{b.minKg ? `, from ${b.minKg} kg` : ''}{b.maxMoisture ? `, up to ${b.maxMoisture}% moisture` : ''}.</small></div><b>{money(s.market[b.product] * b.priceMult)}<small>/kg</small></b></div>
+    ))}</div>
   </>;
 }

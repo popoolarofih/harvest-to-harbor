@@ -2,24 +2,30 @@
 import { Billboard } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Object3D, Vector3, type Group, type InstancedMesh } from 'three';
+import { Object3D, Vector3, type Group, type InstancedMesh, type PerspectiveCamera } from 'three';
 import { PEOPLE, chattedToday, currentMission, isNpc, person, type PersonId } from '../../game/simulation';
 import { useGameStore, type StationId, type Target } from '../../stores/gameStore';
 import { isPlaying, reducedMotion, screenTurn } from '../../stores/session';
 import { Okada } from './Buildings';
-import { HEADGEAR, WORKER_HATS } from './Accessories';
-import { COLLIDERS, EAST_ROAD_X, ESTATE_COLLIDERS, FENCE_COLLIDERS, NORTH_ROAD_Z, PORT_BOUNDS, PORT_COLLIDERS, RACE_CHECKPOINTS, ROAD_X, SOUTH_ROAD_Z, STATIONS, TANK_POS, TROUGH_POS, TRUCK_POS, VILLAGE_COLLIDERS, WORLD_BOUNDS, personPlace, personSpot, plotPosition, targetPosition, targetRadius } from './layout';
+import { BODY_RADIUS, RIDE_SPEED, SPRINT_SPEED, WALK_SPEED, currentSolids, resolveCollisions, routeTo } from './ground';
+import { HEADGEAR } from './Accessories';
+import { CompanyTruck, FarmTruck, Vehicle, WorkingTractor } from './Fleet';
+import { Routine, heldTool, useNear, type Step, type Tool } from './People';
+import { FactoryAir, FarmManager, Workers } from './Team';
+import { MAP_FRAME, RACE_CHECKPOINTS, STATIONS, TANK_POS, WORLD_BOUNDS, personPlace, personSpot, targetPosition, targetRadius } from './layout';
 import Text from './Label';
 import { DripDroplets, Egrets, HaulageLorry, Poultry, Porter, WashTroughs } from './Life';
-import { Character, Model, type CharacterAnim, type ModelId } from './models';
+import { Character, type CharacterAnim } from './models';
 import { player, rotateBy, rotateStep, setCameraMode, tiltBy, toggleCameraMode, view, walkTo, zoomBy } from './playerState';
+import { clearLine } from './path';
 import { cancelRace, tickRace, useRace } from './race';
+import Pieces from './Pieces';
 
-const WALK_SPEED = 4.2, SPRINT_SPEED = 7, RIDE_SPEED = 13.5, BODY_RADIUS = 0.35;
 /** What the camera circles behind the title screen: roughly the middle of the farm. */
 const TITLE_CENTER = new Vector3(2, 0, -5);
 const KEYS = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'] };
-const ACTION_ANIM: Partial<Record<string, CharacterAnim>> = { harvest: 'pick-up', plant: 'pick-up', prepare: 'interact-right', water: 'interact-right', fertilize: 'interact-right', treat: 'interact-right', inspect: 'pick-up', pump: 'interact-right' };
+const ACTION_ANIM: Partial<Record<string, CharacterAnim>> = { harvest: 'pick-up', plant: 'pick-up', prepare: 'interact-right', water: 'water', fertilize: 'stir', treat: 'water', inspect: 'pick-up', pump: 'pump' };
+const ACTION_TOOL: Partial<Record<CharacterAnim, Tool>> = { 'interact-right': 'hoe', water: 'can' };
 /** Radians of camera turn per pixel of right/middle-mouse drag. */
 const DRAG_ROTATE = 0.008, DRAG_TILT = 0.005;
 /** A two-finger gesture only starts turning the camera after this much twist, so a plain pinch doesn't wobble it. */
@@ -30,31 +36,6 @@ const userDy = (dx: number, dy: number) => { const turn = screenTurn(); return t
 function userDx(dx: number, dy: number) {
   const turn = screenTurn();
   return turn === 90 ? dy : turn === -90 ? -dy : dx;
-}
-
-/** Everything solid where the player is standing, rebuilt only when that changes. */
-let solidKey = '', solids: [number, number, number, number][] = [];
-function currentSolids() {
-  const { place, site, estate } = useGameStore.getState(), key = `${place}:${site ?? ''}:${estate.owned.join()}`;
-  if (key === solidKey) return solids;
-  solidKey = key;
-  // Bought compounds have no office, village or homestead to walk around.
-  solids = place === 'port' ? PORT_COLLIDERS : site ? FENCE_COLLIDERS
-    : [...FENCE_COLLIDERS, ...COLLIDERS, ...VILLAGE_COLLIDERS, ...estate.owned.flatMap(id => { const box = ESTATE_COLLIDERS[id]; return box ? [box] : []; })];
-  return solids;
-}
-
-function resolveCollisions(p: Vector3) {
-  for (const [x0, z0, x1, z1] of currentSolids()) {
-    const a = x0 - BODY_RADIUS, b = z0 - BODY_RADIUS, c = x1 + BODY_RADIUS, d = z1 + BODY_RADIUS;
-    if (p.x <= a || p.x >= c || p.z <= b || p.z >= d) continue;
-    const push = [p.x - a, c - p.x, p.z - b, d - p.z];
-    const min = Math.min(...push);
-    if (min === push[0]) p.x = a; else if (min === push[1]) p.x = c; else if (min === push[2]) p.z = b; else p.z = d;
-  }
-  const bounds = useGameStore.getState().place === 'port' ? PORT_BOUNDS : WORLD_BOUNDS;
-  p.x = Math.max(bounds.minX, Math.min(bounds.maxX, p.x));
-  p.z = Math.max(bounds.minZ, Math.min(bounds.maxZ, p.z));
 }
 
 function nearestTarget(pos: Vector3): Target | null {
@@ -84,7 +65,7 @@ export function Player() {
   const { camera, gl } = useThree();
   const fx = useGameStore(s => s.fx);
 
-  useEffect(() => { if (fx && ACTION_ANIM[fx.kind]) player.busy = 1.1; }, [fx]);
+  useEffect(() => { if (fx && ACTION_ANIM[fx.kind]) player.busy = 1.6; }, [fx]);
   // Travelling to another farm puts the farmer at its gate path, facing the field.
   const site = useGameStore(s => s.site), place = useGameStore(s => s.place), riding = useGameStore(s => s.riding);
   const firstSite = useRef(true), lastPlace = useRef(place);
@@ -110,7 +91,7 @@ export function Player() {
       if (e.code === 'KeyE' || e.code === 'Enter') { if (s.nearby) s.interact(s.nearby); }
       if (e.code === 'Escape') {
         cancelRace();
-        if (view.mode === 'inspect') setCameraMode('follow');
+        if (view.mode !== 'follow') setCameraMode('follow');
         s.closeOverlays();
       }
       if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomBy(1 / 1.15);
@@ -136,6 +117,8 @@ export function Player() {
 
     // Right- or middle-button drag turns the camera. Left clicks stay free for walking and using things.
     let drag: { id: number; x: number; y: number } | null = null;
+    // On the map, one finger or the left button slides the world about.
+    let pan: { id: number; x: number; y: number } | null = null;
     const contextMenu = (e: Event) => e.preventDefault();
 
     // Two fingers: pinch to zoom, twist to turn.
@@ -143,6 +126,7 @@ export function Player() {
     let pinchDist = 0, midY = 0, twistAngle = 0, twistAcc = 0, twisting = false;
     const pair = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), angle: Math.atan2(b.y - a.y, b.x - a.x), y: userDy(a.x + b.x, a.y + b.y) / 2 }; };
     const pDown = (e: PointerEvent) => {
+      if (view.mode === 'map' && isPlaying() && e.button === 0 && !pan) pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
       if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2)) {
         e.preventDefault();
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -152,12 +136,19 @@ export function Player() {
       if (e.pointerType !== 'touch') return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) {
+        pan = null;
         const p = pair();
         pinchDist = p.d; midY = p.y; twistAngle = p.angle; twistAcc = 0; twisting = false;
         player.goal = null; player.goalTarget = null;
       }
     };
     const pMove = (e: PointerEvent) => {
+      if (pan && e.pointerId === pan.id && view.mode === 'map') {
+        const dx = userDx(e.clientX - pan.x, e.clientY - pan.y) * view.mapUnits, dy = (userDy(e.clientX - pan.x, e.clientY - pan.y) * view.mapUnits) / Math.sin(view.pitchNow);
+        const sin = Math.sin(view.yawNow), cos = Math.cos(view.yawNow);
+        view.mapFocus.x -= dx * cos + dy * sin; view.mapFocus.z -= dy * cos - dx * sin;
+        pan.x = e.clientX; pan.y = e.clientY;
+      }
       if (drag && e.pointerId === drag.id) {
         if (isPlaying()) { rotateBy(userDx(e.clientX - drag.x, e.clientY - drag.y) * DRAG_ROTATE); tiltBy(userDy(e.clientX - drag.x, e.clientY - drag.y) * DRAG_TILT); }
         drag.x = e.clientX; drag.y = e.clientY;
@@ -179,6 +170,7 @@ export function Player() {
       view.ignoreTapsUntil = performance.now() + 400;
     };
     const pUp = (e: PointerEvent) => {
+      if (pan && e.pointerId === pan.id) pan = null;
       if (drag && e.pointerId === drag.id) { drag = null; return; }
       if (!touches.delete(e.pointerId)) return;
       if (touches.size < 2) { pinchDist = 0; twisting = false; twistAcc = 0; }
@@ -201,6 +193,9 @@ export function Player() {
   }, [gl]);
 
   const speedZoom = useRef(1);
+  /** Where the feet go next on the way to player.goal. */
+  const route = useRef({ goal: null as Vector3 | null, path: [] as [number, number][], stuck: 0 });
+  const swoop = useRef(0), gaze = useMemo(() => new Vector3(), []);
   const camGoal = useMemo(() => new Vector3(), []), look = useMemo(() => new Vector3(), []), vel = useMemo(() => new Vector3(), []);
   useFrame(({ size, clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
@@ -213,7 +208,7 @@ export function Player() {
       if (ref.current) { ref.current.position.copy(player.pos); ref.current.rotation.y = player.heading; }
       return;
     }
-    const inspect = view.mode === 'inspect';
+    const map = view.mode === 'map', inspect = view.mode !== 'follow';
     const k = keys.current, held = (codes: string[]) => codes.some(c => k.has(c));
     // Ease the camera heading toward where the player turned it.
     view.yawNow = reducedMotion() ? view.yaw : view.yawNow + (view.yaw - view.yawNow) * (1 - Math.exp(-dt * 9));
@@ -227,21 +222,26 @@ export function Player() {
     const canMove = tickRace(dt);
     if (inspect) {
       if (ix !== 0 || iz !== 0) {
-        const panSpeed = (sprint ? 16 : 9) * dt;
-        view.inspectFocus.x = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, view.inspectFocus.x + (ix * cosY + iz * sinY) * panSpeed));
-        view.inspectFocus.z = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, view.inspectFocus.z + (iz * cosY - ix * sinY) * panSpeed));
+        const panSpeed = (sprint ? 16 : 9) * (map ? 3 * view.mapZoom : 1) * dt, at = map ? view.mapFocus : view.inspectFocus;
+        at.x = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, at.x + (ix * cosY + iz * sinY) * panSpeed));
+        at.z = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, at.z + (iz * cosY - ix * sinY) * panSpeed));
       }
     } else {
       vel.set(ix * cosY + iz * sinY, 0, iz * cosY - ix * sinY);
       if (vel.lengthSq() > 0) { player.goal = null; player.goalTarget = null; player.busy = 0; }
       else if (player.goal) {
         vel.subVectors(player.goal, player.pos).setY(0);
-        const stop = player.goalTarget ? targetRadius(player.goalTarget) * 0.55 : riding ? 1 : 0.12;
-        if (vel.length() <= stop) {
+        const stop = player.goalTarget ? targetRadius(player.goalTarget) * 0.55 : riding ? 1 : 0.12, far = vel.length(), r = route.current;
+        if (r.goal !== player.goal) { r.goal = player.goal; r.path = routeTo(player.goal.x, player.goal.z); r.stuck = 0; }
+        while (r.path.length > 1 && (Math.hypot(r.path[0][0] - player.pos.x, r.path[0][1] - player.pos.z) < (riding ? 1.4 : 0.25)
+          || (riding && clearLine([player.pos.x, player.pos.z], r.path[1], currentSolids(), BODY_RADIUS + 0.1)))) r.path.shift();
+        const [wx, wz] = r.path[0] ?? [player.goal.x, player.goal.z];
+        const ended = r.path.length <= 1 && Math.hypot(wx - player.pos.x, wz - player.pos.z) < (riding ? 1 : 0.15);
+        if (far <= stop || ended || r.stuck > 1) {
           const t = player.goalTarget;
           player.goal = null; player.goalTarget = null; vel.set(0, 0, 0);
-          if (t) useGameStore.getState().interact(t);
-        }
+          if (t && far <= targetRadius(t)) useGameStore.getState().interact(t);
+        } else vel.set(wx - player.pos.x, 0, wz - player.pos.z);
       }
       if (player.busy > 0) player.busy -= dt;
       const moving = canMove && vel.lengthSq() > 0;
@@ -269,10 +269,12 @@ export function Player() {
         const fx = player.pos.x, fz = player.pos.z, step = vel.length();
         player.pos.add(vel);
         resolveCollisions(player.pos);
+        const blocked = Math.hypot(player.pos.x - fx, player.pos.z - fz) < step * 0.4;
+        route.current.stuck = blocked ? route.current.stuck + dt : 0;
         // Bumping into something takes the speed off.
-        if (riding && Math.hypot(player.pos.x - fx, player.pos.z - fz) < step * 0.4) player.speed = Math.min(player.speed, 2.5);
+        if (riding && blocked) player.speed = Math.min(player.speed, 2.5);
       }
-      const next: CharacterAnim = riding ? 'sit' : moving ? (sprint ? 'sprint' : 'walk') : player.busy > 0 ? 'interact-right' : 'idle';
+      const next: CharacterAnim = riding ? 'sit' : moving ? (sprint ? 'sprint' : 'walk') : player.busy > 0 ? ACTION_ANIM[useGameStore.getState().fx?.kind ?? ''] ?? 'interact-right' : 'idle';
       if (next !== animRef.current) { animRef.current = next; setAnim(next); }
     }
     if (ref.current) { ref.current.position.copy(player.pos); ref.current.rotation.y = player.heading; }
@@ -291,19 +293,31 @@ export function Player() {
     // Ease back a little at speed on the okada so the road ahead is visible.
     speedZoom.current += ((riding && !inspect ? 1 + player.speed * 0.022 : 1) - speedZoom.current) * Math.min(1, dt * 2);
     view.pitchNow += (view.pitch - view.pitchNow) * (reducedMotion() ? 1 : 1 - Math.exp(-dt * 9));
-    const dist = 15.2 * view.zoom * fit * speedZoom.current, flat = Math.cos(view.pitchNow) * dist;
-    const focus = inspect ? view.inspectFocus : player.pos;
+    let dist = 15.2 * view.zoom * fit * speedZoom.current;
+    if (map) {
+      // Far enough back to see the whole place; on a tall phone, most of it, with the rest a swipe away.
+      const [cx, cz, w, d] = MAP_FRAME[s.place === 'port' ? 'port' : s.site ? 'farm' : 'world'], half = Math.tan((camera as PerspectiveCamera).fov * Math.PI / 360);
+      const deep = (d * Math.sin(view.pitchNow)) / (2 * half), wide = w / (2 * half * (size.width / Math.max(1, size.height)));
+      dist = Math.min(Math.max(deep, wide), deep * 1.6) * 1.12 * view.mapZoom;
+      view.mapUnits = (2 * dist * half) / size.height;
+      view.mapFocus.x = Math.max(cx - w / 2, Math.min(cx + w / 2, view.mapFocus.x)); view.mapFocus.z = Math.max(cz - d / 2, Math.min(cz + d / 2, view.mapFocus.z));
+    }
+    const flat = Math.cos(view.pitchNow) * dist;
+    const focus = map ? view.mapFocus : inspect ? view.inspectFocus : player.pos;
     camGoal.set(focus.x + sinY * flat, 0.8 + Math.sin(view.pitchNow) * dist, focus.z + cosY * flat);
-    camera.position.lerp(camGoal, 1 - Math.exp(-dt * (inspect ? 6 : riding ? 7 : 4)));
+    camera.position.lerp(camGoal, 1 - Math.exp(-dt * (map ? 5 : inspect ? 6 : riding ? 7 : 4)));
+    // Ease what the camera looks at too, so opening and closing the map swoops instead of snapping round.
     look.set(focus.x, 0.8, focus.z);
-    camera.lookAt(look);
+    gaze.lerp(look, map || swoop.current > 0 ? 1 - Math.exp(-dt * 7) : 1);
+    swoop.current = map ? 1 : swoop.current - dt;
+    camera.lookAt(gaze);
   });
 
   const profile = useGameStore(s => s.profile);
   return (
     <group ref={ref}>
-      {riding && <Okada color="#0f7a45" />}
-      <Character variant={profile.avatar} tone={profile.skinTone} anim={anim} position={riding ? [0, 0.35, -0.2] : [0, 0, 0]} />
+      {riding && <Okada color="#0f7a45" speed={() => player.speed} />}
+      <Character variant={profile.avatar} tone={profile.skinTone} anim={anim} hold={heldTool(ACTION_TOOL[anim], true).hold} position={riding ? [0, 0.35, -0.2] : [0, 0, 0]} />
       <DustTrail />
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.45, 20]} /><meshBasicMaterial color="#b4e16e" transparent opacity={0.35} /></mesh>
       <Billboard position={[0, 2.05, 0]}>
@@ -333,35 +347,47 @@ function DustTrail() {
 
 function Npc({ id }: { id: PersonId }) {
   const spot = personSpot(id), who = person(id);
-  const ref = useRef<Group>(null);
   const talking = useGameStore(s => s.talkingTo === id);
   const hasMission = useGameStore(s => isNpc(id) && currentMission(s)?.npc === id);
   const wantsChat = useGameStore(s => !chattedToday(s, id));
   const marker = useRef<Group>(null), tag = useRef<Group>(null);
   const home = useMemo(() => new Vector3(...spot.pos), [spot]);
-  useFrame((_, dt) => {
-    if (!ref.current) return;
-    const d = player.pos.distanceTo(home);
-    const goal = d < 4 ? Math.atan2(player.pos.x - spot.pos[0], player.pos.z - spot.pos[2]) : spot.facing;
-    let diff = goal - ref.current.rotation.y;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    ref.current.rotation.y += diff * Math.min(1, dt * 5);
-    if (marker.current) marker.current.position.y = 2.75 + Math.sin(performance.now() / 300) * 0.08;
+  // They come back to where you meet them as you walk up, and get on with their day when you leave.
+  const attending = useNear(spot.pos, 4.2);
+  useFrame(({ clock }) => {
+    if (marker.current) marker.current.position.y = 2.75 + Math.sin(clock.elapsedTime * 3.3) * 0.08;
     // Name tags only for people close by, so the junction doesn't turn into a wall of text.
-    if (tag.current) tag.current.visible = d < 13;
+    if (tag.current) tag.current.visible = player.pos.distanceTo(home) < 13;
   });
   return (
     <group position={spot.pos} onClick={e => { e.stopPropagation(); walkTo(home, { kind: 'npc', id }); }}>
-      <group ref={ref} rotation={[0, spot.facing, 0]}><Character variant={spot.variant} tone={spot.tone} anim={talking ? 'emote-yes' : 'idle'} head={HEADGEAR[id]} /></group>
-      <group ref={tag}><Billboard position={[0, 2.1, 0]}>
-        <Text fontSize={0.26} color="#fff6dc" outlineWidth={0.02} outlineColor="#1a120b">{who.name}</Text>
-        <Text position={[0, -0.24, 0]} fontSize={0.14} color="#d8e8c4" outlineWidth={0.015} outlineColor="#1a120b">{who.role}</Text>
-      </Billboard></group>
-      {/* Gold marker over whoever is giving the current campaign mission; a small bubble when someone wants a chat. */}
-      {(hasMission || wantsChat) && <group ref={marker} position={[0, 2.75, 0]}><Billboard><Text fontSize={hasMission ? 0.55 : 0.36} color={hasMission ? '#ffd25a' : '#ffffff'} outlineWidth={0.03} outlineColor={hasMission ? '#3a2a00' : '#2d6a4f'}>{hasMission ? '!' : '...'}</Text></Billboard></group>}
+      <Routine variant={spot.variant} tone={spot.tone} head={HEADGEAR[id]} steps={ROUNDS[id]} attending={attending} talking={talking} greets={false} pace={1.1}>
+        <group ref={tag}><Billboard position={[0, 2.1, 0]}>
+          <Text fontSize={0.26} color="#ffffff" outlineWidth={0.02} outlineColor="#17264a">{who.name}</Text>
+          <Text position={[0, -0.24, 0]} fontSize={0.14} color="#e6ecf6" outlineWidth={0.015} outlineColor="#17264a">{who.role}</Text>
+        </Billboard></group>
+        {/* Gold marker over whoever is giving the current campaign mission; a small bubble when someone wants a chat. */}
+        {(hasMission || wantsChat) && <group ref={marker} position={[0, 2.75, 0]}><Billboard><Text fontSize={hasMission ? 0.55 : 0.36} color={hasMission ? '#ffd25a' : '#ffffff'} outlineWidth={0.03} outlineColor={hasMission ? '#3a2a00' : '#27407a'}>{hasMission ? '!' : '...'}</Text></Billboard></group>}
+      </Routine>
     </group>
   );
 }
+
+/** How each of them fills the day, a step or two either side of where you meet them. */
+const ROUNDS: Record<PersonId, Step[]> = {
+  baba: [{ to: [0, 0], face: 2.5, do: 'cane', for: 6, tool: 'cane' }, { to: [1.3, 0.2], face: 0.5, do: 'cane', for: 5, tool: 'cane' }, { to: [-0.9, -0.4], face: 0.3, do: 'point', for: 4 }, { to: [-0.5, 0.3], face: 1, do: 'stretch', for: 4 }],
+  amaka: [{ to: [0, 0], face: -1.9, do: 'write', for: 7, tool: 'clipboard' }, { to: [1.2, 0.5], face: 0.4, do: 'phone', for: 7, tool: 'phone' }, { to: [-0.9, 0.9], face: -0.6, do: 'point', for: 3 }],
+  chinedu: [{ to: [0, 0], face: 0.8, do: 'phone', for: 7, tool: 'phone' }, { to: [0.9, 0.7], face: 1.2, do: 'write', for: 6, tool: 'clipboard' }, { to: [-0.4, -1.1], face: -1.6, do: 'hammer', for: 5, tool: 'spanner' }],
+  hauwa: [{ to: [0, 0], face: 1.57, do: 'write', for: 6, tool: 'clipboard' }, { to: [1, 0.9], face: 1.4, do: 'stir', for: 6, tool: 'brush' }, { to: [0.6, -0.5], face: 0.8, do: 'point', for: 3 }, { to: [-0.8, 0.5], face: 0, do: 'hips', for: 4 }],
+  zara: [{ to: [0, 0], face: 3.1, do: 'pick-up', for: 7, tool: 'brush' }, { to: [-1.2, -0.2], face: 2.8, do: 'pick-up', for: 6, tool: 'brush' }, { to: [0.9, 0.4], face: 0.5, do: 'write', for: 6, tool: 'clipboard' }, { to: [0.1, 0.8], face: 0.2, do: 'stretch', for: 3 }],
+  danladi: [{ to: [0, 0], face: -0.4, do: 'point', for: 4 }, { to: [0.25, -0.45], face: 1.6, do: 'stir', for: 7, tool: 'ladle' }, { to: [-1.1, 0.5], face: -1.2, do: 'hips', for: 5 }, { to: [-0.4, 1], face: 0.3, do: 'pick-up', for: 4 }],
+  ngozi: [{ to: [0, 0], face: 2.2, do: 'photo', for: 6, tool: 'camera' }, { to: [1, 0.7], face: 2.5, do: 'photo', for: 5, tool: 'camera' }, { to: [-0.9, 0.4], face: 1.8, do: 'hips', for: 3, tool: 'camera' }, { to: [0.3, -0.8], face: 2.1, do: 'photo', for: 5, tool: 'camera' }],
+  tunde: [{ to: [0, 0], face: -1.2, do: 'hammer', for: 6, tool: 'spanner' }, { to: [0.6, 0.7], face: 1.2, do: 'cheer', for: 2.5 }, { to: [0.1, -0.6], face: -1, do: 'stir', for: 5, tool: 'brush' }, { to: [1, 0], face: 1.5, do: 'phone', for: 5, tool: 'phone' }],
+  titi: [{ to: [0.72, -0.4], face: 1.7, do: 'stir', for: 9, tool: 'ladle' }, { to: [0, 0], face: 0.7, do: 'hips', for: 4 }, { to: [-0.8, 0.6], face: 0.4, do: 'sweep', for: 6, tool: 'broom' }],
+  folake: [{ to: [0, 0], face: 0.3, do: 'phone', for: 6, tool: 'phone' }, { to: [0.6, -1], face: 3.1, do: 'point', for: 5 }, { to: [-1, 0.4], face: 2.8, do: 'write', for: 5, tool: 'clipboard' }],
+  emeka: [{ to: [0, 0], face: 3.1, do: 'wave', for: 4, tool: 'baton' }, { to: [1.1, 0.2], face: 2.8, do: 'point', for: 4, tool: 'baton' }, { to: [-0.8, 0.7], face: -0.3, do: 'stretch', for: 4 }, { to: [0.2, 0.9], face: 0.2, do: 'write', for: 5, tool: 'clipboard' }],
+  ibrahim: [{ to: [0, 0], face: 0, do: 'write', for: 6, tool: 'clipboard' }, { to: [1.2, 0.4], face: 1.3, do: 'pick-up', for: 5 }, { to: [-1, 0.6], face: -0.7, do: 'write', for: 5, tool: 'clipboard' }],
+};
 
 /** Race gates: the next one glows gold, the one after it is faint. */
 function RaceGates() {
@@ -383,127 +409,6 @@ function RaceGates() {
   })}</>;
 }
 
-const WORKER_VARIANTS = ['male-a', 'female-b', 'male-d', 'female-f', 'male-b', 'female-e'];
-
-/** Hired hands wander between beds and the shed, pausing to work. Purely visual. */
-function Worker({ index }: { index: number }) {
-  const ref = useRef<Group>(null);
-  const [anim, setAnim] = useState<CharacterAnim>('walk');
-  const [carrying, setCarrying] = useState(false);
-  // At a bought compound there is no shed: everyone works the field.
-  const isProcessing = useGameStore(s => !s.site && index < (s.automation.processingWorkers ?? 0));
-  const state = useRef({
-    goal: new Vector3(),
-    wait: index * 0.8,
-    /** Processing hands alternate: wash at the trough, then carry the basket to a rack and spread it. */
-    stage: 0,
-    pos: new Vector3(isProcessing ? STATIONS.shed.pos[0] + index : -2 + index, 0, isProcessing ? STATIONS.shed.pos[2] + 2 : -6),
-  });
-  useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05), st = state.current;
-    if (st.wait > 0) {
-      st.wait -= dt;
-      if (st.wait <= 0) {
-        if (isProcessing) {
-          if (st.stage === 0) st.goal.set(TROUGH_POS[0] + (Math.random() < 0.5 ? 0 : 1.5), 0, TROUGH_POS[2] + 0.9);
-          else {
-            const rackX = [-1.6, 0, 1.6][Math.floor(Math.random() * 3)];
-            st.goal.set(STATIONS.shed.pos[0] + rackX + (Math.random() - 0.5) * 0.4, 0, STATIONS.shed.pos[2] + 1.3);
-          }
-          setCarrying(st.stage === 1);
-        } else {
-          const { plots: all, site } = useGameStore.getState();
-          const plots = all.filter(p => p.compound === site);
-          const pool = plots.some(p => p.status !== 'empty') ? plots.filter(p => p.status !== 'empty') : plots;
-          const p = pool[Math.floor(Math.random() * pool.length)];
-          const [x, , z] = Math.random() < 0.1 && !site ? STATIONS.shed.pos : plotPosition(p.x, p.z);
-          st.goal.set(x + (Math.random() - 0.5) * 1.4, 0, z + 0.95);
-        }
-        setAnim('walk');
-      }
-    } else {
-      const d = new Vector3().subVectors(st.goal, st.pos).setY(0);
-      if (d.length() < 0.15) {
-        st.wait = 3 + Math.random() * 4;
-        if (isProcessing) { st.stage = 1 - st.stage; setCarrying(false); setAnim(st.stage === 1 ? 'pick-up' : 'interact-right'); }
-        else setAnim(Math.random() < 0.5 ? 'interact-right' : 'pick-up');
-      } else {
-        d.normalize().multiplyScalar(2.2 * dt);
-        st.pos.add(d);
-        if (ref.current) ref.current.rotation.y = Math.atan2(d.x, d.z);
-      }
-    }
-    ref.current?.position.copy(st.pos);
-  });
-  const isWorking = anim !== 'walk';
-  const wateringCan = !isProcessing && index % 2 === 1;
-  const toolModel: ModelId | null = isProcessing ? null : wateringCan ? null : 'hoe';
-
-  return (
-    <group ref={ref}>
-      <Character variant={WORKER_VARIANTS[index % WORKER_VARIANTS.length]} tone={(index + 2) % 5} anim={isProcessing && carrying && anim === 'walk' ? 'carry' : anim} head={isProcessing ? undefined : WORKER_HATS[index % 2]} />
-      {/* Field hands: a short daba, or a watering can. Processing hands: a basket of fresh rhizomes while carrying. */}
-      {wateringCan && (
-        <group position={isWorking ? [0.3, 0.55, 0.3] : [0.28, 0.5, 0.05]} rotation={isWorking ? [0.6, 0, -0.5] : [0, 0, 0]}>
-          <Model model="bucket" scale={1.1} tint="#4f7ea8" />
-          <mesh position={[0, 0.18, 0.2]} rotation={[0.9, 0, 0]}><cylinderGeometry args={[0.025, 0.04, 0.4, 6]} /><meshStandardMaterial color="#4f7ea8" metalness={0.4} /></mesh>
-        </group>
-      )}
-      {isProcessing && carrying && (
-        <group position={[0, 1.0, 0.38]}>
-          <Model model="box" scale={0.9} />
-          {[0, 1, 2, 3].map(i => <mesh key={i} position={[(i % 2 - 0.5) * 0.18, 0.25, (i < 2 ? -0.08 : 0.1)]} rotation={[0, i, 0.3]}><capsuleGeometry args={[0.04, 0.12, 3, 6]} /><meshStandardMaterial color="#e6c37a" /></mesh>)}
-        </group>
-      )}
-      {toolModel && (
-        <group position={isWorking ? [0.25, 0.45, 0.25] : [0.2, 0.35, -0.1]} rotation={isWorking ? [0.2, 0, -0.3] : [0.1, 0, 0.2]}>
-          <Model model={toolModel} scale={toolModel === 'hoe' || toolModel === 'shovel' ? 1.5 : 0.8} />
-        </group>
-      )}
-    </group>
-  );
-}
-
-function Workers() {
-  const count = useGameStore(s => Math.min(6, s.workers));
-  return <>{Array.from({ length: count }, (_, i) => <Worker key={i} index={i} />)}</>;
-}
-
-type Road = 'main' | 'north' | 'east';
-/** Traffic on the Kafanchan road, the north road to Jos and the farm loop. */
-function Vehicle({ model, lane, speed, offset, scale = 1.4, road = 'main', tint }: { model: ModelId | 'okada'; lane: number; speed: number; offset: number; scale?: number; road?: Road; tint?: string }) {
-  const ref = useRef<Group>(null);
-  useFrame(({ clock }) => {
-    const g = ref.current;
-    if (!g) return;
-    const wrap = (span: number) => ((((clock.elapsedTime * speed + offset) % span) + span) % span) - span / 2;
-    if (road === 'main') { g.position.set(ROAD_X + lane, 0, wrap(140)); g.rotation.y = speed > 0 ? 0 : Math.PI; }
-    else if (road === 'north') { g.position.set(wrap(150), 0, NORTH_ROAD_Z + lane); g.rotation.y = speed > 0 ? Math.PI / 2 : -Math.PI / 2; }
-    else {
-      // The farm loop: down the east road and back along the south road to the highway, over and over.
-      const down = SOUTH_ROAD_Z - NORTH_ROAD_Z, across = EAST_ROAD_X - ROAD_X, d = (((clock.elapsedTime * speed + offset) % (2 * (down + across))) + 2 * (down + across)) % (2 * (down + across));
-      if (d < across) { g.position.set(ROAD_X + d, 0, NORTH_ROAD_Z + 0.6); g.rotation.y = Math.PI / 2; }
-      else if (d < across + down) { g.position.set(EAST_ROAD_X - 0.6, 0, NORTH_ROAD_Z + d - across); g.rotation.y = 0; }
-      else if (d < 2 * across + down) { g.position.set(EAST_ROAD_X - (d - across - down), 0, SOUTH_ROAD_Z - 0.6); g.rotation.y = -Math.PI / 2; }
-      else { g.position.set(ROAD_X + 0.7, 0, SOUTH_ROAD_Z - (d - 2 * across - down)); g.rotation.y = Math.PI; }
-    }
-  });
-  return (
-    <group ref={ref}>
-      {model === 'okada' ? <group><Okada /><Character variant="male-d" tone={3} anim="sit" position={[0, 0.35, -0.2]} scale={0.95} /></group> : <Model model={model} scale={scale} tint={tint} />}
-    </group>
-  );
-}
-
-/** The farm's own truck, parked by the gate. Export pickups are done by the haulage lorry (see Life.tsx). */
-function FarmTruck() {
-  return (
-    <group position={TRUCK_POS} rotation={[0, Math.PI, 0]} onClick={e => { e.stopPropagation(); walkTo(new Vector3(...TRUCK_POS), { kind: 'station', id: 'truck' }); }}>
-      <Model model="truck" scale={1.55} />
-    </group>
-  );
-}
-
 /** Invisible click targets for buildings, so the player can click a building to walk over and use it. */
 function StationHitboxes() {
   return <>{(['office', 'warehouse', 'shed', 'tank', 'signboard', 'bus'] as StationId[]).map(id => {
@@ -520,16 +425,20 @@ function StationHitboxes() {
 }
 
 export default function Actors() {
-  const home = useGameStore(s => !s.site), port = useGameStore(s => s.place === 'port');
+  const home = useGameStore(s => !s.site), truck = useGameStore(s => !!s.upgrades.companyTruck), tractor = useGameStore(s => !!s.upgrades.tractor), port = useGameStore(s => s.place === 'port');
   const folk = PEOPLE.filter(id => personPlace(id) === (port ? 'port' : 'farm'));
-  if (port) return <><Player />{folk.map(id => <Npc key={id} id={id} />)}</>;
+  if (port) return <Pieces><Player />{folk.map(id => <Npc key={id} id={id} />)}</Pieces>;
   return (
-    <>
+    <Pieces>
       <Player />
       {home && folk.map(id => <Npc key={id} id={id} />)}
       <RaceGates />
       <Workers />
+      {home && <FarmManager />}
+      {home && <FactoryAir />}
       {home && <FarmTruck />}
+      {home && truck && <CompanyTruck />}
+      {home && tractor && <WorkingTractor />}
       {home && <HaulageLorry />}
       {home && <Porter />}
       {home && <WashTroughs />}
@@ -546,6 +455,6 @@ export default function Actors() {
       <Vehicle road="north" model="okada" lane={-0.8} speed={-8} offset={10} />
       <Vehicle road="east" model="van" lane={0} speed={5} offset={40} tint="#ffd23f" />
       <Vehicle road="east" model="okada" lane={0} speed={7} offset={120} />
-    </>
+    </Pieces>
   );
 }

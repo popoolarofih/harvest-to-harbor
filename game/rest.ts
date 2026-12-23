@@ -12,14 +12,18 @@ export function wakeReason(before: GameState, after: GameState): string | null {
   const cropped = after.plots.filter(p => p.status === 'growing' || p.status === 'ready');
   const names = (hit: typeof cropped) => hit.slice(0, 3).map(plotName).join(', ') + (hit.length > 3 ? ` and ${hit.length - 3} more` : '');
   const ready = cropped.filter(p => p.status === 'ready' && was.get(p.id)?.status !== 'ready');
-  if (ready.length) return `Ready to harvest: ${names(ready)}.`;
+  // A manager deals with the daily round, so only wake for beds nobody could get to.
+  const managed = !!after.manager;
+  const stuck = after.plots.filter(p => p.status === 'ready' && p.daysReady >= 3 && (was.get(p.id)?.daysReady ?? 0) < 3);
+  if (managed && stuck.length) return `Still waiting to be harvested: ${names(stuck)}.`;
+  if (!managed && ready.length) return `Ready to harvest: ${names(ready)}.`;
   const dry = cropped.filter(p => p.moisture < 30 && (was.get(p.id)?.moisture ?? 100) >= 30);
-  if (dry.length) return `Dry beds need water: ${names(dry)}.`;
+  if (!managed && dry.length) return `Dry beds need water: ${names(dry)}.`;
   const sick = cropped.filter(p => (p.health < 70 && (was.get(p.id)?.health ?? 100) >= 70) || (p.issue?.detected && !was.get(p.id)?.issue?.detected));
   if (sick.length) return `Something is wrong with ${names(sick)}. Inspect the crop.`;
   const patchy = cropped.filter(p => p.stand < 0.7 && (was.get(p.id)?.stand ?? 1) >= 0.7);
   if (patchy.length) return `Poor germination on ${names(patchy)}. Gap-fill early to recover the yield.`;
-  if (after.dryingJobs.some(j => j.moisture <= SAFE_MOISTURE && !before.dryingJobs.some(b => b.id === j.id && b.moisture <= SAFE_MOISTURE))) return 'A drying rack is ready to bag.';
+  if (!managed && after.dryingJobs.some(j => j.moisture <= SAFE_MOISTURE && !before.dryingJobs.some(b => b.id === j.id && b.moisture <= SAFE_MOISTURE))) return 'A drying rack is ready to bag.';
   const due = after.contracts.find(c => c.status === 'active' && [3, 1].includes(c.deadlineDay - after.day));
   if (due) return 'A contract deadline is close.';
   const moved = after.contracts.some(c => (c.status === 'paid' || c.status === 'failed') && before.contracts.find(b => b.id === c.id)?.status !== c.status);

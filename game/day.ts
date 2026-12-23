@@ -15,6 +15,8 @@ import { runAutomation } from './automation';
 import { calculateCrewPerks, createWorkerCandidate, LEVEL_REQUIREMENTS, ROLE_DETAILS } from './workers';
 import { recordLedgerEntry } from './ledger';
 import { tickEstate } from './estate';
+import { estatePerk } from './estateData';
+import { managerOf, managerWage } from './manager';
 import { tickEndgame } from './endgame';
 
 const ISSUE_GROWTH: Record<IssueKind, number> = { pest: 4, leafSpot: 4, rot: 5 };
@@ -77,7 +79,7 @@ function tickEvents(s: GameState, rng: Rng, lines: LogLine[]): GameState {
     events.push({ kind: 'fuelSpike', daysLeft: 6, magnitude: 1.6 });
     lines.push({ text: 'Fuel prices jumped 60%. Pumping the borehole costs more; rainwater and a bigger tank help.', severity: 'warning' });
   }
-  if (s.workers > 0 && !has('workerShortage') && rng.chance(0.03)) {
+  if (s.workers > 0 && !has('workerShortage') && rng.chance(estatePerk(s, 'clinic') ? 0.01 : 0.03)) {
     events.push({ kind: 'workerShortage', daysLeft: 3, magnitude: 0.5 });
     lines.push({ text: 'Worker shortage: half your crew is away harvesting on neighbouring farms for 3 days.', severity: 'warning' });
   }
@@ -182,7 +184,7 @@ function growPlots(s: GameState, rng: Rng, weather: Weather, lines: LogLine[]) {
       dh -= severity * 0.06;
     } else if (!isSoy) {
       const weights = {
-        pest: 0.006 + (weather === 'sunny' || weather === 'heatwave' ? 0.006 : 0) + (p.diseasePressure?.pest ?? 0) * 0.0003,
+        pest: (0.006 + (weather === 'sunny' || weather === 'heatwave' ? 0.006 : 0) + (p.diseasePressure?.pest ?? 0) * 0.0003) * (estatePerk(s, 'goats') ? 0.6 : 1),
         leafSpot: 0.004 + (wet ? 0.012 : 0) + (p.diseasePressure?.leafSpot ?? 0) * 0.0004,
         rot: (p.moisture > 82 ? 0.04 : 0.001) + (p.status === 'ready' ? 0.008 * p.daysReady : 0) + (p.diseasePressure?.rot ?? 0) * 0.0006,
       };
@@ -236,6 +238,9 @@ function growPlots(s: GameState, rng: Rng, weather: Weather, lines: LogLine[]) {
   if (automation.openedRacks) lines.push({ text: `Processing crew opened ${automation.openedRacks} drying rack${automation.openedRacks > 1 ? 's' : ''} to dry in the sun.`, severity: 'good' });
   if (automation.baggedRacks) lines.push({ text: `Processing crew bagged ${automation.baggedRacks} safe dried rack${automation.baggedRacks > 1 ? 's' : ''}.`, severity: 'good' });
   if (automation.milledBatches) lines.push({ text: `Processing factory milled ${automation.milledBatches} batch${automation.milledBatches > 1 ? 'es' : ''} (${Math.round(automation.milledKg ?? 0)} kg powder).`, severity: 'good' });
+  for (const text of automation.contractWork ?? []) lines.push({ text, severity: 'good' });
+  if (automation.managerNote) lines.push({ text: automation.managerNote, severity: 'good' });
+  if (automation.shippedContracts) lines.push({ text: `${automation.shippedContracts} signed order${automation.shippedContracts > 1 ? 's' : ''} loaded and on the road.`, severity: 'good' });
   if (automation.reservedKg) lines.push({ text: `Contract automation reserved ${Math.round(automation.reservedKg)} kg qualifying export stock.`, severity: 'info' });
   if (automation.blocked?.length) {
     for (const b of automation.blocked) lines.push({ text: b, severity: 'warning' });
@@ -314,6 +319,16 @@ function payBills(s: GameState, insuredLoss: number, lines: LogLine[]) {
     lines.push({ text: `Insurance paid ${money(payout)} for weather damage.`, severity: 'good' });
   }
 
+  // The manager is paid first, and hands in the keys if they can't be.
+  const managerPay = managerWage(s);
+  if (managerPay > cash) {
+    lines.push({ text: `${managerOf(s)!.name} left: there was no money for a manager's wage.`, severity: 'danger' });
+    billState = { ...billState, manager: null };
+  } else if (managerPay) {
+    cash -= managerPay; finance.wages += managerPay; finance.expenses += managerPay;
+    billState = recordLedgerEntry(billState, { id: `day-${s.day}-manager`, day: s.day, category: 'wages', amount: managerPay, description: `Farm manager: ${managerOf(s)!.name}` });
+  }
+
   let wages = crew.length > 0 ? crew.reduce((sum, w) => sum + w.dailyWage, 0) : workers * WAGE_PER_DAY;
   if (cash < wages) {
     if (crew.length > 0) {
@@ -382,7 +397,7 @@ function payBills(s: GameState, insuredLoss: number, lines: LogLine[]) {
       lines.push({ text: 'Insurance lapsed: you could not pay the premium.', severity: 'danger' });
     }
   }
-  return { state: { ...billState, cash, workers, crew, reputation, upgrades, finance }, wages, premium, payout };
+  return { state: { ...billState, automation: s.automation, cash, workers, crew, reputation, upgrades, finance }, wages: wages + (managerPay <= s.cash + payout ? managerPay : 0), premium, payout };
 }
 
 function tickCrew(s: GameState, rng: Rng, lines: LogLine[]): GameState {
@@ -404,7 +419,7 @@ function tickCrew(s: GameState, rng: Rng, lines: LogLine[]): GameState {
 
   // Experience progression and promotions
   const crew: WorkerProfile[] = s.crew.map(w => {
-    const nextXp = w.xp + 10;
+    const nextXp = w.xp + Math.round(10 * (estatePerk(s, 'school') ? 1.5 : 1) * (managerOf(s)?.strength === 'training' ? 2 : 1));
     const daysEmployed = w.daysEmployed + 1;
     let level = w.level;
     let dailyWage = w.dailyWage;
@@ -426,7 +441,7 @@ function tickCrew(s: GameState, rng: Rng, lines: LogLine[]): GameState {
   let candidates = [...(s.candidates ?? [])];
   if (candidates.length < 3) {
     const nextCandId = Math.max(1, ...(candidates.map(c => c.id)), ...(crew.map(w => w.id))) + 1;
-    candidates.push(createWorkerCandidate(rng, nextCandId));
+    candidates.push(createWorkerCandidate(rng, nextCandId, [...candidates, ...crew].map(p => p.name)));
   }
 
   return { ...s, plots, crew, candidates, workers: crew.length };

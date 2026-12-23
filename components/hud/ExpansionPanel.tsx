@@ -3,6 +3,7 @@ import {
   COMPOUND_SITES, MAX_COMPOUND_LEASES, compoundBlocked, compoundLeaseCost, money, ownsCompound, plotsAt, type CompoundSite,
 } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
+import { Glyph } from './icons';
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
@@ -25,32 +26,27 @@ export default function ExpansionPanel() {
   const growing = (site?: CompoundSite['id']) => plotsAt(s.plots, site).filter(p => p.status === 'growing' || p.status === 'ready').length;
   return (
     <div>
-      <p className="muted small">
-        Growing beyond one farm spreads your risk: different land, different soil, different weather luck. You can only stand in one field
-        at a time, so your <b>field crew</b> plants, tends and harvests every farm each morning. Harvests are trucked to the main warehouse.
-      </p>
-
       <h4>Your farms</h4>
-      <div className={`site-card ${!s.site ? 'here' : ''}`}>
+      <div className={`site-card ${!s.site ? 'current' : ''}`}>
         <div className="site-head">
-          <b>{s.profile.emblem} {s.profile.farmName}</b>
+          <b><Glyph e={s.profile.emblem} /> {s.profile.farmName}</b>
           <span className="muted small">Kafanchan · home farm · {homeBeds} beds · {growing()} planted</span>
         </div>
         <div className="btns">
-          <button onClick={() => s.travel(undefined)} disabled={!s.site}>{s.site ? '🚶 Travel here' : '📍 You are here'}</button>
+          <button onClick={() => s.travel(undefined)} disabled={!s.site}>{s.site ? 'Travel here' : 'You are here'}</button>
         </div>
       </div>
       {(s.compounds ?? []).map(owned => {
         const c = COMPOUND_SITES.find(x => x.id === owned.site)!;
         const beds = plotsAt(s.plots, c.id).length, leaseCost = compoundLeaseCost(s, c.id), full = owned.leases >= MAX_COMPOUND_LEASES;
         return (
-          <div key={c.id} className={`site-card ${s.site === c.id ? 'here' : ''}`}>
+          <div key={c.id} className={`site-card ${s.site === c.id ? 'current' : ''}`}>
             <div className="site-head">
-              <b>🌍 {c.name}</b>
+              <b><Glyph e="🌍" /> {c.name}</b>
               <span className="muted small">{c.place} · bought day {owned.boughtDay} · {beds} beds · {growing(c.id)} planted · upkeep {money(c.upkeep)}/day</span>
             </div>
             <div className="btns">
-              <button onClick={() => s.travel(c.id)} disabled={s.site === c.id}>{s.site === c.id ? '📍 You are here' : '🚶 Travel here'}</button>
+              <button onClick={() => s.travel(c.id)} disabled={s.site === c.id}>{s.site === c.id ? 'You are here' : 'Travel here'}</button>
               <button onClick={() => s.leaseCompound(c.id)} disabled={full || s.cash < leaseCost} title="Two more columns of beds beside this farm">
                 {full ? 'All land leased' : `Lease +8 beds · ${money(leaseCost)}`}
               </button>
@@ -59,17 +55,18 @@ export default function ExpansionPanel() {
         );
       })}
       {(s.compounds ?? []).length > 0 && (s.automation.fieldWorkers ?? 0) === 0 && (
-        <div className="alert warning">⚠ No one is on the field crew. Assign workers in the Crew tab or your new farms will sit idle.</div>
+        <div className="alert warning"><Glyph e="⚠" /> No one is on the field crew. Add someone under Team, or your new farms will sit idle.</div>
       )}
 
       <h4>Land for sale</h4>
+      <p className="muted">Your field crew works every farm each morning, and harvests are trucked to the main warehouse.</p>
       {COMPOUND_SITES.filter(c => !ownsCompound(s, c.id)).map(c => {
         const blockedBy = compoundBlocked(s, c.id);
         const locked = !!blockedBy?.startsWith('Unlocks');
         return (
           <div key={c.id} className={`site-card for-sale ${locked ? 'locked' : ''}`}>
             <div className="site-head">
-              <b>{locked ? '🔒 ' : '🏡 '}{c.name}</b>
+              <b><Glyph e={locked ? '🔒' : '🏡'} /> {c.name}</b>
               <span className="muted small">{c.place} · 16 beds · {money(c.cost)} · upkeep {money(c.upkeep)}/day{locked ? ` · ${blockedBy}` : ''}</span>
             </div>
             <p className="small">{c.blurb}</p>

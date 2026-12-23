@@ -2,11 +2,13 @@
 import {
   COMPOST_COST, ENERGY, FERTILIZER_COST, GRADE_MULT, PREP, SEEDS, SOYBEAN_PRICE_PER_KG, SOYBEAN_SEED_COST, TREATMENTS,
   canHarvest, effectiveDrainage, expectedQuality, expectedYieldKg, getConsecutiveGingerCount, getRotationAdvice,
-  getSoilHealthRating, getSoilHealthScore, gradeForBatch, harvestEnergy, isUnlocked, isWet, lockedReason, money, plotName, prepCost,
+  getSoilHealthRating, getSoilHealthScore, gradeForBatch, harvestEnergy, isUnlocked, isWet, lockedReason, money, planHarvest, plotName, prepCost,
 } from '../../game/simulation';
 import type { PrepMethod, SeedTier } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Tip } from './Menus';
+import { X } from 'lucide-react';
+import { Glyph } from './icons';
 
 const TIPS = {
   growth: 'Ginger matures at 100% when leaves turn golden-brown. Soybean matures in ~30 days with pods turning brown.',
@@ -53,14 +55,16 @@ export default function PlotPanel() {
         ? p.status === 'ready' ? 'Mature Soybean (TGX-1448-2E)' : 'Growing Soybean'
         : p.status === 'ready' ? 'Mature ginger' : 'Growing ginger';
 
+  const crew = planHarvest(s, [p.id]);
+
   const hasCompostStock = (s.stock?.compost ?? 0) > 0;
   const compostCost = hasCompostStock ? 0 : COMPOST_COST;
   const hasSoyStock = (s.stock?.soybean ?? 0) > 0;
   const soySeedCost = hasSoyStock ? 0 : SOYBEAN_SEED_COST;
 
   return (
-    <div className="card plot-panel">
-      <button className="close" onClick={() => s.select(null)}>✕</button>
+    <div className={`card plot-panel ${p.status === 'ready' ? 'ripe' : ''}`}>
+      <button className="close" onClick={() => s.select(null)}><X size={17} aria-hidden /></button>
       <div className="eyebrow">Plot {plotName(p)} · Soil: {healthRating} ({healthScore}/100)</div>
       <h3>{title}</h3>
       <small className="muted">
@@ -79,7 +83,7 @@ export default function PlotPanel() {
 
       {(p.diseasePressure?.rot ?? 0) > 15 && (
         <div className="alert danger">
-          🦠 Rot pathogen pressure: {Math.round(p.diseasePressure?.rot ?? 0)}%. Risk of Pythium soft rot.
+          <Glyph e="🦠" /> Rot pathogen pressure: {Math.round(p.diseasePressure?.rot ?? 0)}%. Risk of Pythium soft rot.
         </div>
       )}
 
@@ -88,7 +92,7 @@ export default function PlotPanel() {
 
       {rotationAdvice.warning && p.status === 'prepared' && (
         <div className="alert danger">
-          ⚠️ {rotationAdvice.warning}
+          <Glyph e="⚠" /> {rotationAdvice.warning}
         </div>
       )}
 
@@ -96,7 +100,7 @@ export default function PlotPanel() {
         <div className="choices">
           {(Object.keys(PREP) as PrepMethod[]).map(m => (
             <button key={m} className="choice" onClick={() => s.prepare(p.id, m)} disabled={s.cash < prepCost(s, m) || s.energy < PREP[m].energy}>
-              <strong>{PREP[m].label}</strong><span>{money(prepCost(s, m))} · {PREP[m].energy}⚡</span><small>{PREP[m].blurb}</small>
+              <strong>{PREP[m].label}</strong><span>{money(prepCost(s, m))} · {PREP[m].energy} energy</span><small>{PREP[m].blurb}</small>
             </button>
           ))}
         </div>
@@ -115,7 +119,7 @@ export default function PlotPanel() {
               onClick={() => s.plant(p.id, undefined, 'soybean')}
               disabled={(s.cash < soySeedCost && !hasSoyStock) || s.energy < ENERGY.plant}
             >
-              <strong>🌱 Soybean (TGX-1448-2E) · Rotation {consecutiveGinger > 0 ? '⭐ Recommended' : ''}</strong>
+              <strong><Glyph e="🌱" /> Soybean (TGX-1448-2E) · Rotation {consecutiveGinger > 0 ? 'Recommended' : ''}</strong>
               <span>{hasSoyStock ? 'From stock (free)' : money(SOYBEAN_SEED_COST)} · 30-day quick cycle</span>
               <small>Fixes nitrogen (+20), adds +10% OM, cuts rot risk by 50%.</small>
             </button>
@@ -130,12 +134,12 @@ export default function PlotPanel() {
               >
                 <strong>
                   {t === 'certified' && !isUnlocked(s, 'certifiedSeed')
-                    ? `🔒 ${SEEDS[t].label} (${lockedReason(s, 'certifiedSeed')})`
-                    : `🌾 Ginger · ${SEEDS[t].label}`}
+                    ? `${SEEDS[t].label} (${lockedReason(s, 'certifiedSeed')})`
+                    : `Ginger · ${SEEDS[t].label}`}
                 </strong>
                 <span>{money(SEEDS[t].cost)} · {Math.round(SEEDS[t].germination * 100)}% emergence</span>
                 <small>
-                  {consecutiveGinger > 0 ? `⚠️ Monoculture: +${consecutiveGinger * 20}% rot risk! ` : ''}
+                  {consecutiveGinger > 0 ? `Monoculture: +${consecutiveGinger * 20}% rot risk! ` : ''}
                   {SEEDS[t].blurb}
                 </small>
               </button>
@@ -145,15 +149,15 @@ export default function PlotPanel() {
       )}
 
       {/* Action grid: irrigation, fertilizer, compost, inspection, treatment */}
-      <div className="action-grid" style={{ marginTop: '10px' }}>
+      <div className="action-grid upkeep" style={{ marginTop: '10px' }}>
         {p.status !== 'empty' && (
           <button className="action" onClick={() => s.irrigate(p.id)} disabled={s.energy < ENERGY.water}>
-            <strong>💧 Water</strong><small>400 L from tank</small>
+            <strong><Glyph e="💧" /> Water</strong><small>400 L from tank</small>
           </button>
         )}
         {p.status !== 'empty' && (
           <button className="action" onClick={() => s.fertilize(p.id)} disabled={s.cash < FERTILIZER_COST}>
-            <strong>🌱 N-P-K</strong><small>{money(FERTILIZER_COST)}{isWet(s.weather) ? ' · leaches in rain' : ''}</small>
+            <strong><Glyph e="🌱" /> N-P-K</strong><small>{money(FERTILIZER_COST)}{isWet(s.weather) ? ' · leaches in rain' : ''}</small>
           </button>
         )}
         {(p.status === 'empty' || p.status === 'prepared') && (
@@ -162,23 +166,23 @@ export default function PlotPanel() {
             onClick={() => s.applyCompost(p.id)}
             disabled={(s.cash < compostCost && !hasCompostStock) || s.energy < ENERGY.fertilize}
           >
-            <strong>🍂 Compost</strong>
+            <strong><Glyph e="🍂" /> Compost</strong>
             <small>{hasCompostStock ? 'From stock' : money(COMPOST_COST)} · +15% OM</small>
           </button>
         )}
         {cropped && (
           <button className="action" onClick={() => s.inspect(p.id)} disabled={s.energy < ENERGY.inspect}>
-            <strong>🔍 Inspect</strong><small>Check pests & rot</small>
+            <strong><Glyph e="🔍" /> Inspect</strong><small>Check pests & rot</small>
           </button>
         )}
         {p.issue?.detected && (
           <button className="action warn" onClick={() => s.treat(p.id)}>
-            <strong>🧪 Treat</strong><small>{TREATMENTS[p.issue.kind].label} · {money(TREATMENTS[p.issue.kind].cost)}</small>
+            <strong><Glyph e="🧪" /> Treat</strong><small>{TREATMENTS[p.issue.kind].label} · {money(TREATMENTS[p.issue.kind].cost)}</small>
           </button>
         )}
         {p.germinated && p.stand < 0.9 && p.growth < 60 && !isSoy && (
           <button className="action" onClick={() => s.gapFill(p.id)}>
-            <strong>🪴 Gap-fill</strong><small>{Math.round(p.stand * 100)}% stand · {money(gapCost)}</small>
+            <strong><Glyph e="🪴" /> Gap-fill</strong><small>{Math.round(p.stand * 100)}% stand · {money(gapCost)}</small>
           </button>
         )}
       </div>
@@ -204,15 +208,21 @@ export default function PlotPanel() {
                       ? 'Peak maturity: optimal yield and grade.'
                       : 'Over-mature: harvest soon.'}
               </small>
-              <div style={{ display: 'grid', gridTemplateColumns: isSoy ? '1fr 1fr' : '1fr', gap: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 <button
                   className={`action ${p.status === 'ready' ? 'primary' : ''}`}
                   onClick={() => s.harvest(p.id)}
                   disabled={s.energy < harvestEnergy(s)}
                 >
-                  <strong>🧺 Harvest Grain</strong>
-                  <small>{harvestEnergy(s)}⚡</small>
+                  <strong><Glyph e="🧺" /> Harvest</strong>
+                  <small>{harvestEnergy(s)} energy</small>
                 </button>
+                {p.status === 'ready' && (
+                  <button className="action" onClick={() => s.sendCrew([p.id])} disabled={s.cash < crew.cost}>
+                    <strong><Glyph e="👷" /> Send workers</strong>
+                    <small>{crew.cost ? `Day labour ${money(crew.cost)}` : 'Your crew, no energy'}</small>
+                  </button>
+                )}
                 {isSoy && (
                   <button
                     className="action"
@@ -220,7 +230,7 @@ export default function PlotPanel() {
                     disabled={s.energy < harvestEnergy(s)}
                     title="Incorporate legume biomass directly into topsoil without grain export"
                   >
-                    <strong>🌿 Green Manure</strong>
+                    <strong><Glyph e="🌿" /> Green Manure</strong>
                     <small>Till under (+30 Fert, +18 OM)</small>
                   </button>
                 )}

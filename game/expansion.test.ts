@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMPOUND_SITES, HARVEST_BEDS_PER_WORKER, MAX_COMPOUND_LEASES, MAINTENANCE, PREP, UPGRADES, advanceDay, buyCompound, buyUpgrade, campaignContract, compoundLeaseCost,
+  CASUAL_HARVEST_COST, COMPOUND_SITES, HARVEST_BEDS_PER_WORKER, MAX_COMPOUND_LEASES, MAINTENANCE, PREP, UPGRADES, advanceDay, buyCompound, buyUpgrade, campaignContract, compoundLeaseCost,
   createRng, dispatchCosts, exportReadiness, harvestCapacity, hireWorker, initialState, leaseCompoundLand, maintenanceCost, plotName, plotsAt,
-  prepCost, preparePlot, pumpWater, quickShip, runAutomation,
+  planHarvest, prepCost, preparePlot, pumpWater, quickShip, runAutomation, sendHarvestCrew,
 } from './simulation';
 import { MIGRATIONS, SAVE_VERSION, migrate, parseSave, serializeSave } from './save';
 import type { Batch, Contract, GameState, Plot } from './types';
@@ -216,5 +216,52 @@ describe('save version 4', () => {
     expect(out.game.automation.autoHarvest).toBe(true);
     expect(out.game.automation.autoShip).toBe(false);
     expect(out.game.upgrades.tractor).toBe(false);
+  });
+});
+
+describe('sending workers to harvest on the spot', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+  it('lifts exactly what harvesting by hand would, without the player\'s energy or any fee', () => {
+    const s = { ...readyFarm(3), energy: 1 };
+    const sent = sendHarvestCrew(s, ids(8));
+    expect(sent.plots.slice(0, 3).every(p => p.status === 'empty')).toBe(true);
+    expect(sent.energy).toBe(1);
+    expect(sent.cash).toBe(s.cash);
+    expect(sent.batches[0].kg).toBeCloseTo(runAutomation(s, 'sunny', createRng(1)).summary.harvestedKg!, 5);
+    expect(sent.toast).toContain('Your workers harvested 3 beds');
+  });
+
+  it('gives the crew one day\'s work a day; day labourers are paid for the rest', () => {
+    const s = readyFarm(HARVEST_BEDS_PER_WORKER + 2);
+    const first = sendHarvestCrew(s, ids(4));
+    expect(planHarvest(first, ids(20))).toMatchObject({ own: HARVEST_BEDS_PER_WORKER - 4, casual: 2 });
+    const second = sendHarvestCrew(first, ids(20));
+    expect(second.cash).toBe(s.cash - 2 * CASUAL_HARVEST_COST);
+    expect(second.finance.expenses).toBe(s.finance.expenses + 2 * CASUAL_HARVEST_COST);
+    expect(planHarvest({ ...second, day: second.day + 1, plots: s.plots }, ids(1))).toMatchObject({ own: 1, cost: 0 });
+  });
+
+  it('works with nobody hired, and refuses when the cash is not there', () => {
+    const s = { ...readyFarm(2), workers: 0 };
+    expect(sendHarvestCrew(s, ids(2)).cash).toBe(s.cash - 2 * CASUAL_HARVEST_COST);
+    const broke = sendHarvestCrew({ ...s, cash: 100 }, ids(2));
+    expect(broke.plots).toBe(s.plots);
+    expect(broke.toast).toContain('Not enough cash');
+  });
+
+  it('counts what the crew lifted on its own that morning, and leaves drying staff at the racks', () => {
+    const s = readyFarm(HARVEST_BEDS_PER_WORKER);
+    const morning = runAutomation(s, 'sunny', createRng(1)).state;
+    expect(planHarvest({ ...morning, plots: s.plots }, [0])).toMatchObject({ own: 0, casual: 1 });
+    expect(planHarvest({ ...s, automation: { ...s.automation, fieldWorkers: 0, processingWorkers: 1 } }, [0])).toMatchObject({ own: 0, casual: 1 });
+  });
+
+  it('loads saves from before crews could be sent out', () => {
+    const old = JSON.parse(serializeSave(readyFarm(1), { reportSeenDay: 1, tutorial: { status: 'skipped', step: 0 } }));
+    delete old.game.crewShift;
+    const loaded = parseSave(JSON.stringify(old));
+    expect(loaded.kind).toBe('ok');
+    if (loaded.kind === 'ok') expect(loaded.save.game.crewShift).toEqual({ day: 0, beds: 0 });
   });
 });

@@ -11,6 +11,7 @@ import type { Batch, Contract, FerryChoice, GameState, Haulage, LogLine, Product
 import { calculateCrewPerks } from './workers';
 import { recordLedgerEntry } from './ledger';
 import { checkPrestigeAchievements, recordGoalProgress } from './endgame';
+import { estatePerk } from './estateData';
 import { isReservedNow, packagingCost } from './economy';
 
 /** A graded road out of the farm: temporary from the cooperative, permanent once you tar it. */
@@ -149,7 +150,7 @@ function makeOffer(s: GameState, rng: Rng): Contract | null {
   const product = rng.pick(products);
   const wanted = rng.range(b.kg[0], b.kg[1]) * (1 + s.level / 60);
   const kg = b.kg[1] < 50 ? Math.round(wanted) : round50(wanted);
-  const naira = s.market[product] * b.premium * GRADE_MULT[b.minGrade] * rng.range(0.95, 1.08);
+  const naira = s.market[product] * b.premium * GRADE_MULT[b.minGrade] * rng.range(0.95, 1.08) * (estatePerk(s, 'guesthouse') ? 1.05 : 1);
   const exportOrder = !b.domestic;
   return {
     id: s.nextId, buyerId: b.id, product, minGrade: b.minGrade, kg,
@@ -179,7 +180,7 @@ export function tickContracts(s: GameState, rng: Rng, lines: LogLine[]): GameSta
   }
   let next: GameState = { ...s, contracts, cash, reputation };
   const offered = contracts.filter(c => c.status === 'offered').length;
-  if (offered < 1 + Math.floor(s.level / 10) && rng.chance(0.22)) {
+  if (offered < 1 + Math.floor(s.level / 10) && rng.chance(estatePerk(s, 'guesthouse') ? 0.4 : 0.22)) {
     const offer = makeOffer(next, rng);
     if (offer) {
       next = { ...next, nextId: next.nextId + 1, contracts: [...next.contracts, offer] };

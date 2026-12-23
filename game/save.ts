@@ -1,5 +1,6 @@
 // Versioned save format. Plain TypeScript (no browser APIs) so it can be unit-tested in node;
 // the browser storage adapter lives in stores/persistence.ts.
+import { managerById } from './manager';
 import { BASE_PRICES } from './config';
 import { CAMPAIGN } from './missions';
 import { pruneReservations } from './contracts';
@@ -260,11 +261,14 @@ export function parseSave(raw: string | null, migrations: Record<number, Migrati
         autoMill: false,
         millPackaging: 'sealed',
         autoReserve: false,
+        workContracts: true,
         ...(g.automation as Json),
       };
     }
     g.stock = { local: 0, improved: 0, certified: 0, soybean: 0, fertilizer: 0, compost: 0, ...((g.stock as Json) || {}) };
     g.opSeq = typeof g.opSeq === 'number' ? g.opSeq : 1;
+    if (kindOf(g.crewShift) !== 'object') g.crewShift = { day: 0, beds: 0 };
+    if (!managerById((g.manager as Json | null | undefined)?.id)) g.manager = null;
     if (!Array.isArray(g.crew)) g.crew = [];
     if (!Array.isArray(g.candidates)) g.candidates = [];
     if (!Array.isArray(g.ledger)) g.ledger = [];

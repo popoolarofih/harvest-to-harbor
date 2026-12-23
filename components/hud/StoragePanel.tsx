@@ -8,7 +8,9 @@ import {
 import type { Batch, CutStyle, Packaging, PrepChoices, Product, SortLevel, WashMethod } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Tip } from './Menus';
+import { Tabs } from './Section';
 import { GRADE_TIP } from './PlotPanel';
+import { Glyph } from './icons';
 
 const STAGES = ['Wash', 'Sort', 'Slice', 'Dry', 'Grind', 'QC', 'Pack'] as const;
 
@@ -36,7 +38,7 @@ function ReservedNote({ batch }: { batch: Batch }) {
   return (
     <div className="reserved-banner">
       <div className="reserved-info">
-        <span>🔒 {c ? <>Reserved for <b>{buyerOf(c).name}</b> (contract #{c.id}, due day {c.deadlineDay})</> : 'Reserved for active contract'}</span>
+        <span><Glyph e="🔒" /> {c ? <>Reserved for <b>{buyerOf(c).name}</b> (contract #{c.id}, due day {c.deadlineDay})</> : 'Reserved for active contract'}</span>
         <small className="muted" style={{ display: 'block', fontSize: '12px', marginTop: '2px' }}>Held for contract fulfillment · tap Release to sell locally or mill.</small>
       </div>
       <button
@@ -44,7 +46,7 @@ function ReservedNote({ batch }: { batch: Batch }) {
         onClick={() => s.releaseReservation(batch.reservedFor ?? 0, batch.id)}
         title="Release reservation so you can sell or mill this batch"
       >
-        <strong>🔓 Release</strong>
+        <strong><Glyph e="🔓" /> Release</strong>
       </button>
     </div>
   );
@@ -112,24 +114,19 @@ function ProcessForm({ batch, onDone }: { batch: Batch; onDone: () => void }) {
 
 function FreshBatch({ b }: { b: Batch }) {
   const s = useGameStore();
-  const [open, setOpen] = useState(false);
-  const options = valueOptions(s, b);
+  const room = rackSpaceKg(s), kg = Math.min(b.kg, room), plan = prepPlan(b, DEFAULT_PREP, kg);
+  const why = room < 50 ? 'The drying racks are full' : plan.litres > s.water ? 'Not enough water in the tank' : s.cash < plan.cost ? `Need ${money(plan.cost - s.cash)} more` : null;
   return (
     <div className="batch">
-      <div className="batch-head"><b>Fresh batch #{b.id} · {Math.round(b.kg).toLocaleString()} kg</b>{gradeChip(b)}</div>
-      <small className="muted">Quality {Math.round(b.quality)}/100 · {s.day - b.createdDay}d stored</small>
+      <div className="batch-head"><b>{Math.round(b.kg).toLocaleString()} kg fresh</b>{gradeChip(b)}</div>
+      <small className="muted">Quality {Math.round(b.quality)} of 100, {s.day - b.createdDay} days in store</small>
       <div className="decision three">
-        {options.map(o => (
-          <div key={o.id} className={o.locked ? 'locked' : ''}>
-            <span>{o.label}</span><b>{money(o.net)}</b>
-            <small>{o.cost ? `Net: ${money(o.revenue)} − ${money(o.cost)}` : 'Direct sale'} · {o.risk}</small>
-            <small>{o.locked ?? o.detail}</small>
-          </div>
+        {valueOptions(s, b).map(o => (
+          <div key={o.id} className={o.locked ? 'locked' : ''}><span>{o.label}</span><b>{money(o.net)}</b><small>{o.locked ?? `${o.detail} Risk: ${o.risk.toLowerCase()}.`}</small></div>
         ))}
       </div>
-      {open ? <ProcessForm batch={b} onDone={() => setOpen(false)} /> : (
-        <button className="action wide" onClick={() => setOpen(true)} disabled={rackSpaceKg(s) < 50}><strong>⚙ Process this batch</strong><small>{rackSpaceKg(s) < 50 ? 'Drying racks full' : 'Wash, sort & slice'}</small></button>
-      )}
+      <button className="action primary wide" disabled={!!why} onClick={() => s.process(b.id, DEFAULT_PREP)}><strong>Wash, slice and dry</strong><small>{why ?? `${Math.round(plan.keptKg).toLocaleString()} kg onto the racks for ${money(plan.cost)}`}</small></button>
+      <details className="dispatch"><summary>Choose how it is prepared</summary><ProcessForm batch={b} onDone={() => {}} /></details>
       <BuyerButtons batch={b} />
     </div>
   );
@@ -159,7 +156,7 @@ function RecipeButtons({ batch, ids }: { batch: Batch; ids: RecipeId[] }) {
         const plan = recipePlan(s, batch, id);
         return (
           <button key={id} className="action" disabled={s.cash < plan.cost} onClick={() => s.runRecipe(batch.id, id)} title={RECIPES[id].blurb}>
-            <strong>⚙ {RECIPES[id].label}</strong>
+            <strong><Glyph e="⚙" /> {RECIPES[id].label}</strong>
             <small>{plan.out.map(o => `${formatKg(o.kg)} ${PRODUCTS[o.product].label.toLowerCase()}`).join(' + ')}</small>
             <small>Costs {money(plan.cost)} · worth about {money(plan.value)}{plan.damp ? ' · damp: lower quality' : ''}</small>
           </button>
@@ -173,42 +170,87 @@ function RecipeButtons({ batch, ids }: { batch: Batch; ids: RecipeId[] }) {
   </>;
 }
 
-/** Soya goods and ginger oil: a name, what can be made from it, and who buys it. */
-function GoodsBatch({ b, recipes = [] }: { b: Batch; recipes?: RecipeId[] }) {
+/** Soya goods and ginger oil: what it is and who buys it. */
+function GoodsBatch({ b }: { b: Batch }) {
   const s = useGameStore();
   const p = PRODUCTS[b.product];
   return (
     <div className="batch">
-      <div className="batch-head"><b>{p.icon} {p.label} #{b.id} · {formatKg(b.kg)}</b>{gradeChip(b)}</div>
+      <div className="batch-head"><b><Glyph e={p.icon} /> {p.label} #{b.id} · {formatKg(b.kg)}</b>{gradeChip(b)}</div>
       <small className="muted">Quality {Math.round(b.quality)}/100 · {p.liquid ? 'sealed drums' : `moisture ${b.moisture.toFixed(1)}%`} · market {money(s.market[b.product])}/kg <button className="link" onClick={() => s.inspectBatch(b.id)}>Inspect</button></small>
-      {recipes.length > 0 && <RecipeButtons batch={b} ids={recipes} />}
       <BuyerButtons batch={b} />
     </div>
   );
 }
 
+const SOYA: Product[] = ['soybean', 'soyFlour', 'soyOil', 'soyCake'];
+
+/** One soya machine: what it makes, who buys that, and the button that comes next (process, or buy the machine). */
+function SoyaStation({ id, name, icon }: { id: 'soyFlour' | 'soyOil'; name: string; icon: string }) {
+  const s = useGameStore();
+  const recipe = RECIPES[id], machine = UPGRADES[recipe.needs], owned = s.upgrades[recipe.needs];
+  const beans = s.batches.filter(b => b.product === 'soybean' && !isReservedNow(s, b));
+  const outs = Object.entries(recipe.makes) as [Product, number][];
+  const buyers = BUYERS.filter(b => outs.some(([p]) => p === b.product)).map(b => b.name);
+  const lock = upgradeBlocked(s, recipe.needs);
+  return (
+    <div className="batch soya-station">
+      <div className="batch-head"><b><Glyph e={icon} /> {name}</b><span className={`state ${owned ? 'good' : ''}`}>{owned ? 'Installed' : 'Not bought yet'}</span></div>
+      <small className="muted">100 kg of soybeans makes {outs.map(([p, per]) => `${Math.round(per * 100)} kg ${PRODUCTS[p].label.toLowerCase()}`).join(' and ')}, worth about {money(outs.reduce((sum, [p, per]) => sum + per * 100 * s.market[p], 0))}. The beans alone sell for {money(100 * s.market.soybean)}.</small>
+      <small className="muted">Bought by {buyers.join(', ')}.</small>
+      {!owned ? (
+        <button className="action primary wide" disabled={!!lock || s.cash < machine.cost} onClick={() => s.upgrade(recipe.needs)}>
+          <strong>Buy {machine.label.toLowerCase()} · {money(machine.cost)}</strong><small>{lock ?? (s.cash < machine.cost ? 'Not enough cash yet' : 'Ready to use straight away')}</small>
+        </button>
+      ) : beans.length ? beans.map(b => {
+        const plan = recipePlan(s, b, id);
+        return (
+          <button key={b.id} className="action primary wide" disabled={s.cash < plan.cost} onClick={() => s.runRecipe(b.id, id)}>
+            <strong>Process {formatKg(b.kg)} of soybeans</strong>
+            <small>Makes {plan.out.map(o => `${formatKg(o.kg)} ${PRODUCTS[o.product].label.toLowerCase()}`).join(' + ')} · costs {money(plan.cost)}{plan.damp ? ' · damp: lower quality' : ''}</small>
+          </button>
+        );
+      }) : <p className="muted">Ready. Harvest soybeans and they can be processed here.</p>}
+    </div>
+  );
+}
+
+function SoyaSection() {
+  const s = useGameStore();
+  const store = s.batches.filter(b => SOYA.includes(b.product));
+  const growing = s.plots.filter(p => p.crop === 'soybean' && (p.status === 'growing' || p.status === 'ready')).length;
+  return <>
+    <h4>Process soybeans <Tip text="Mill soybeans into flour, or press them into cooking oil and feed cake. Growing them also rests the soil after ginger." align="left" /></h4>
+    <SoyaStation id="soyFlour" name="Flour mill" icon="🌾" />
+    <SoyaStation id="soyOil" name="Oil press" icon="🛢️" />
+    <h4>Soya in store</h4>
+    {!store.length && <p className="muted">{growing ? `Nothing yet. ${growing === 1 ? '1 bed of soybean is' : `${growing} beds of soybean are`} in the ground.` : 'Nothing yet. Open any prepared bed on the farm and plant soybean.'}</p>}
+    {store.map(b => <GoodsBatch key={b.id} b={b} />)}
+  </>;
+}
+
+const VIEWS = [['ginger', 'Ginger'], ['soya', 'Soya'], ['supplies', 'Seeds & supplies']] as const;
+
 export default function StoragePanel() {
   const s = useGameStore();
+  const asked = useGameStore(x => x.tab);
+  const [view, setView] = useState<(typeof VIEWS)[number][0]>(VIEWS.find(([id]) => id === asked)?.[0] ?? 'ginger');
   const fresh = s.batches.filter(b => b.product === 'fresh'), dried = s.batches.filter(b => b.product === 'dried'), powder = s.batches.filter(b => b.product === 'powder');
   const of = (...ps: Product[]) => s.batches.filter(b => ps.includes(b.product));
-  const oil = of('gingerOil'), soya = of('soybean', 'soyFlour', 'soyOil', 'soyCake');
+  const oil = of('gingerOil');
   const used = storedKg(s), cap = warehouseCapacity(s);
   return <>
-    <div className="eyebrow">Storage & processing</div>
-    <h2>From fresh ginger to export grade</h2>
-    <div className="modal-row"><span>Warehouse</span><b className={used > cap ? 'warn' : ''}>{Math.round(used).toLocaleString()} / {cap.toLocaleString()} kg</b></div>
-    <div className="modal-row"><span>Facilities</span><b>Open racks{s.upgrades.solarDryer ? ' · Solar tunnel dryer' : ''}{s.upgrades.mill ? ' · Hammer mill' : ''}{s.upgrades.oilPress ? ' · Oil press' : ''}{s.upgrades.still ? ' · Steam distillery' : ''}</b></div>
+    <Tabs label="Kind of goods" value={view} options={VIEWS} onChange={setView} />
+    {used > cap && <div className="alert danger">The warehouse is over full. Sell something before goods spoil.</div>}
+    {view === 'soya' && <SoyaSection />}
+    {view === 'supplies' && <InputSuppliesShop />}
+    {view === 'ginger' && <>
 
     <h4>Fresh ginger <Tip text="Fresh ginger loses quality every day in storage. Sell it now, or process it: drying takes days and costs money, but dried ginger keeps and sells for far more per kilo." align="left" /></h4>
     {!fresh.length && <p className="muted">Nothing harvested yet.</p>}
     {fresh.map(b => <FreshBatch key={b.id} b={b} />)}
 
     <h4>Drying racks <small className="muted">({Math.round(rackLoadKg(s)).toLocaleString()} / {rackCapacity(s).toLocaleString()} kg{s.upgrades.solarDryer ? ', solar tunnel' : ', open air'})</small></h4>
-    {(s.automation.processingWorkers ?? 0) > 0 && (
-      <div className="worker-banner">
-        👷 <b>Processing workers on duty</b> · racks automatically covered in rain and opened in the sun to dry.
-      </div>
-    )}
     {!s.dryingJobs.length && <p className="muted">Racks are empty.</p>}
     {s.dryingJobs.map(j => {
       const kg = dryKgOf(j), safe = j.moisture <= SAFE_MOISTURE;
@@ -219,7 +261,7 @@ export default function StoragePanel() {
           <div className="bar-label"><span>Moisture (target ≤ {SAFE_MOISTURE}%) <Tip text={`Buyers reject dried ginger above ${SAFE_MOISTURE}% moisture, and damp bags go mouldy. Cover the racks when rain is forecast and bag only at ${SAFE_MOISTURE}% or below.`} align="left" /></span><b className={safe ? '' : 'warn'}>{j.moisture.toFixed(1)}%</b></div>
           <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, ((80 - j.moisture) / (80 - SAFE_MOISTURE)) * 100))}%` }} /></div>
           <small className="muted">Quality {Math.round(j.quality)}/100{j.soiled ? ' · soil left from rinsing' : ''} · ≈{Math.round(kg)} kg if bagged now · tomorrow looks {WEATHER_INFO[s.forecast[0].weather].label.toLowerCase()}.</small>
-          {!s.upgrades.solarDryer && <button className="action wide" onClick={() => s.cover(j.id)}><strong>{j.covered ? 'Uncover racks' : '⛺ Cover with tarpaulin'}</strong><small>{j.covered ? 'Resume drying' : 'Protect from rain; pauses drying'}</small></button>}
+          {!s.upgrades.solarDryer && <button className="action wide" onClick={() => s.cover(j.id)}><strong>{j.covered ? 'Uncover racks' : 'Cover with tarpaulin'}</strong><small>{j.covered ? 'Resume drying' : 'Protect from rain; pauses drying'}</small></button>}
           {!safe && <div className="alert">Still too damp to store safely. Bagging now risks mould and rejection.</div>}
           <PackButtons kg={kg} verb="QC & bag" onPick={p => s.bag(j.id, p)} />
         </div>
@@ -231,12 +273,12 @@ export default function StoragePanel() {
     {dried.map(b => (
       <div key={b.id} className="batch">
         <div className="batch-head"><b>Batch #{b.id} · {Math.round(b.kg).toLocaleString()} kg</b>{gradeChip(b)}</div>
-        <small className="muted">Moisture {b.moisture.toFixed(1)}% · quality {Math.round(b.quality)}/100 · {b.packaging ? PACKAGING[b.packaging].label.toLowerCase() : 'loose'}{isExportReady(b) ? <> · ✈ export-ready <span className="brand-tag">★ {s.profile.exportBrand}</span></> : ''} <button className="link" onClick={() => s.inspectBatch(b.id)}>Inspect</button></small>
+        <small className="muted">Moisture {b.moisture.toFixed(1)}% · quality {Math.round(b.quality)}/100 · {b.packaging ? PACKAGING[b.packaging].label.toLowerCase() : 'loose'}{isExportReady(b) ? <> · ✈ export-ready <span className="brand-tag"><Glyph e="★" /> {s.profile.exportBrand}</span></> : ''} <button className="link" onClick={() => s.inspectBatch(b.id)}>Inspect</button></small>
         {s.upgrades.mill && !isReservedNow(s, b) ? <>
           {b.moisture > GRIND_MAX_MOISTURE && <div className="alert">Above {GRIND_MAX_MOISTURE}% moisture: powder will cake in the mill.</div>}
           <div className="action-grid">
             {(Object.keys(PACKAGING) as Packaging[]).map(p => (
-              <button key={p} className="action" onClick={() => s.grind(b.id, p)}><strong>⚙ Mill to powder ({PACKAGING[p].label.toLowerCase()})</strong><small>≈{Math.round(b.kg * GRIND_YIELD)} kg · {money(grindCost(s, b, p))}</small></button>
+              <button key={p} className="action" onClick={() => s.grind(b.id, p)}><strong><Glyph e="⚙" /> Mill to powder ({PACKAGING[p].label.toLowerCase()})</strong><small>≈{Math.round(b.kg * GRIND_YIELD)} kg · {money(grindCost(s, b, p))}</small></button>
             ))}
           </div>
         </> : !s.upgrades.mill && <small className="muted">Buy a hammer mill (Business) to turn this into powder.</small>}
@@ -250,7 +292,7 @@ export default function StoragePanel() {
     {powder.map(b => (
       <div key={b.id} className="batch">
         <div className="batch-head"><b>Powder #{b.id} · {Math.round(b.kg).toLocaleString()} kg</b>{gradeChip(b)}</div>
-        <small className="muted">Moisture {b.moisture.toFixed(1)}% · {b.packaging ? PACKAGING[b.packaging].label.toLowerCase() : ''}{isExportReady(b) ? <> · ✈ export-ready <span className="brand-tag">★ {s.profile.exportBrand}</span></> : ''} <button className="link" onClick={() => s.inspectBatch(b.id)}>Inspect</button></small>
+        <small className="muted">Moisture {b.moisture.toFixed(1)}% · {b.packaging ? PACKAGING[b.packaging].label.toLowerCase() : ''}{isExportReady(b) ? <> · ✈ export-ready <span className="brand-tag"><Glyph e="★" /> {s.profile.exportBrand}</span></> : ''} <button className="link" onClick={() => s.inspectBatch(b.id)}>Inspect</button></small>
         <BuyerButtons batch={b} />
       </div>
     ))}
@@ -258,12 +300,7 @@ export default function StoragePanel() {
     <h4>Ginger oil <Tip text="Essential oil distilled from dried ginger. A tonne makes about 22 kg, worth more than the same ginger as powder. It keeps for months and takes almost no space." align="left" /></h4>
     {!oil.length && <p className="muted">{s.upgrades.still ? 'No oil yet. Distil a dried batch.' : 'Needs a steam distillery.'}</p>}
     {oil.map(b => <GoodsBatch key={b.id} b={b} />)}
-
-    <h4>Soya <Tip text="Sell soybeans as grain, mill them into flour, or press them into cooking oil and feed cake. Growing them also rests the soil after ginger." align="left" /></h4>
-    {!soya.length && <p className="muted">No soya in store. Plant soybean on any prepared bed.</p>}
-    {soya.map(b => <GoodsBatch key={b.id} b={b} recipes={b.product === 'soybean' ? ['soyFlour', 'soyOil'] : undefined} />)}
-
-    <InputSuppliesShop />
+    </>}
   </>;
 }
 
@@ -276,95 +313,24 @@ const SHOP_ITEMS: { id: InputItem; label: string; icon: string; blurb: string }[
   { id: 'compost', label: 'Village farmyard compost', icon: '🍂', blurb: '100 kg/bag · restores humus, OM & breaks compaction' },
 ];
 
-const BUNDLE_OPTIONS = [1, 5, 10, 25];
+const PACKS = [1, 5, 10, 25];
 
+/** Every pack size is its own button with its price, so stocking up is one tap. */
 function InputSuppliesShop() {
-  const s = useGameStore();
-  const [quantities, setQuantities] = useState<Record<InputItem, number>>({
-    local: 5,
-    improved: 5,
-    certified: 5,
-    fertilizer: 5,
-    soybean: 5,
-    compost: 5,
-  });
-  const trend = getInputPriceTrend(s);
-  const trendLabel = trend === 'rising' ? '▲ Rising (peak season)' : trend === 'falling' ? '▼ Falling (off-peak)' : '■ Stable';
-  const trendClass = trend === 'rising' ? 'warn' : trend === 'falling' ? 'good' : '';
-
-  return (
-    <div className="input-shop" style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--line)' }}>
-      <div className="batch-head" style={{ marginBottom: 10 }}>
-        <h4 style={{ fontSize: 16 }}>Farm Inputs & Stockroom <Tip text="Purchase ginger setts and fertilizer ahead of time. Inputs are stored in the warehouse and automatically used when planting or fertilizing beds, avoiding emergency market price spikes." align="left" /></h4>
-        <small className={trendClass} style={{ fontSize: 13, fontWeight: 600 }}>Price trend: <b>{trendLabel}</b></small>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14, marginTop: 10 }}>
-        {SHOP_ITEMS.map(item => {
-          const qty = quantities[item.id] ?? 5;
-          const plan = previewPurchase(s, item.id, qty);
-          const currentStock = s.stock?.[item.id] ?? 0;
-          const unitPrice = getInputUnitPrice(s, item.id);
-
-          return (
-            <div key={item.id} className="batch" style={{ margin: 0, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-              <div>
-                <div className="batch-head" style={{ marginBottom: 6 }}>
-                  <b style={{ fontSize: 15 }}>{item.icon} {item.label}</b>
-                  <span className="grade-wrap" style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                    In stock: <strong style={{ color: currentStock > 0 ? 'var(--green)' : 'var(--muted)', fontWeight: 700 }}>{currentStock} units</strong>
-                  </span>
-                </div>
-                <small className="muted" style={{ display: 'block', marginBottom: 10, fontSize: 13 }}>
-                  {item.blurb} · <b>{money(unitPrice)}</b>/unit today
-                </small>
-
-                <div className="station-label" style={{ fontSize: 12.5, marginBottom: 6, fontWeight: 600 }}>Order size:</div>
-                <div className="seg" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-                  {BUNDLE_OPTIONS.map(b => (
-                    <button
-                      key={b}
-                      className={b === qty ? 'on' : ''}
-                      onClick={() => setQuantities({ ...quantities, [item.id]: b })}
-                      style={{ flex: 1, padding: '7px 8px', fontSize: 12.5, fontWeight: 600 }}
-                    >
-                      {b} {b >= 25 ? '(-10%)' : b >= 10 ? '(-6%)' : b >= 5 ? '(-3%)' : ''}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="preview" style={{ marginBottom: 12, padding: '10px 14px', background: 'var(--panel2)', border: '1px solid var(--green-border-subtle)', borderRadius: 10, fontSize: 13.5 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Quantity & weight:</span>
-                    <b>{qty} units ({plan.weightKg} kg)</b>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                    <span>Total cost:</span>
-                    <b>{money(plan.totalCost)} {plan.discountRate > 0 && <small style={{ color: 'var(--green)', fontWeight: 700 }}>(-{Math.round(plan.discountRate * 100)}%)</small>}</b>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                {plan.locked && <div className="alert" style={{ margin: '6px 0', fontSize: 12.5 }}>{plan.locked}</div>}
-                {!plan.locked && !plan.fits && <div className="alert" style={{ margin: '6px 0', fontSize: 12.5 }}>Warehouse full (+{plan.weightKg} kg exceeds free space)</div>}
-                {!plan.locked && plan.fits && !plan.canAfford && <div className="alert" style={{ margin: '6px 0', fontSize: 12.5 }}>Need {money(plan.totalCost)} (short by {money(plan.totalCost - s.cash)})</div>}
-
-                <button
-                  className="action primary wide"
-                  style={{ width: '100%', marginTop: 8, padding: '10px 16px', fontSize: 14 }}
-                  disabled={!!plan.locked || !plan.fits || !plan.canAfford}
-                  onClick={() => s.buyInput(item.id, qty)}
-                >
-                  <strong>Buy {qty} {qty > 1 ? 'units' : 'unit'}</strong>
-                  <small>{money(plan.totalCost)}</small>
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+  const s = useGameStore(), trend = getInputPriceTrend(s);
+  return <>
+    <p className={trend === 'rising' ? 'warn' : 'muted'}>{trend === 'rising' ? 'Prices are climbing with the planting season.' : trend === 'falling' ? 'Prices are falling: a good time to stock up.' : 'Prices are steady.'} Stock is used by itself when you plant or feed a bed.</p>
+    <div className="rows">
+      {SHOP_ITEMS.map(item => {
+        const plan1 = previewPurchase(s, item.id, 1), have = s.stock?.[item.id] ?? 0;
+        return (
+          <div key={item.id} className="row supply">
+            <Glyph e={item.icon} size={20} tile />
+            <div><b>{item.label}</b><small>{item.blurb.replaceAll(' · ', ', ')}. {money(getInputUnitPrice(s, item.id))} each.</small><small className={have ? 'good' : ''}>{have ? `${have} in stock` : 'None in stock'}</small></div>
+            {plan1.locked ? <span className="muted">{plan1.locked}</span> : <div className="packs">{PACKS.map(n => { const p = previewPurchase(s, item.id, n); return <button key={n} className="buy" disabled={!p.fits || !p.canAfford} title={!p.fits ? 'No room in the warehouse' : !p.canAfford ? 'Not enough cash' : undefined} onClick={() => s.buyInput(item.id, n)} aria-label={`Buy ${n} ${item.label}`}>{n}<small>{money(p.totalCost)}</small></button>; })}</div>}
+          </div>
+        );
+      })}
     </div>
-  );
+  </>;
 }
-

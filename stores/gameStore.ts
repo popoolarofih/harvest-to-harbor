@@ -13,13 +13,15 @@ export type Place = 'farm' | 'port';
 /** Something in the world the player can walk up to and use. */
 export type Target = { kind: 'plot'; id: number } | { kind: 'station'; id: StationId } | { kind: 'npc'; id: sim.PersonId };
 /** A short-lived visual cue for the 3D scene (splash, pump jet, harvest...). */
-export interface Fx { kind: 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'press' | 'distil' | 'ship'; plot?: number; at: number }
+export interface Fx { kind: 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'press' | 'distil' | 'ship' | 'crew'; plot?: number; /** Beds the crew was sent to. */ plots?: number[]; at: number }
 
 interface UiState {
   selectedPlot: number | null;
   /** Day number of the morning report the player has dismissed. */
   reportSeenDay: number;
   panel: Panel;
+  /** Which part of the open section to show first. */
+  tab: string | null;
   nearby: Target | null;
   talkingTo: sim.PersonId | null;
   tankOpen: boolean;
@@ -47,6 +49,8 @@ interface Actions {
   treat: (id: number) => void;
   gapFill: (id: number) => void;
   harvest: (id: number) => void;
+  /** Have workers (and day labourers, if needed) lift these ready beds now. */
+  sendCrew: (ids: number[]) => void;
   advance: () => void;
   /** End days until something needs the player. */
   rest: () => void;
@@ -72,6 +76,9 @@ interface Actions {
   hireCandidate: (candidateId: number) => void;
   dismiss: () => void;
   dismissWorkerById: (workerId: number) => void;
+  hireManager: (id: sim.ManagerId) => void;
+  dismissManager: () => void;
+  configureManager: (patch: Partial<Omit<sim.ManagerState, 'id' | 'sinceDay'>>) => void;
   upgrade: (id: sim.UpgradeId) => void;
   toggleInsurance: () => void;
   configureAutomation: (patch: Partial<AutomationSettings>) => void;
@@ -86,7 +93,7 @@ interface Actions {
   skipTutorial: () => void;
   skipTutorialStep: () => void;
   replayTutorial: () => void;
-  openPanel: (panel: Panel) => void;
+  openPanel: (panel: Panel, tab?: string) => void;
   setNearby: (t: Target | null) => void;
   /** Use whatever the target is: open the plot panel, a building's panel, or talk to an NPC. */
   interact: (t: Target) => void;
@@ -129,7 +136,7 @@ export const gameOf = (s: Store): GameState => Object.fromEntries(GAME_KEYS.map(
 export const metaOf = (s: Store): SaveMeta => ({ reportSeenDay: s.reportSeenDay, tutorial: s.tutorial });
 
 /** UI state for a game that is just starting or resuming: nothing open, nothing selected. */
-const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false });
+const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, tab: null, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false });
 
 const sameTarget = (a: Target | null, b: Target | null) => a?.kind === b?.kind && a?.id === b?.id;
 
@@ -137,7 +144,7 @@ export const useGameStore = create<Store>((set, get) => {
   // Every action is followed by a campaign check, so missions react to whatever the player just did.
   const apply = (fn: (s: GameState) => GameState) => set(s => sim.checkCampaign(fn(s)));
   /** Applies an action and emits an fx cue only if it actually did something (energy or cash changed). */
-  const act = (kind: Fx['kind'], fn: (s: GameState) => GameState, plot?: number) => set(s => {
+  const act = (kind: Exclude<Fx['kind'], 'crew'>, fn: (s: GameState) => GameState, plot?: number) => set(s => {
     const next = sim.checkCampaign(fn(s));
     const changed = next.energy !== s.energy || next.cash !== s.cash || next.water !== s.water;
     if (changed) playAction(kind);
@@ -158,6 +165,12 @@ export const useGameStore = create<Store>((set, get) => {
     inspect: id => act('inspect', s => sim.inspectPlot(s, id), id),
     treat: id => act('treat', s => sim.treatPlot(s, id), id),
     gapFill: id => act('plant', s => sim.gapFillPlot(s, id), id),
+    sendCrew: ids => set(s => {
+      const plan = sim.planHarvest(s, ids), next = sim.checkCampaign(sim.sendHarvestCrew(s, ids));
+      if (next.plots === s.plots) return next;
+      playAction('harvest');
+      return { ...next, fx: { kind: 'crew', plots: plan.ids, at: performance.now() } };
+    }),
     harvest: id => act('harvest', s => sim.harvestPlot(s, id), id),
     advance: () => apply(sim.advanceDay),
     rest: () => apply(sim.restUntilNeeded),
@@ -182,6 +195,9 @@ export const useGameStore = create<Store>((set, get) => {
     hireCandidate: candidateId => apply(s => sim.hireCandidate(s, candidateId)),
     dismiss: () => apply(sim.dismissWorker),
     dismissWorkerById: workerId => apply(s => sim.dismissWorkerById(s, workerId)),
+    hireManager: id => apply(s => sim.hireManager(s, id)),
+    dismissManager: () => apply(sim.dismissManager),
+    configureManager: patch => apply(s => sim.configureManager(s, patch)),
     upgrade: id => apply(s => sim.buyUpgrade(s, id)),
     toggleInsurance: () => apply(sim.toggleInsurance),
     configureAutomation: patch => set(s => ({ automation: { ...s.automation, ...patch } })),
@@ -194,7 +210,7 @@ export const useGameStore = create<Store>((set, get) => {
     skipTutorial: () => set(s => (s.tutorial.status === 'active' ? { tutorial: { ...s.tutorial, status: 'skipped' } } : {})),
     skipTutorialStep: () => set(s => ({ tutorial: skipStep(s.tutorial, s.plots) })),
     replayTutorial: () => set(s => ({ tutorial: stepTutorial(TUTORIAL_START, [], s.plots), panel: 'farm' })),
-    openPanel: panel => set({ panel }),
+    openPanel: (panel, tab) => set({ panel, tab: tab ?? null }),
     openProfile: () => set({ customizingProfile: true }),
     closeProfile: () => set({ customizingProfile: false }),
     updateProfile: patch => apply(s => sim.updateProfile(s, patch)),

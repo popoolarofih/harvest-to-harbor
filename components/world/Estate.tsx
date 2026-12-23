@@ -7,8 +7,10 @@ import { BlockBuilding, GableRoof, Halo, LampPost, Okada } from './Buildings';
 import { windowGlow } from './glow';
 import Text from './Label';
 import { BUILDINGS, ESTATE_SPOTS } from './layout';
-import { Character, Model } from './models';
+import { Model } from './models';
+import { Beekeeper, ClinicPeople, Flag, Gardener, GuestPeople, Goatherd, HenKeeper, Hens, Herder, KitchenPeople, PondKeeper, SchoolPeople, StallPeople, WellPeople } from './Staff';
 import { bumps, grain } from './textures';
+import Pieces from './Pieces';
 
 type V3 = [number, number, number];
 const At = ({ id, children }: { id: keyof typeof ESTATE_SPOTS; children: ReactNode }) => <group position={[ESTATE_SPOTS[id][0], 0, ESTATE_SPOTS[id][1]]}>{children}</group>;
@@ -74,7 +76,7 @@ function Bees() {
   useFrame(({ clock }) => swarm.current?.children.forEach((b, i) => { const t = clock.elapsedTime * (1.5 + (i % 3) * 0.4) + i * 2; b.position.set(Math.sin(t) * 1.3, 1 + Math.sin(t * 2.3) * 0.4, Math.cos(t * 1.3) * 0.8); }));
   return <At id="bees">
     {[-0.9, 0, 0.9].flatMap(x => [-0.5, 0.5].map(z => <group key={`${x}${z}`} position={[x, 0, z]}><Box at={[0, 0.2, 0]} size={[0.5, 0.06, 0.5]} color="#6b4a2e" />{[0.4, 0.66].map((y, i) => <Box key={y} at={[0, y, 0]} size={[0.56, 0.25, 0.56]} color={i ? '#f2d88a' : '#e9b949'} />)}<Box at={[0, 0.82, 0]} size={[0.66, 0.06, 0.66]} color="#9aa3a8" /><Box at={[0, 0.33, 0.29]} size={[0.25, 0.04, 0.02]} color="#2b2118" /></group>))}
-    <group ref={swarm}>{Array.from({ length: 9 }, (_, i) => <mesh key={i}><sphereGeometry args={[0.035, 5, 5]} /><meshBasicMaterial color="#e8a51e" /></mesh>)}</group>
+    <group ref={swarm}>{Array.from({ length: 9 }, (_, i) => <mesh key={i}><sphereGeometry args={[0.035, 5, 5]} /><meshBasicMaterial color="#e8a51e" /></mesh>)}</group><Beekeeper />
   </At>;
 }
 
@@ -85,7 +87,7 @@ function Fishpond() {
     <mesh position={[0, 0.16, 0]} castShadow receiveShadow><cylinderGeometry args={[2.2, 2.35, 0.32, 32]} /><meshStandardMaterial color="#9c9484" map={grain(3, 0.5)} normalMap={bumps(4, 1, 3)} /></mesh>
     <mesh position={[0, 0.33, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[1.95, 32]} /><meshStandardMaterial color="#2c6b62" roughness={0.07} normalMap={bumps(2, 2, 1.2, 6)} transparent opacity={0.72} envMapIntensity={1.5} /></mesh>
     <group ref={fish} position={[0, 0.16, 0]}>{[0, 1, 2, 3, 4, 5].map(i => <mesh key={i} scale={[0.5, 0.45, 1.6]}><sphereGeometry args={[0.13, 8, 6]} /><meshStandardMaterial color="#3a3f42" /></mesh>)}</group>
-    {[0, 1, 2].map(i => <mesh key={i} position={[-0.9 + i * 0.4, 0.35, 0.9 + (i % 2) * 0.3]} rotation={[-Math.PI / 2, 0, i]}><circleGeometry args={[0.2, 14, 0.4, 5.6]} /><meshStandardMaterial color="#5f9a3f" /></mesh>)}
+    {[0, 1, 2].map(i => <mesh key={i} position={[-0.9 + i * 0.4, 0.35, 0.9 + (i % 2) * 0.3]} rotation={[-Math.PI / 2, 0, i]}><circleGeometry args={[0.2, 14, 0.4, 5.6]} /><meshStandardMaterial color="#5f9a3f" /></mesh>)}<PondKeeper />
   </At>;
 }
 
@@ -104,7 +106,7 @@ function Villa() {
       <Box at={[0, 1.05, 2.24]} size={[1.1, 2.1, 0.08]} color="#6b3a22" />
       <Box at={[0, 0.08, 3]} size={[2.4, 0.16, 1]} color="#c9bda2" />
       <Model model="palm" position={[-3.9, 0, 2.4]} scale={3.2} /><Model model="palm" position={[3.9, 0, 2.4]} scale={3.2} rotation={[0, 2, 0]} />
-      <Halo position={[0, 0, 3.4]} size={8} />
+      <Halo position={[0, 0, 3.4]} size={8} /><Gardener />
     </group>
   </At>;
 }
@@ -131,7 +133,7 @@ export default function Estate() {
   const owned = useGameStore(s => s.estate.owned), farm = useGameStore(s => s.profile.farmName), riding = useGameStore(s => s.riding);
   const has = (id: string) => owned.includes(id);
   return (
-    <>
+    <Pieces>
       {has('okada') && !riding && <Okada position={[-6.6, 0, -8.3]} rotation={[0, 2.2, 0]} color="#0f7a45" />}
       {has('garden') && <Garden />}
       {has('lights') && ([[-8.6, 0, -11.4], [1.4, 0, -10.2], [8.1, 0, -10.6], [-8.6, 0, 4.6], [14.2, 0, -4], [2.2, 0, 5.4]] as V3[]).map((p, i) => <LampPost key={i} position={p} />)}
@@ -146,33 +148,32 @@ export default function Estate() {
         {[[-1, -0.7], [1, -0.7], [-1, 0.7], [1, 0.7]].map(([x, z]) => <Post key={`${x}${z}`} at={[x, 0, z]} h={0.7} />)}
         <Box at={[0, 1.15, 0]} size={[2.3, 0.95, 1.7]} color="#c98b4d" /><mesh position={[0, 1.15, 0.87]}><planeGeometry args={[1.8, 0.6]} /><meshStandardMaterial color="#3a2a1c" /></mesh>
         <GableRoof w={2.3} d={1.7} y={1.6} /><Box at={[0.7, 0.35, 1.15]} size={[0.4, 0.05, 1]} rot={[0.6, 0, 0]} color="#8a6238" />
-        {[0, 1, 2, 3].map(i => <mesh key={i} position={[-0.6 + i * 0.4, 1.05, 0.9]} scale={[0.8, 0.8, 1]}><sphereGeometry args={[0.15, 9, 7]} /><meshStandardMaterial color={['#f3ead6', '#b5651d', '#8a4a22', '#f3ead6'][i]} /></mesh>)}
+        <Hens /><HenKeeper />
       </At>}
       {has('bees') && <Bees />}
-      {has('goats') && <At id="goats">{['#8a4a2a', '#a45a32', '#e9e0cf', '#6b3a24'].map((c, i) => <Grazer key={i} seed={i} radius={2.1} color={c} />)}</At>}
+      {has('goats') && <At id="goats">{['#8a4a2a', '#a45a32', '#e9e0cf', '#6b3a24'].map((c, i) => <Grazer key={i} seed={i} radius={2.1} color={c} />)}<Goatherd /></At>}
       {has('fishpond') && <Fishpond />}
-      {has('cattle') && <At id="cattle">{['#f1ece0', '#e8e1d2', '#f6f2e8', '#ddd3c0', '#efe9db'].map((c, i) => <Grazer key={i} big seed={i + 3} radius={3.6} color={c} />)}<Character variant="male-f" tone={1} position={[-3.6, 0, 3]} rotation={[0, 2, 0]} /></At>}
+      {has('cattle') && <At id="cattle">{['#f1ece0', '#e8e1d2', '#f6f2e8', '#ddd3c0', '#efe9db'].map((c, i) => <Grazer key={i} big seed={i + 3} radius={3.6} color={c} />)}<Herder /></At>}
       {has('stall') && <At id="stall"><group rotation={[0, Math.PI / 2, 0]}>
         {[[-1, -0.7], [1, -0.7], [-1, 0.7], [1, 0.7]].map(([x, z]) => <Post key={`${x}${z}`} at={[x, 0, z]} h={2} />)}
         {[0, 1, 2, 3, 4].map(i => <Box key={i} at={[-1 + i * 0.5, 2.1, 0]} size={[0.5, 0.06, 1.9]} rot={[0.15, 0, 0]} color={i % 2 ? '#fff6dc' : '#d9582b'} />)}
         <Box at={[0, 0.75, 0.35]} size={[2, 0.1, 0.7]} color="#9a6a3a" />{[0, 1, 2, 3, 4, 5].map(i => <mesh key={i} position={[-0.75 + i * 0.3, 0.88, 0.35]} castShadow><capsuleGeometry args={[0.07, 0.14, 4, 8]} /><meshStandardMaterial color="#e0b56a" /></mesh>)}
-        <Character variant="female-c" tone={2} position={[0, 0, -0.35]} /><Sign at={[0, 1.75, 0.95]} w={1.9} text="FRESH GINGER" color="#2f6b3a" />
+        <StallPeople /><Sign at={[0, 1.75, 0.95]} w={1.9} text="FRESH GINGER" color="#2f6b3a" />
       </group></At>}
       {has('kitchen') && <At id="kitchen">
         {[[-1.5, -1], [1.5, -1], [-1.5, 1], [1.5, 1]].map(([x, z]) => <Post key={`${x}${z}`} at={[x, 0, z]} h={2.3} />)}
         <Box at={[0, 0.9, -1]} size={[3, 1.8, 0.1]} color="#e2b04a" /><GableRoof w={3.1} d={2.2} y={2.3} roof="#c4553a" />
         <Box at={[0, 0.8, 0.7]} size={[2.6, 0.1, 0.6]} color="#9a6a3a" />{[-0.8, 0, 0.8].map((x, i) => <mesh key={x} position={[x, 0.98, 0.7]} castShadow><cylinderGeometry args={[0.2, 0.17, 0.25, 14]} /><meshStandardMaterial color={['#b8bdc0', '#d9582b', '#b8bdc0'][i]} metalness={0.5} roughness={0.35} /></mesh>)}
-        <Sign at={[0, 2.1, 1.2]} w={2.6} text="MAMA PUT" color="#a02a5a" /><Halo position={[0, 0, 1.4]} />
+        <Sign at={[0, 2.1, 1.2]} w={2.6} text="MAMA PUT" color="#a02a5a" /><KitchenPeople /><Halo position={[0, 0, 1.4]} />
       </At>}
-      {has('guesthouse') && <At id="guesthouse"><BlockBuilding w={5.6} d={3.8} h={2.9} wall="#dfe9ea" band="#1f5f7a" roof="#2b6f8c" /><Sign at={[0, 2.55, 2]} w={3.4} text="HARBOR GUEST HOUSE" color="#123a5a" /><Halo position={[0, 0, 2.8]} size={7} /></At>}
+      {has('guesthouse') && <At id="guesthouse"><BlockBuilding w={5.6} d={3.8} h={2.9} wall="#dfe9ea" band="#1f5f7a" roof="#2b6f8c" /><Sign at={[0, 2.55, 2]} w={3.4} text="HARBOR GUEST HOUSE" color="#123a5a" /><GuestPeople /><Halo position={[0, 0, 2.8]} size={7} /></At>}
       {has('villageWell') && <At id="villageWell">
         <mesh position={[0, 0.08, 0]} receiveShadow><cylinderGeometry args={[1.05, 1.1, 0.16, 20]} /><meshStandardMaterial color="#a9a292" map={grain(2, 0.4)} /></mesh><Post at={[0, 0, 0]} h={1.1} r={0.1} color="#2f7fa8" />
         <mesh position={[0.35, 1.1, 0]} rotation={[0, 0, -1.3]}><cylinderGeometry args={[0.03, 0.03, 0.9, 6]} /><meshStandardMaterial color="#2f7fa8" /></mesh><mesh position={[-0.2, 0.85, 0]} rotation={[0, 0, 1.2]}><cylinderGeometry args={[0.04, 0.04, 0.35, 8]} /><meshStandardMaterial color="#2f7fa8" /></mesh>
-        {[0, 1, 2].map(i => <Model key={i} model="bucket" position={[-0.6 + i * 0.5, 0.15, 0.85]} scale={2.3} tint={['#e8c02e', '#4f9ad0', '#d9582b'][i]} />)}
+        {[0, 1, 2].map(i => <Model key={i} model="bucket" position={[-0.6 + i * 0.5, 0.15, 0.85]} scale={2.3} tint={['#e8c02e', '#4f9ad0', '#d9582b'][i]} />)}<WellPeople />
       </At>}
-      {has('school') && <At id="school"><BlockBuilding w={6.4} d={3.6} h={2.6} wall="#f2e3b0" band="#2f6bb0" /><Sign at={[0, 2.3, 1.9]} w={4.4} text={`${farm} Primary School`} color="#2f4f8a" /><Post at={[3.8, 0, 2.4]} h={4} color="#e8e2d0" />{['#0f7a45', '#ffffff', '#0f7a45'].map((c, i) => <Box key={i} at={[4.02 + i * 0.3, 3.65, 2.4]} size={[0.3, 0.6, 0.03]} color={c} />)}
-        {[0, 1, 2].map(i => <Character key={i} variant={['female-a', 'male-c', 'female-f'][i]} tone={i + 1} scale={0.68} position={[-1.6 + i * 1.3, 0, 3.1 + (i % 2) * 0.5]} rotation={[0, i, 0]} />)}</At>}
-      {has('clinic') && <At id="clinic"><BlockBuilding w={4.8} d={3.6} h={2.6} wall="#ffffff" band="#3aa38c" roof="#e4e9ea" /><Sign at={[0.3, 2.3, 1.9]} w={2.4} text="CLINIC" color="#1f8a72" /><Box at={[-1.9, 2.35, 1.92]} size={[0.6, 0.18, 0.06]} color="#d33030" /><Box at={[-1.9, 2.35, 1.93]} size={[0.18, 0.6, 0.06]} color="#d33030" /><Halo position={[0, 0, 2.6]} size={6} /></At>}
-    </>
+      {has('school') && <At id="school"><BlockBuilding w={6.4} d={3.6} h={2.6} wall="#f2e3b0" band="#2f6bb0" /><Sign at={[0, 2.3, 1.9]} w={4.4} text={`${farm} Primary School`} color="#2f4f8a" /><Post at={[3.8, 0, 2.4]} h={4} color="#e8e2d0" /><Flag position={[3.9, 3.62, 2.4]} /><SchoolPeople /></At>}
+      {has('clinic') && <At id="clinic"><BlockBuilding w={4.8} d={3.6} h={2.6} wall="#ffffff" band="#3aa38c" roof="#e4e9ea" /><Sign at={[0.3, 2.3, 1.9]} w={2.4} text="CLINIC" color="#1f8a72" /><ClinicPeople /><Box at={[-1.9, 2.35, 1.92]} size={[0.6, 0.18, 0.06]} color="#d33030" /><Box at={[-1.9, 2.35, 1.93]} size={[0.18, 0.6, 0.06]} color="#d33030" /><Halo position={[0, 0, 2.6]} size={6} /></At>}
+    </Pieces>
   );
 }

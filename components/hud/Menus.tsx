@@ -6,6 +6,8 @@ import { cloudConfigured } from '../../lib/firebase';
 import { clearCloudCopy, useCloud } from '../../stores/cloud';
 import { useSaveStatus } from '../../stores/persistence';
 import { resetSave, rotateScreen, setAmbienceOn, setEffects, setEffectsVolume, setGraphics, setVoices, setMotion, setMusic, setMusicVolume, setOrientation, toTitle, useSession, useSettings, type GraphicsPref, type MotionPref, type OrientationPref } from '../../stores/session';
+import { X } from 'lucide-react';
+import { Glyph } from './icons';
 
 /** "Saved just now" / "Saved at 14:05" / "Saved 3 Oct, 14:05". */
 export function savedLabel(at: number | null, now = Date.now()) {
@@ -34,7 +36,7 @@ export function SaveIndicator() {
 export function SaveErrorBanner() {
   const error = useSaveStatus(s => (s.state === 'error' ? s.error : null));
   if (!error) return null;
-  return <div className="save-banner" role="alert">⚠ {error}</div>;
+  return <div className="save-banner" role="alert"><Glyph e="⚠" /> {error}</div>;
 }
 
 /** A small "?" that explains a mechanic. Hover or focus on desktop, tap on touch screens. */
@@ -105,7 +107,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       <div className="modal settings" role="dialog" aria-modal="true" aria-label="Settings" onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
           <div className="eyebrow" style={{ margin: 0 }}>Settings</div>
-          <button className="close" onClick={onClose} style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}>✕ Close</button>
+          <button className="close" onClick={onClose} style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}><X size={17} aria-hidden /></button>
         </div>
         <h2>Settings</h2>
         <h4>Screen</h4>
@@ -153,7 +155,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The in-game ☰ menu: help, settings, and a way back to the title screen. */
+/** The in-game menu: help, settings, and a way back to the title screen. */
 export function GameMenu({ onClose, onOpenProfile }: { onClose: () => void; onOpenProfile?: () => void }) {
   const [view, setView] = useState<'menu' | 'help' | 'settings'>('menu');
   useEscape(view === 'menu' ? onClose : noop);
@@ -169,15 +171,15 @@ export function GameMenu({ onClose, onOpenProfile }: { onClose: () => void; onOp
           <button className="action primary" onClick={onClose}><strong>Resume</strong></button>
           {onOpenProfile && (
             <button id="menu-profile" className="action" onClick={() => { onClose(); onOpenProfile(); }}>
-              <strong>🎨 Personalize Farm &amp; Farmer</strong>
+              <strong><Glyph e="🎨" /> Personalize Farm &amp; Farmer</strong>
             </button>
           )}
           <button className="action" onClick={() => setView('help')}><strong>How to play</strong></button>
           <button className="action" onClick={() => setView('settings')}><strong>Settings</strong></button>
-          <button id="menu-rotate-screen" className="action" onClick={rotateScreen}><strong>📱 Rotate screen</strong></button>
+          <button id="menu-rotate-screen" className="action" onClick={rotateScreen}><strong><Glyph e="📱" /> Rotate screen</strong></button>
           <button className="action" onClick={() => { onClose(); toTitle(); }}><strong>Save &amp; main menu</strong></button>
         </div>
-        <a className="menu-legal" href="/privacy" target="_blank" rel="noopener">🔒 Privacy policy</a>
+        <a className="menu-legal" href="/privacy" target="_blank" rel="noopener"><Glyph e="🔒" /> Privacy policy</a>
       </div>
     </div>
   );
@@ -191,59 +193,59 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
       <div className="modal howto" role="dialog" aria-modal="true" aria-label="How to play" onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
           <div className="eyebrow" style={{ margin: 0 }}>How to play</div>
-          <button className="close" onClick={onClose} style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}>✕ Close</button>
+          <button className="close" onClick={onClose} style={{ float: 'none', margin: 0, padding: '4px 12px', fontSize: '13px' }}><X size={17} aria-hidden /></button>
         </div>
         <h2>Farm, process, export</h2>
         <div className="howto-grid">
           <section>
-            <h4>🎮 Move and interact</h4>
+            <h4><Glyph e="🎮" /> Move and interact</h4>
             <p><b>Keyboard and mouse:</b> walk with <kbd>WASD</kbd> or the arrow keys (hold <kbd>Shift</kbd> to run), or click the ground. Press <kbd>E</kbd> beside a plot, building or person. Scroll or <kbd>+</kbd>/<kbd>−</kbd> to zoom. Turn the view with <kbd>Q</kbd>/<kbd>R</kbd> or by dragging with the right mouse button; drag up or down to tilt it. With your own okada, <kbd>F</kbd> gets you on and off.</p>
             <p><b>Touch:</b> tap the ground to walk; tap a plot, building or person to go and use it. Pinch to zoom, twist two fingers to turn the view, slide them up or down to tilt it.</p>
             <p><b>Camera buttons:</b> ⟲ ⟳ turn the view, the compass puts north back at the top. Use <b>Rotate screen</b> in the menu (or Settings) to switch between landscape and portrait.</p>
           </section>
           <section>
-            <h4>🌱 Grow</h4>
+            <h4><Glyph e="🌱" /> Grow</h4>
             <p>Prepare a plot (ridges drain wet low ground), plant seed, then keep soil moisture between 30% and 85%. Inspect beds to find hidden pests and disease before they spread.</p>
           </section>
           <section>
-            <h4>🌙 Days</h4>
-            <p>Every action costs energy. <b>End day</b> to grow crops, change the weather, pay wages and refill energy. Check the 5-day forecast before storms.</p>
+            <h4><Glyph e="🌙" /> Days</h4>
+            <p>Every action costs energy. <b>End day</b> to grow crops, change the weather, pay wages and refill energy. News from the night appears in the corner; tap the day at the top for the full report and the 5-day forecast.</p>
           </section>
           <section>
-            <h4>🏭 Process</h4>
+            <h4><Glyph e="🏭" /> Process</h4>
             <p>Fresh ginger spoils and sells cheap. Wash, sort and slice it, dry it on the racks to <b>{SAFE_MOISTURE}% moisture or less</b>, then bag it. Sealed bags keep damp out and earn better grades.</p>
           </section>
           <section>
-            <h4>💰 Sell and export</h4>
-            <p>Grade (Premium, A, B, C) sets the price. Compare buyers in Storage, sign contracts in Trade, and ship export orders through Lagos. Late or failed deliveries cost money and reputation.</p>
+            <h4><Glyph e="💰" /> Sell and export</h4>
+            <p>Grade (Premium, A, B, C) sets the price. Compare buyers in Storage (soya has its own tab there), sign contracts in Trade, and ship export orders through Lagos. Late or failed deliveries cost money and reputation.</p>
           </section>
           <section>
-            <h4>👷 Your crew</h4>
-            <p>Hire workers in <b>Business → Crew</b>. Field workers <b>harvest ready beds automatically</b> each morning, and can also plant, water, treat and fertilize for you. Processing workers cover racks in rain, bag dry ginger and run the mill.</p>
+            <h4><Glyph e="👷" /> Your crew</h4>
+            <p>Hire people under <b>Business, Team</b>. The field crew harvests, plants, waters and treats beds each morning, or right away with <b>Send workers</b>. Factory hands make what your <b>signed contracts</b> still need, nearest deadline first. Hire a <b>farm manager</b> and they post everyone, replant and send finished orders for you, always leaving the cash you tell them to.</p>
           </section>
           <section>
-            <h4>🌍 Grow the business</h4>
-            <p>As cash grows, invest: a solar pump, tractor, ginger digger, company truck and an export office each make farming or shipping easier. From Level 10 you can buy whole new farms in <b>Business → Expansion</b> and travel between them.</p>
+            <h4><Glyph e="🌍" /> Grow the business</h4>
+            <p>As cash grows, invest: a solar pump, tractor, ginger digger, company truck and an export office each make farming or shipping easier. From Level 10 you can buy whole new farms in <b>Business, Farms</b> and travel between them.</p>
           </section>
           <section>
-            <h4>🚢 Easy exporting</h4>
-            <p>In <b>Trade</b>, each open contract shows a checklist of what is ready and what is wrong. <b>Prepare &amp; ship</b> repacks stock into sealed bags if needed and loads the truck in one click.</p>
+            <h4><Glyph e="🚢" /> Easy exporting</h4>
+            <p>In <b>Trade</b>, each signed contract shows how much is ready, drying and still to make. <b>Prepare &amp; ship</b> repacks stock into sealed bags if needed and loads the truck in one click.</p>
           </section>
           <section>
-            <h4>🧭 Explore</h4>
-            <p>Leave by the main gate or the back gate. Talk to people every day to become friends, join their expeditions, race Tunde, find hidden relics, and take the bus to the port in Lagos. The <b>Explore</b> tab says where everyone is.</p>
+            <h4><Glyph e="🧭" /> Explore</h4>
+            <p>Leave by the main gate or the back gate. Talk to people every day to become friends, join their expeditions, race Tunde, find hidden relics, and take the bus to the port in Lagos. Open the <b>Map</b> to see the whole area and click a pin to walk there.</p>
           </section>
           <section>
-            <h4>🏡 Your estate</h4>
-            <p>Spend profits in the <b>Estate</b> tab: an okada, a villa, livestock that earns every night, roadside businesses, and a school or clinic for the village.</p>
+            <h4><Glyph e="🏡" /> Your estate</h4>
+            <p>Spend profits in the <b>Estate</b> tab: an okada, a villa, livestock, roadside businesses, and a school or clinic for the village. Each one also helps the farm: bees lift the soya harvest, the kitchen keeps crews working faster, the guest house brings better offers.</p>
           </section>
           <section>
-            <h4>💾 Saving</h4>
+            <h4><Glyph e="💾" /> Saving</h4>
             <p>The game saves automatically to this browser after every meaningful action and each night. Use <b>Continue Farming</b> on the title screen to pick up where you left off.</p>
           </section>
           <section>
-            <h4>🎨 Personalization</h4>
-            <p>Customize your farmer&apos;s name, outfit, skin tone, entrance signboard, and export packaging brand by clicking your farm name in the top bar, clicking the entrance signboard, or via the ☰ menu.</p>
+            <h4><Glyph e="🎨" /> Personalization</h4>
+            <p>Customize your farmer&apos;s name, outfit, skin tone, entrance signboard, and export packaging brand by clicking the round badge in the top bar, clicking the entrance signboard, or via the menu.</p>
           </section>
         </div>
       </div>

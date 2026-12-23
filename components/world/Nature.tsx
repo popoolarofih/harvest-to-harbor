@@ -10,6 +10,7 @@ import Text from './Label';
 import {
   BACK_GATE, BAOBAB, BRIDGE_GATE, EAST_ROAD_X, ESTATE_SPOTS, FARM_BOUNDS, GATE, HOUSES, NORTH_ROAD_Z, PLOT_SPACING, POOL, ROADS, ROAD_X, SOUTH_FIELD, STREAM_Z,
 } from './layout';
+import Pieces from './Pieces';
 import { MODELS, Model, type ModelId, naturalise } from './models';
 import { useQuality } from './quality';
 import { bumps, grain, patchAlpha, roadTexture } from './textures';
@@ -295,7 +296,7 @@ function isOpen(x: number, z: number, margin: number) {
   if (within(x, z, F.minX - m, F.minZ - m, F.maxX + m, F.maxZ + m) || within(x, z, SOUTH_FIELD.minX - m, SOUTH_FIELD.minZ - m, SOUTH_FIELD.maxX + m, SOUTH_FIELD.maxZ + m)) return false;
   if (Math.abs(z - STREAM_Z) < 1.4 + m || Math.hypot(x - POOL.x, z - POOL.z) < POOL.r + 1 + m || within(x, z, POOL.x - 10, -52, POOL.x + 10, POOL.z - 2)) return false;
   if (ROADS.some(r => x > Math.min(r.from[0], r.to[0]) - r.width / 2 - m && x < Math.max(r.from[0], r.to[0]) + r.width / 2 + m && z > Math.min(r.from[1], r.to[1]) - r.width / 2 - m && z < Math.max(r.from[1], r.to[1]) + r.width / 2 + m)) return false;
-  if (within(x, z, -30, -13, -13.5, -1) || within(x, z, -29, -20, -13, -14) || within(x, z, 21.5, -17.5, 32.5, -2.5) || within(x, z, -8.6, -35.6, -0.4, -29.4) || within(x, z, 6.4, -33.4, 12.4, -29)) return false;
+  if (within(x, z, -30, -13, -13.5, -1) || within(x, z, -29, -20, -13, -14) || within(x, z, 21.5, -17.5, 32.5, -2.5) || within(x, z, -8.6, -35.6, -0.4, -29.4) || within(x, z, 6.4, -33.4, 12.4, -29) || within(x, z, 11.6 - m, 10.6 - m, 17.2 + m, 20.4 + m)) return false;
   return !Object.values(ESTATE_SPOTS).some(([a, b]) => Math.hypot(x - a, z - b) < 3.6 + m) && !HOUSES.some(h => Math.hypot(x - h.pos[0], z - h.pos[1]) < 2.8 + m) && Math.hypot(x - BAOBAB[0], z - BAOBAB[1]) > 1.6 + m;
 }
 
@@ -375,7 +376,6 @@ function FarmClutter() {
       <Model model="hoe" position={[-5, 0, -5.8]} rotation={[0.25, 0, 0.1]} scale={3.4} />
       <Model model="shovel" position={[-4.6, 0, -5.9]} rotation={[0.2, 0.4, -0.1]} scale={3.4} />
       <Model model="boxLarge" position={[8.4, 0, -15.6]} scale={3} />
-      {!site && <Model model="tractor" position={[12.6, 0, -13.8]} rotation={[0, -Math.PI / 2, 0]} scale={1.5} />}
       <group position={[FARM_BOUNDS.minX - 1.4, 0, GATE.z0 - 0.6]} rotation={[0, Math.PI / 2, 0]}>
         {[-1.3, 1.3].map(x => <mesh key={x} position={[x, 1.1, 0]}><boxGeometry args={[0.12, 2.2, 0.12]} /><meshStandardMaterial color="#5a4330" /></mesh>)}
         <mesh position={[0, 1.85, 0]}><boxGeometry args={[3, 0.8, 0.08]} /><meshStandardMaterial color="#f2ead2" /></mesh>
@@ -393,5 +393,5 @@ function FarmClutter() {
 /** Home has the village, the falls and the foothills around it; a bought compound is just its own land. */
 export default function Nature() {
   const home = useGameStore(s => !s.site);
-  return <><Ground /><Fields /><Roads /><Stream /><Fences /><Vegetation /><Grass /><FarmClutter />{home && <Waterfall />}</>;
+  return <Pieces><Ground /><Fields /><Roads /><Stream /><Fences /><Vegetation /><Grass /><FarmClutter />{home && <Waterfall />}</Pieces>;
 }
