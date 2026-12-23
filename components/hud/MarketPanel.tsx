@@ -28,7 +28,6 @@ export default function MarketPanel() {
     </div>
   );
   return <>
-    <div className="eyebrow">Market</div>
     <h2>Prices & buyers</h2>
     <div className="modal-row"><span>Exchange rate (USD exports)</span><b>₦{Math.round(s.fxRate).toLocaleString()} / $</b></div>
     {crash && <div className="alert danger">Price crash active ({crash.daysLeft} days left). Hold dried stock or choose domestic buyers.</div>}

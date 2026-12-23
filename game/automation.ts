@@ -1,9 +1,10 @@
 import {
-  FERTILIZER_COST, FERTILIZER_GAIN, GRIND_MAX_MOISTURE, GRIND_YIELD, HARVEST_BEDS_PER_WORKER,
+  FERTILIZER_COST, FERTILIZER_GAIN, GRIND_MAX_MOISTURE, GRIND_YIELD,
   MILL_KG_PER_WORKER, PLOTS_PER_FIELD_WORKER,
   SAFE_MOISTURE, SEEDS, TREATMENTS, WATER_MOISTURE_GAIN, WATER_PER_PLOT,
 } from './config';
 import { getReservedKg, quickShip, reserveStock } from './contracts';
+import { harvestCapacity, spendCrewDay } from './crew';
 import { harvestPlot, prepCost } from './farm';
 import { dryKgOf, grindCost, packagingCost } from './economy';
 import { autoIrrigate } from './irrigation';
@@ -22,8 +23,6 @@ export const emptyAutomationSummary = (): AutomationSummary => ({
   milledBatches: 0, milledKg: 0, reservedKg: 0, shippedContracts: 0, blocked: [],
 });
 
-/** Ready beds the field crew can lift in one morning. */
-export const harvestCapacity = (s: GameState, fieldWorkers: number) => fieldWorkers * HARVEST_BEDS_PER_WORKER * (s.upgrades.digger ? 3 : 1);
 /** Empty beds the field crew can prepare and plant in one morning. */
 export const plantingCapacity = (s: GameState, fieldWorkers: number) => fieldWorkers * PLOTS_PER_FIELD_WORKER * (s.upgrades.tractor ? 2 : 1);
 
@@ -51,6 +50,7 @@ function crewHarvest(s: GameState, fieldWorkers: number, summary: AutomationSumm
     summary.harvestedPlots = (summary.harvestedPlots ?? 0) + 1;
     summary.harvestedKg = (summary.harvestedKg ?? 0) + Math.max(0, next.batches.reduce((t, b) => t + b.kg, 0) - kgBefore);
   }
+  next = spendCrewDay(next, summary.harvestedPlots ?? 0);
   if (storedKg(next) > warehouseCapacity(next)) blockedReasons.add('The warehouse is over capacity after the harvest: sell, process or expand storage before stock spoils.');
   return next;
 }

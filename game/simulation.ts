@@ -7,6 +7,7 @@ export * from './quality';
 export * from './farm';
 export * from './irrigation';
 export * from './automation';
+export * from './crew';
 export * from './economy';
 export { advanceDay } from './day';
 export * from './rest';

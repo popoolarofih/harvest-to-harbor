@@ -15,6 +15,8 @@ export const ROAD_X = -12;
 export const FARM_BOUNDS = { minX: -9.5, maxX: 15, minZ: -17.5, maxZ: 6.2 };
 /** The open world: the farm, Kafanchan Junction to the west, the homestead to the east, the foothills north, the South Field south. */
 export const WORLD_BOUNDS = { minX: -34, maxX: 34, minZ: -46, maxZ: 27 };
+/** What the overview map frames in each 3D scene: [centre x, centre z, width, depth]. */
+export const MAP_FRAME = { world: [0, -11, 72, 70], farm: [2.5, 1, 32, 42], port: [0, 0, 46, 24] } as const;
 export const PORT_BOUNDS = { minX: -21, maxX: 21, minZ: -6.6, maxZ: 11 };
 /** Roads as [x0, z0, x1, z1, width], axis-aligned. Together they make a loop around the farm. */
 export const NORTH_ROAD_Z = -22, EAST_ROAD_X = 19.5, SOUTH_ROAD_Z = 24;

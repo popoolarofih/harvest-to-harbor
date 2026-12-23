@@ -8,7 +8,7 @@ import { setAmbience } from '../../lib/audio';
 import { useGameStore } from '../../stores/gameStore';
 import { reducedMotion } from '../../stores/session';
 import { night, setNight } from './glow';
-import { player } from './playerState';
+import { player, view } from './playerState';
 import { useQuality } from './quality';
 import { cloudTextureUrl } from './textures';
 import { wind } from './wind';
@@ -92,6 +92,8 @@ function DriftingClouds({ count, color, speed }: { count: number; color: string;
   useFrame((_, dt) => {
     if (!group.current) return;
     group.current.position.x += dt * speed;
+    // The map looks down from above the clouds.
+    group.current.visible = view.mode !== 'map';
     if (group.current.position.x > 40) group.current.position.x = -40;
   });
   return (
@@ -180,7 +182,10 @@ export default function Weather() {
     const sx = Math.cos(arc) * -22, sy = Math.max(3.2, Math.sin(arc) * 24), sz = 8;
     if (sun.current) {
       // Move in whole metres so shadow edges don't crawl as the player walks.
-      const px = Math.round(player.pos.x), pz = Math.round(player.pos.z);
+      // On the map they cover the whole world instead of the ground around the player.
+      const map = view.mode === 'map', at = map ? view.mapFocus : player.pos, reach = map ? 46 : 26, cam = sun.current.shadow.camera;
+      const px = Math.round(at.x), pz = Math.round(at.z);
+      if (cam.right !== reach) { cam.left = cam.bottom = -reach; cam.right = cam.top = reach; cam.far = map ? 120 : 70; cam.updateProjectionMatrix(); }
       sun.current.position.set(px + sx, sy, pz + sz);
       sun.current.target.position.set(px, 0, pz);
       sun.current.target.updateMatrixWorld();
@@ -204,6 +209,7 @@ export default function Weather() {
       // Harmattan and dawn mist pull the fog in close; clear afternoons see to the ridges.
       scene.fog.near = 45 - haze * 28 - mist * 30 - (1 - dl) * 14;
       scene.fog.far = 170 - haze * 95 - mist * 80 - (1 - dl) * 45 - look.rain * 0.045;
+      if (view.mode === 'map') { scene.fog.near = 150; scene.fog.far = 330; }
     }
 
     // Keep the sound bed matched to the sky, about twice a second.

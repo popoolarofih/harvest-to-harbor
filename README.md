@@ -55,13 +55,15 @@ Ten story missions given in person by Baba Musa, Amaka and Chinedu (a gold **!**
 
 You are a farmer on the land, not a dashboard. Walk with **WASD / arrow keys** (hold **Shift** to run), or click/tap the ground. Click a plot, building or person to walk there and use it, or press **E** when you're next to it. **Esc** closes panels; the mouse wheel zooms; **Q / R**, right-mouse drag or two-finger twist rotate the camera around your farmer (or use the on-screen **⟲ ⟳** and compass needle buttons). Drag up or down to tilt. **F** gets on and off your okada once you own one. Switch interface orientation between auto, landscape, and portrait from the in-game menu or Settings.
 
-- **Farm signboard** (entrance gate): customize your farm name, emblem, farmer outfit & skin tone, export brand seal, and UI color theme (also accessible by clicking the topbar brand or in ☰ Menu)
+- **Farm signboard** (entrance gate): customize your farm name, emblem, farmer outfit & skin tone, export brand seal, and UI color theme (also accessible by clicking the round badge in the top bar or in ☰ Menu)
 - **Plots**: prepare, plant, water, fertilize, inspect, treat, harvest
 - **Water tank & borehole** (east of the field): pump water with diesel; drip lines appear once irrigation is bought
 - **Processing shed**: drying racks show the ginger slices and the tarpaulin when covered; the hammer mill runs while racks are full
 - **Store**: sacks of fresh (brown) and dried (white) ginger pile up out front
 - **Farm office**: business, workers, insurance, upgrades
 - **Truck**: buyers and market
+- **Map** (dock): the whole world from above. Filter the pins, then walk, ride or take the bus to one, or send workers to a field
+- **Send workers**: harvests every ready bed at once. Your own free field workers go first; day labourers do the rest for ₦1,500 a bed
 - **Baba Musa, Amaka, Chinedu**: context-aware advice (Baba can spot problems you haven't inspected yet)
 
 Weather is visible in the world: rain and storm intensity, drifting clouds, lightning, crops swaying harder in wind. Hired workers walk the beds.

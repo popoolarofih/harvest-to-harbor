@@ -2,7 +2,7 @@
 import {
   COMPOST_COST, ENERGY, FERTILIZER_COST, GRADE_MULT, PREP, SEEDS, SOYBEAN_PRICE_PER_KG, SOYBEAN_SEED_COST, TREATMENTS,
   canHarvest, effectiveDrainage, expectedQuality, expectedYieldKg, getConsecutiveGingerCount, getRotationAdvice,
-  getSoilHealthRating, getSoilHealthScore, gradeForBatch, harvestEnergy, isUnlocked, isWet, lockedReason, money, plotName, prepCost,
+  getSoilHealthRating, getSoilHealthScore, gradeForBatch, harvestEnergy, isUnlocked, isWet, lockedReason, money, planHarvest, plotName, prepCost,
 } from '../../game/simulation';
 import type { PrepMethod, SeedTier } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
@@ -53,13 +53,15 @@ export default function PlotPanel() {
         ? p.status === 'ready' ? 'Mature Soybean (TGX-1448-2E)' : 'Growing Soybean'
         : p.status === 'ready' ? 'Mature ginger' : 'Growing ginger';
 
+  const crew = planHarvest(s, [p.id]);
+
   const hasCompostStock = (s.stock?.compost ?? 0) > 0;
   const compostCost = hasCompostStock ? 0 : COMPOST_COST;
   const hasSoyStock = (s.stock?.soybean ?? 0) > 0;
   const soySeedCost = hasSoyStock ? 0 : SOYBEAN_SEED_COST;
 
   return (
-    <div className="card plot-panel">
+    <div className={`card plot-panel ${p.status === 'ready' ? 'ripe' : ''}`}>
       <button className="close" onClick={() => s.select(null)}>✕</button>
       <div className="eyebrow">Plot {plotName(p)} · Soil: {healthRating} ({healthScore}/100)</div>
       <h3>{title}</h3>
@@ -145,7 +147,7 @@ export default function PlotPanel() {
       )}
 
       {/* Action grid: irrigation, fertilizer, compost, inspection, treatment */}
-      <div className="action-grid" style={{ marginTop: '10px' }}>
+      <div className="action-grid upkeep" style={{ marginTop: '10px' }}>
         {p.status !== 'empty' && (
           <button className="action" onClick={() => s.irrigate(p.id)} disabled={s.energy < ENERGY.water}>
             <strong>💧 Water</strong><small>400 L from tank</small>
@@ -204,15 +206,21 @@ export default function PlotPanel() {
                       ? 'Peak maturity: optimal yield and grade.'
                       : 'Over-mature: harvest soon.'}
               </small>
-              <div style={{ display: 'grid', gridTemplateColumns: isSoy ? '1fr 1fr' : '1fr', gap: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 <button
                   className={`action ${p.status === 'ready' ? 'primary' : ''}`}
                   onClick={() => s.harvest(p.id)}
                   disabled={s.energy < harvestEnergy(s)}
                 >
-                  <strong>🧺 Harvest Grain</strong>
+                  <strong>🧺 Harvest</strong>
                   <small>{harvestEnergy(s)}⚡</small>
                 </button>
+                {p.status === 'ready' && (
+                  <button className="action" onClick={() => s.sendCrew([p.id])} disabled={s.cash < crew.cost}>
+                    <strong>👷 Send workers</strong>
+                    <small>{crew.cost ? `Day labour ${money(crew.cost)}` : 'Your crew, no energy'}</small>
+                  </button>
+                )}
                 {isSoy && (
                   <button
                     className="action"

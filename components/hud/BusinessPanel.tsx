@@ -72,7 +72,6 @@ export default function BusinessPanel() {
     .reverse();
 
   return <>
-    <div className="eyebrow">Agribusiness Management</div>
     <h2>Business & Enterprise Analytics</h2>
 
     <div className="inventory-grid" style={{ marginBottom: '14px' }}>

@@ -2,20 +2,21 @@
 import { Billboard } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Object3D, Vector3, type Group, type InstancedMesh } from 'three';
+import { Object3D, Vector3, type Group, type InstancedMesh, type PerspectiveCamera } from 'three';
 import { PEOPLE, chattedToday, currentMission, isNpc, person, type PersonId } from '../../game/simulation';
 import { useGameStore, type StationId, type Target } from '../../stores/gameStore';
 import { isPlaying, reducedMotion, screenTurn } from '../../stores/session';
 import { Okada } from './Buildings';
+import { BODY_RADIUS, RIDE_SPEED, SPRINT_SPEED, WALK_SPEED, currentSolids, resolveCollisions, routeTo } from './ground';
 import { HEADGEAR, WORKER_HATS } from './Accessories';
-import { COLLIDERS, EAST_ROAD_X, ESTATE_COLLIDERS, FENCE_COLLIDERS, NORTH_ROAD_Z, PORT_BOUNDS, PORT_COLLIDERS, RACE_CHECKPOINTS, ROAD_X, SOUTH_ROAD_Z, STATIONS, TANK_POS, TROUGH_POS, TRUCK_POS, VILLAGE_COLLIDERS, WORLD_BOUNDS, personPlace, personSpot, plotPosition, targetPosition, targetRadius } from './layout';
+import { EAST_ROAD_X, MAP_FRAME, NORTH_ROAD_Z, RACE_CHECKPOINTS, ROAD_X, SOUTH_ROAD_Z, STATIONS, TANK_POS, TROUGH_POS, TRUCK_POS, WORLD_BOUNDS, personPlace, personSpot, plotPosition, targetPosition, targetRadius } from './layout';
 import Text from './Label';
 import { DripDroplets, Egrets, HaulageLorry, Poultry, Porter, WashTroughs } from './Life';
 import { Character, Model, type CharacterAnim, type ModelId } from './models';
 import { player, rotateBy, rotateStep, setCameraMode, tiltBy, toggleCameraMode, view, walkTo, zoomBy } from './playerState';
+import { clearLine } from './path';
 import { cancelRace, tickRace, useRace } from './race';
 
-const WALK_SPEED = 4.2, SPRINT_SPEED = 7, RIDE_SPEED = 13.5, BODY_RADIUS = 0.35;
 /** What the camera circles behind the title screen: roughly the middle of the farm. */
 const TITLE_CENTER = new Vector3(2, 0, -5);
 const KEYS = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'] };
@@ -30,31 +31,6 @@ const userDy = (dx: number, dy: number) => { const turn = screenTurn(); return t
 function userDx(dx: number, dy: number) {
   const turn = screenTurn();
   return turn === 90 ? dy : turn === -90 ? -dy : dx;
-}
-
-/** Everything solid where the player is standing, rebuilt only when that changes. */
-let solidKey = '', solids: [number, number, number, number][] = [];
-function currentSolids() {
-  const { place, site, estate } = useGameStore.getState(), key = `${place}:${site ?? ''}:${estate.owned.join()}`;
-  if (key === solidKey) return solids;
-  solidKey = key;
-  // Bought compounds have no office, village or homestead to walk around.
-  solids = place === 'port' ? PORT_COLLIDERS : site ? FENCE_COLLIDERS
-    : [...FENCE_COLLIDERS, ...COLLIDERS, ...VILLAGE_COLLIDERS, ...estate.owned.flatMap(id => { const box = ESTATE_COLLIDERS[id]; return box ? [box] : []; })];
-  return solids;
-}
-
-function resolveCollisions(p: Vector3) {
-  for (const [x0, z0, x1, z1] of currentSolids()) {
-    const a = x0 - BODY_RADIUS, b = z0 - BODY_RADIUS, c = x1 + BODY_RADIUS, d = z1 + BODY_RADIUS;
-    if (p.x <= a || p.x >= c || p.z <= b || p.z >= d) continue;
-    const push = [p.x - a, c - p.x, p.z - b, d - p.z];
-    const min = Math.min(...push);
-    if (min === push[0]) p.x = a; else if (min === push[1]) p.x = c; else if (min === push[2]) p.z = b; else p.z = d;
-  }
-  const bounds = useGameStore.getState().place === 'port' ? PORT_BOUNDS : WORLD_BOUNDS;
-  p.x = Math.max(bounds.minX, Math.min(bounds.maxX, p.x));
-  p.z = Math.max(bounds.minZ, Math.min(bounds.maxZ, p.z));
 }
 
 function nearestTarget(pos: Vector3): Target | null {
@@ -110,7 +86,7 @@ export function Player() {
       if (e.code === 'KeyE' || e.code === 'Enter') { if (s.nearby) s.interact(s.nearby); }
       if (e.code === 'Escape') {
         cancelRace();
-        if (view.mode === 'inspect') setCameraMode('follow');
+        if (view.mode !== 'follow') setCameraMode('follow');
         s.closeOverlays();
       }
       if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomBy(1 / 1.15);
@@ -136,6 +112,8 @@ export function Player() {
 
     // Right- or middle-button drag turns the camera. Left clicks stay free for walking and using things.
     let drag: { id: number; x: number; y: number } | null = null;
+    // On the map, one finger or the left button slides the world about.
+    let pan: { id: number; x: number; y: number } | null = null;
     const contextMenu = (e: Event) => e.preventDefault();
 
     // Two fingers: pinch to zoom, twist to turn.
@@ -143,6 +121,7 @@ export function Player() {
     let pinchDist = 0, midY = 0, twistAngle = 0, twistAcc = 0, twisting = false;
     const pair = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), angle: Math.atan2(b.y - a.y, b.x - a.x), y: userDy(a.x + b.x, a.y + b.y) / 2 }; };
     const pDown = (e: PointerEvent) => {
+      if (view.mode === 'map' && isPlaying() && e.button === 0 && !pan) pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
       if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2)) {
         e.preventDefault();
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -152,12 +131,19 @@ export function Player() {
       if (e.pointerType !== 'touch') return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) {
+        pan = null;
         const p = pair();
         pinchDist = p.d; midY = p.y; twistAngle = p.angle; twistAcc = 0; twisting = false;
         player.goal = null; player.goalTarget = null;
       }
     };
     const pMove = (e: PointerEvent) => {
+      if (pan && e.pointerId === pan.id && view.mode === 'map') {
+        const dx = userDx(e.clientX - pan.x, e.clientY - pan.y) * view.mapUnits, dy = (userDy(e.clientX - pan.x, e.clientY - pan.y) * view.mapUnits) / Math.sin(view.pitchNow);
+        const sin = Math.sin(view.yawNow), cos = Math.cos(view.yawNow);
+        view.mapFocus.x -= dx * cos + dy * sin; view.mapFocus.z -= dy * cos - dx * sin;
+        pan.x = e.clientX; pan.y = e.clientY;
+      }
       if (drag && e.pointerId === drag.id) {
         if (isPlaying()) { rotateBy(userDx(e.clientX - drag.x, e.clientY - drag.y) * DRAG_ROTATE); tiltBy(userDy(e.clientX - drag.x, e.clientY - drag.y) * DRAG_TILT); }
         drag.x = e.clientX; drag.y = e.clientY;
@@ -179,6 +165,7 @@ export function Player() {
       view.ignoreTapsUntil = performance.now() + 400;
     };
     const pUp = (e: PointerEvent) => {
+      if (pan && e.pointerId === pan.id) pan = null;
       if (drag && e.pointerId === drag.id) { drag = null; return; }
       if (!touches.delete(e.pointerId)) return;
       if (touches.size < 2) { pinchDist = 0; twisting = false; twistAcc = 0; }
@@ -201,6 +188,9 @@ export function Player() {
   }, [gl]);
 
   const speedZoom = useRef(1);
+  /** Where the feet go next on the way to player.goal. */
+  const route = useRef({ goal: null as Vector3 | null, path: [] as [number, number][], stuck: 0 });
+  const swoop = useRef(0), gaze = useMemo(() => new Vector3(), []);
   const camGoal = useMemo(() => new Vector3(), []), look = useMemo(() => new Vector3(), []), vel = useMemo(() => new Vector3(), []);
   useFrame(({ size, clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
@@ -213,7 +203,7 @@ export function Player() {
       if (ref.current) { ref.current.position.copy(player.pos); ref.current.rotation.y = player.heading; }
       return;
     }
-    const inspect = view.mode === 'inspect';
+    const map = view.mode === 'map', inspect = view.mode !== 'follow';
     const k = keys.current, held = (codes: string[]) => codes.some(c => k.has(c));
     // Ease the camera heading toward where the player turned it.
     view.yawNow = reducedMotion() ? view.yaw : view.yawNow + (view.yaw - view.yawNow) * (1 - Math.exp(-dt * 9));
@@ -227,21 +217,26 @@ export function Player() {
     const canMove = tickRace(dt);
     if (inspect) {
       if (ix !== 0 || iz !== 0) {
-        const panSpeed = (sprint ? 16 : 9) * dt;
-        view.inspectFocus.x = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, view.inspectFocus.x + (ix * cosY + iz * sinY) * panSpeed));
-        view.inspectFocus.z = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, view.inspectFocus.z + (iz * cosY - ix * sinY) * panSpeed));
+        const panSpeed = (sprint ? 16 : 9) * (map ? 3 * view.mapZoom : 1) * dt, at = map ? view.mapFocus : view.inspectFocus;
+        at.x = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, at.x + (ix * cosY + iz * sinY) * panSpeed));
+        at.z = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, at.z + (iz * cosY - ix * sinY) * panSpeed));
       }
     } else {
       vel.set(ix * cosY + iz * sinY, 0, iz * cosY - ix * sinY);
       if (vel.lengthSq() > 0) { player.goal = null; player.goalTarget = null; player.busy = 0; }
       else if (player.goal) {
         vel.subVectors(player.goal, player.pos).setY(0);
-        const stop = player.goalTarget ? targetRadius(player.goalTarget) * 0.55 : riding ? 1 : 0.12;
-        if (vel.length() <= stop) {
+        const stop = player.goalTarget ? targetRadius(player.goalTarget) * 0.55 : riding ? 1 : 0.12, far = vel.length(), r = route.current;
+        if (r.goal !== player.goal) { r.goal = player.goal; r.path = routeTo(player.goal.x, player.goal.z); r.stuck = 0; }
+        while (r.path.length > 1 && (Math.hypot(r.path[0][0] - player.pos.x, r.path[0][1] - player.pos.z) < (riding ? 1.4 : 0.25)
+          || (riding && clearLine([player.pos.x, player.pos.z], r.path[1], currentSolids(), BODY_RADIUS + 0.1)))) r.path.shift();
+        const [wx, wz] = r.path[0] ?? [player.goal.x, player.goal.z];
+        const ended = r.path.length <= 1 && Math.hypot(wx - player.pos.x, wz - player.pos.z) < (riding ? 1 : 0.15);
+        if (far <= stop || ended || r.stuck > 1) {
           const t = player.goalTarget;
           player.goal = null; player.goalTarget = null; vel.set(0, 0, 0);
-          if (t) useGameStore.getState().interact(t);
-        }
+          if (t && far <= targetRadius(t)) useGameStore.getState().interact(t);
+        } else vel.set(wx - player.pos.x, 0, wz - player.pos.z);
       }
       if (player.busy > 0) player.busy -= dt;
       const moving = canMove && vel.lengthSq() > 0;
@@ -269,8 +264,10 @@ export function Player() {
         const fx = player.pos.x, fz = player.pos.z, step = vel.length();
         player.pos.add(vel);
         resolveCollisions(player.pos);
+        const blocked = Math.hypot(player.pos.x - fx, player.pos.z - fz) < step * 0.4;
+        route.current.stuck = blocked ? route.current.stuck + dt : 0;
         // Bumping into something takes the speed off.
-        if (riding && Math.hypot(player.pos.x - fx, player.pos.z - fz) < step * 0.4) player.speed = Math.min(player.speed, 2.5);
+        if (riding && blocked) player.speed = Math.min(player.speed, 2.5);
       }
       const next: CharacterAnim = riding ? 'sit' : moving ? (sprint ? 'sprint' : 'walk') : player.busy > 0 ? 'interact-right' : 'idle';
       if (next !== animRef.current) { animRef.current = next; setAnim(next); }
@@ -291,12 +288,24 @@ export function Player() {
     // Ease back a little at speed on the okada so the road ahead is visible.
     speedZoom.current += ((riding && !inspect ? 1 + player.speed * 0.022 : 1) - speedZoom.current) * Math.min(1, dt * 2);
     view.pitchNow += (view.pitch - view.pitchNow) * (reducedMotion() ? 1 : 1 - Math.exp(-dt * 9));
-    const dist = 15.2 * view.zoom * fit * speedZoom.current, flat = Math.cos(view.pitchNow) * dist;
-    const focus = inspect ? view.inspectFocus : player.pos;
+    let dist = 15.2 * view.zoom * fit * speedZoom.current;
+    if (map) {
+      // Far enough back to see the whole place; on a tall phone, most of it, with the rest a swipe away.
+      const [cx, cz, w, d] = MAP_FRAME[s.place === 'port' ? 'port' : s.site ? 'farm' : 'world'], half = Math.tan((camera as PerspectiveCamera).fov * Math.PI / 360);
+      const deep = (d * Math.sin(view.pitchNow)) / (2 * half), wide = w / (2 * half * (size.width / Math.max(1, size.height)));
+      dist = Math.min(Math.max(deep, wide), deep * 1.6) * 1.12 * view.mapZoom;
+      view.mapUnits = (2 * dist * half) / size.height;
+      view.mapFocus.x = Math.max(cx - w / 2, Math.min(cx + w / 2, view.mapFocus.x)); view.mapFocus.z = Math.max(cz - d / 2, Math.min(cz + d / 2, view.mapFocus.z));
+    }
+    const flat = Math.cos(view.pitchNow) * dist;
+    const focus = map ? view.mapFocus : inspect ? view.inspectFocus : player.pos;
     camGoal.set(focus.x + sinY * flat, 0.8 + Math.sin(view.pitchNow) * dist, focus.z + cosY * flat);
-    camera.position.lerp(camGoal, 1 - Math.exp(-dt * (inspect ? 6 : riding ? 7 : 4)));
+    camera.position.lerp(camGoal, 1 - Math.exp(-dt * (map ? 5 : inspect ? 6 : riding ? 7 : 4)));
+    // Ease what the camera looks at too, so opening and closing the map swoops instead of snapping round.
     look.set(focus.x, 0.8, focus.z);
-    camera.lookAt(look);
+    gaze.lerp(look, map || swoop.current > 0 ? 1 - Math.exp(-dt * 7) : 1);
+    swoop.current = map ? 1 : swoop.current - dt;
+    camera.lookAt(gaze);
   });
 
   const profile = useGameStore(s => s.profile);
@@ -386,7 +395,7 @@ function RaceGates() {
 const WORKER_VARIANTS = ['male-a', 'female-b', 'male-d', 'female-f', 'male-b', 'female-e'];
 
 /** Hired hands wander between beds and the shed, pausing to work. Purely visual. */
-function Worker({ index }: { index: number }) {
+function Worker({ index, team }: { index: number; team: number }) {
   const ref = useRef<Group>(null);
   const [anim, setAnim] = useState<CharacterAnim>('walk');
   const [carrying, setCarrying] = useState(false);
@@ -395,12 +404,19 @@ function Worker({ index }: { index: number }) {
   const state = useRef({
     goal: new Vector3(),
     wait: index * 0.8,
+    /** The last "go and harvest" call answered, and the beds still to visit for it. */
+    running: false, call: 0, queue: [] as number[],
     /** Processing hands alternate: wash at the trough, then carry the basket to a rack and spread it. */
     stage: 0,
     pos: new Vector3(isProcessing ? STATIONS.shed.pos[0] + index : -2 + index, 0, isProcessing ? STATIONS.shed.pos[2] + 2 : -6),
   });
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05), st = state.current;
+    const fx = useGameStore.getState().fx;
+    if (!isProcessing && fx?.kind === 'crew' && fx.at !== st.call) {
+      st.call = fx.at; st.wait = 0.01 + index * 0.12;
+      st.queue = (fx.plots ?? []).filter((_, i) => i % team === index % team).slice(0, 4);
+    }
     if (st.wait > 0) {
       st.wait -= dt;
       if (st.wait <= 0) {
@@ -416,26 +432,28 @@ function Worker({ index }: { index: number }) {
           const plots = all.filter(p => p.compound === site);
           const pool = plots.some(p => p.status !== 'empty') ? plots.filter(p => p.status !== 'empty') : plots;
           const p = pool[Math.floor(Math.random() * pool.length)];
-          const [x, , z] = Math.random() < 0.1 && !site ? STATIONS.shed.pos : plotPosition(p.x, p.z);
+          const called = st.queue.length ? all[st.queue.shift()!] : null;
+          st.running = !!called;
+          const [x, , z] = called ? plotPosition(called.x, called.z) : Math.random() < 0.1 && !site ? STATIONS.shed.pos : plotPosition(p.x, p.z);
           st.goal.set(x + (Math.random() - 0.5) * 1.4, 0, z + 0.95);
         }
-        setAnim('walk');
+        setAnim(st.running ? 'sprint' : 'walk');
       }
     } else {
       const d = new Vector3().subVectors(st.goal, st.pos).setY(0);
       if (d.length() < 0.15) {
-        st.wait = 3 + Math.random() * 4;
+        st.wait = st.running ? 1.3 : 3 + Math.random() * 4;
         if (isProcessing) { st.stage = 1 - st.stage; setCarrying(false); setAnim(st.stage === 1 ? 'pick-up' : 'interact-right'); }
-        else setAnim(Math.random() < 0.5 ? 'interact-right' : 'pick-up');
+        else setAnim(!st.running && Math.random() < 0.5 ? 'interact-right' : 'pick-up');
       } else {
-        d.normalize().multiplyScalar(2.2 * dt);
+        d.normalize().multiplyScalar((st.running ? 5.5 : 2.2) * dt);
         st.pos.add(d);
         if (ref.current) ref.current.rotation.y = Math.atan2(d.x, d.z);
       }
     }
     ref.current?.position.copy(st.pos);
   });
-  const isWorking = anim !== 'walk';
+  const isWorking = anim !== 'walk' && anim !== 'sprint';
   const wateringCan = !isProcessing && index % 2 === 1;
   const toolModel: ModelId | null = isProcessing ? null : wateringCan ? null : 'hoe';
 
@@ -465,8 +483,12 @@ function Worker({ index }: { index: number }) {
 }
 
 function Workers() {
-  const count = useGameStore(s => Math.min(6, s.workers));
-  return <>{Array.from({ length: count }, (_, i) => <Worker key={i} index={i} />)}</>;
+  const hired = useGameStore(s => Math.min(6, s.workers)), sent = useGameStore(s => (s.fx?.kind === 'crew' ? s.fx.at : 0));
+  // Someone always turns up when a harvest crew is called: day labourers make up the numbers, then go home.
+  const [day, setDay] = useState(false);
+  useEffect(() => { if (!sent) return; setDay(true); const t = setTimeout(() => setDay(false), 16_000); return () => clearTimeout(t); }, [sent]);
+  const count = day ? Math.max(3, hired) : hired;
+  return <>{Array.from({ length: count }, (_, i) => <Worker key={i} index={i} team={count} />)}</>;
 }
 
 type Road = 'main' | 'north' | 'east';

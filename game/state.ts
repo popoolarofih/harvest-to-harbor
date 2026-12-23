@@ -104,6 +104,7 @@ export function initialState(seed = 20261010): GameState {
     },
     stock: { local: 0, improved: 0, certified: 0, soybean: 0, fertilizer: 0, compost: 0 },
     opSeq: 1,
+    crewShift: { day: 0, beds: 0 },
     workers: 0,
     crew: [],
     candidates: generateInitialCandidates(rng),
@@ -161,6 +162,7 @@ export const hasEvent = (s: GameState, kind: GameState['events'][number]['kind']
 export const formatKg = (kg: number) => `${(kg < 20 ? Math.round(kg * 10) / 10 : Math.round(kg)).toLocaleString()} kg`;
 export const pumpCost = (s: GameState, litres: number) => (s.upgrades.solarPump ? 0 : Math.round(Math.ceil(litres / LITRES_PER_FUEL_LITRE) * fuelPrice(s)));
 export const fuelPrice = (s: GameState) => FUEL_PRICE * (hasEvent(s, 'fuelSpike')?.magnitude ?? 1);
+export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 export const availableWorkers = (s: GameState) => Math.floor(s.workers * (hasEvent(s, 'workerShortage')?.magnitude ?? 1));
 export const maxEnergy = (s: GameState) => BASE_ENERGY + availableWorkers(s) * WORKER_ENERGY + calculateCrewPerks(s.crew ?? []).extraEnergy + estateEnergy(s.estate?.owned ?? []);
 

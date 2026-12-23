@@ -179,7 +179,6 @@ export default function TradePanel() {
   const done = s.shipments.filter(sh => sh.stage === 'paid').slice(-5).reverse();
   const boardLock = !isUnlocked(s, 'forwardContracts') && !s.flags.exportUnlocked;
   return <>
-    <div className="eyebrow">Trade · contracts & logistics</div>
     <h2>Buyers, contracts and shipments</h2>
     <div className="modal-row"><span>Exchange rate</span><b>₦{Math.round(s.fxRate).toLocaleString()} / $</b></div>
 

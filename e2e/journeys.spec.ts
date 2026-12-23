@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { busyFarm } from '../game/fixtures';
 import { serializeSave } from '../game/save';
-import { advanceDay } from '../game/simulation';
+import { advanceDay, initialState } from '../game/simulation';
 
 // Critical journeys through the real UI of the production build. Each test gets a fresh browser
 // context, so localStorage starts empty unless the test seeds it.
@@ -19,6 +19,14 @@ async function startSeason(page: Page, tutorial: boolean) {
   await button(page, 'Skip intro').click();
   await button(page, tutorial ? /Start with a short tutorial/ : /Skip the tutorial/).click();
   await button(page, 'Got it').click();
+}
+
+/** Opens a section from the dock; the less used ones are under More. */
+async function openSection(page: Page, name: string) {
+  const dock = page.getByRole('navigation', { name: 'Sections' });
+  if (['Storage', 'Market', 'Trade'].includes(name)) return dock.getByRole('button', { name }).click();
+  await dock.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More sections' }).getByRole('button', { name }).click();
 }
 
 async function endDay(page: Page) {
@@ -56,7 +64,7 @@ test('first-time player: title, story intro, tutorial, autosave', async ({ page 
   for (let i = 0; i < 4; i++) await button(page, 'Skip step').click();
   await expect(tutorialCard(page)).toContainText('End the day');
   await expect(page.locator('[data-tut=end-day]')).toHaveCSS('box-shadow', /22, 163, 74/);
-  await button(page, 'Storage').first().click(); // not the requested action
+  await openSection(page, 'Storage'); // not the requested action
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(tutorialCard(page)).toContainText('End the day');
   await endDay(page);
@@ -77,7 +85,7 @@ test('an unfinished tutorial resumes after a reload, and can be replayed from th
 
   await button(page, 'End tutorial').click();
   await expect(tutorialCard(page)).toHaveCount(0);
-  await button(page, 'Journal').click();
+  await openSection(page, 'Journal');
   await button(page, /Replay tutorial/).click();
   await expect(tutorialCard(page)).toContainText('1 of 9');
 });
@@ -86,8 +94,8 @@ test('skipping the tutorial leaves the full game available', async ({ page }) =>
   await startSeason(page, false);
   await expect(tutorialCard(page)).toHaveCount(0);
   await expect(page.locator('.mission.campaign')).toContainText('The land');
-  for (const tab of ['Storage', 'Market', 'Trade', 'Business', 'Journal']) {
-    await page.locator('nav.bottom').getByRole('button', { name: tab }).click();
+  for (const tab of ['Storage', 'Market', 'Trade', 'Business', 'Estate', 'Explore', 'Journal']) {
+    await openSection(page, tab);
     await expect(page.locator('.modal')).toBeVisible();
     await page.getByRole('button', { name: 'Close' }).click();
   }
@@ -189,7 +197,7 @@ test('reloading mid-contract, mid-shipment, mid-drying and mid-loan restores eve
 
   // The browser's next day is exactly the simulation's next day.
   await button(page, /Continue Farming/).click();
-  await page.locator('nav.bottom').getByRole('button', { name: 'Trade' }).click();
+  await openSection(page, 'Trade');
   await expect(page.locator('.modal')).toContainText(/Lagos|London|road|port|sea/i);
   await page.getByRole('button', { name: 'Close' }).click();
   await endDay(page);
@@ -198,6 +206,89 @@ test('reloading mid-contract, mid-shipment, mid-drying and mid-loan restores eve
   const played = (await savedGame(page)).game;
   for (const k of ['day', 'cash', 'finance', 'loans', 'shipments', 'contracts', 'dryingJobs', 'weather', 'rng'] as const) expect(played[k], k).toEqual(next[k]);
 });
+
+/** A farm with three beds ready and no staff, so day labourers have to come. */
+async function continueReadyFarm(page: Page) {
+  const s = initialState(5);
+  const farm = { ...s, story: null, cash: 400_000, plots: s.plots.map(p => (p.id < 3 ? { ...p, status: 'ready' as const, seed: 'improved' as const, crop: 'ginger' as const, growth: 100, germinated: true, stand: 0.9, health: 95 } : p)) };
+  const raw = serializeSave(farm, { reportSeenDay: farm.day, tutorial: { status: 'skipped', step: 0 } });
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [SAVE_KEY, raw]);
+  await page.goto('/');
+  await button(page, /Continue Farming/).click();
+}
+
+test('workers can be sent to harvest every ready bed, for a price shown first', async ({ page }) => {
+  await continueReadyFarm(page);
+  const send = button(page, /^Send workers \(3\)/);
+  await expect(send).toContainText('₦4,500');
+  await send.click();
+  await expect(send).toHaveCount(0);
+  await expect.poll(async () => (await savedGame(page)).game.cash).toBe(395_500);
+  const { game } = await savedGame(page);
+  expect(game.plots.filter((p: { status: string }) => p.status === 'ready')).toHaveLength(0);
+  expect(game.batches.length).toBeGreaterThan(0);
+  expect(game.energy).toBe(100);
+});
+
+test('soya has its own place in Storage: buy the press there, process the beans, find the buyers', async ({ page }) => {
+  const s = initialState(5);
+  const beans = { id: 900, product: 'soybean' as const, kg: 200, quality: 85, moisture: 11, createdDay: 1, soiled: false };
+  const raw = serializeSave({ ...s, story: null, level: 12, cash: 900_000, batches: [beans], nextId: 901 }, { reportSeenDay: s.day, tutorial: { status: 'skipped', step: 0 } });
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [SAVE_KEY, raw]);
+  await page.goto('/');
+  await button(page, /Continue Farming/).click();
+  await openSection(page, 'Storage');
+  await button(page, /Soya$/).click();
+  await button(page, /Buy oil press/).click();
+  await button(page, /Process 200 kg of soybeans/).click();
+  // The inspection report opens on the new oil.
+  await expect.poll(async () => (await savedGame(page)).game.batches.map((b: { product: string }) => b.product)).toEqual(['soyOil', 'soyCake']);
+  await expect(page.locator('.panel-modal')).toContainText('Jos poultry feed mill');
+});
+
+test('the map shows the whole world, and a pin walks the farmer there', async ({ page }) => {
+  await continueReadyFarm(page);
+  await button(page, 'Map').click();
+  await expect(button(page, 'End day')).toHaveCount(0);
+  await button(page, 'Places').click();
+  await expect(page.locator('.pin.person')).toHaveCount(0);
+  await button(page, 'People').click();
+  // Pins glide while the camera settles, so press them without waiting for a standstill.
+  await button(page, 'Hauwa').dispatchEvent('click');
+  const sheet = page.getByRole('region', { name: 'Hauwa' });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: /^Walk there/ }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(button(page, 'End day')).toBeVisible();
+  // Arriving opens the conversation, as if the player had walked up and pressed E.
+  await expect(page.locator('.side-card')).toContainText('Hauwa', { timeout: 60_000 });
+});
+
+for (const [name, width, height] of [['small phone', 360, 640], ['phone on its side', 844, 390], ['tablet', 820, 1180]] as const) {
+  test(`every control stays on screen: ${name}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await continueReadyFarm(page);
+    const offScreen = () => page.locator('.hud :is(.status, .objective, .here, .dock, .cam, .panel-modal, .pop, .place-sheet)').evaluateAll(els => els.flatMap(e => {
+      const r = e.getBoundingClientRect();
+      return r.width && (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) ? [`${e.className} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`] : [];
+    }));
+    await expect(button(page, 'End day')).toBeVisible();
+    expect(await offScreen()).toEqual([]);
+    for (const section of ['Storage', 'Business']) {
+      await openSection(page, section);
+      await expect(page.locator('.panel-modal')).toBeVisible();
+      await expect.poll(offScreen).toEqual([]);
+      await button(page, 'Close panel').tap();
+    }
+    await button(page, 'Map').tap();
+    await button(page, 'Warehouse').dispatchEvent('click');
+    await expect(page.locator('.place-sheet')).toBeVisible();
+    await expect.poll(offScreen).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await context.close();
+  });
+}
 
 test('mobile: touch hints, tutorial and HUD fit a phone screen', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

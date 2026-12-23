@@ -1,11 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { CRANE_LIFTS, PEOPLE, RACE_TIMES, RELICS, cranePay, expedition, money, person, plotsAt } from '../../game/simulation';
+import { CRANE_LIFTS, RACE_TIMES, RELICS, cranePay, expedition, money, person } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
-import {
-  BUILDINGS, EAST_ROAD_X, FARM_BOUNDS, HOUSES, POOL, RACE_CHECKPOINTS, ROADS, STATIONS, STREAM_Z, personPlace, personSpot, plotPosition,
-} from '../world/layout';
-import { player, view } from '../world/playerState';
+import { RACE_CHECKPOINTS } from '../world/layout';
 import { cancelRace, raceClock, useRace } from '../world/race';
 
 /** A story played out in three scenes. It can't be closed half-way: the choices are the game. */
@@ -119,49 +116,4 @@ function CraneShift() {
       </div>
     </div>
   );
-}
-
-const MAP = 168, SCALE = MAP / 78;
-/** North-up map around the player, redrawn about 12 times a second straight onto a canvas. */
-export function Minimap() {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const el = canvas.current, ctx = el?.getContext('2d');
-    if (!el || !ctx) return;
-    el.width = el.height = MAP * 2;
-    const draw = () => {
-      const s = useGameStore.getState(), port = s.place === 'port', home = !s.site && !port;
-      const px = player.pos.x, pz = player.pos.z, X = (x: number) => MAP / 2 + (x - px) * SCALE, Z = (z: number) => MAP / 2 + (z - pz) * SCALE;
-      const rect = (x: number, z: number, w: number, d: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(X(x - w / 2), Z(z - d / 2), w * SCALE, d * SCALE); };
-      const dot = (x: number, z: number, r: number, c: string) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(X(x), Z(z), r, 0, 7); ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#fff'; ctx.stroke(); };
-      ctx.setTransform(2, 0, 0, 2, 0, 0);
-      if (port) {
-        ctx.fillStyle = '#4b8fa8'; ctx.fillRect(0, 0, MAP, MAP); rect(0, 40, 200, 94.8, '#bdb6a6'); rect(0, -14, 48, 7, '#1d3247');
-        rect(-15.5, -1, 5, 5, '#d9541e'); rect(15.5, -2, 5, 5, '#d9541e'); rect(14, 7.4, 5, 3, '#2f6b8a');
-        dot(STATIONS.portBus.pos[0], STATIONS.portBus.pos[2], 4, '#e8b400');
-      } else {
-        ctx.fillStyle = '#8fb35a'; ctx.fillRect(0, 0, MAP, MAP);
-        rect(0, STREAM_Z, 240, 2.4, '#4b9fb0');
-        const F = FARM_BOUNDS; rect((F.minX + F.maxX) / 2, (F.minZ + F.maxZ) / 2, F.maxX - F.minX, F.maxZ - F.minZ, '#a9c777');
-        for (const r of ROADS) rect((r.from[0] + r.to[0]) / 2, (r.from[1] + r.to[1]) / 2, Math.max(r.width, Math.abs(r.to[0] - r.from[0])), Math.max(r.width, Math.abs(r.to[1] - r.from[1])), '#c98a5e');
-        for (const x of [0, EAST_ROAD_X]) rect(x, STREAM_Z, 2.4, 3, '#8b6340');
-        for (const p of plotsAt(s.plots, s.site)) { const [x, , z] = plotPosition(p.x, p.z); rect(x, z, 1.8, 1.8, p.status === 'ready' ? '#f2c230' : p.status === 'growing' ? '#2f7a34' : '#7a5638'); }
-        if (home) {
-          for (const b of Object.values(BUILDINGS)) rect(b.pos[0], b.pos[2], b.size[0], b.size[1], '#8d4a33');
-          for (const h of HOUSES) rect(h.pos[0], h.pos[1], 3.4, 3, '#a0563a');
-          ctx.fillStyle = '#4b9fb0'; ctx.beginPath(); ctx.arc(X(POOL.x), Z(POOL.z), POOL.r * SCALE, 0, 7); ctx.fill();
-          dot(STATIONS.bus.pos[0], STATIONS.bus.pos[2], 4, '#e8b400');
-        }
-      }
-      if (!s.site) for (const id of PEOPLE) if ((personPlace(id) === 'port') === port) { const [x, , z] = personSpot(id).pos; dot(x, z, 3.2, '#c2347a'); }
-      const race = useRace.getState();
-      if (race.phase !== 'idle') { const c = RACE_CHECKPOINTS[race.next]; if (c) dot(Math.max(px - 36, Math.min(px + 36, c[0])), Math.max(pz - 36, Math.min(pz + 36, c[1])), 6, '#ffb400'); }
-      ctx.save(); ctx.translate(MAP / 2, MAP / 2); ctx.rotate(Math.PI - player.heading);
-      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fillStyle = '#0b5a34'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore();
-    };
-    draw();
-    const t = setInterval(draw, 80);
-    return () => clearInterval(t);
-  }, []);
-  return <div className="minimap" aria-hidden={view.mode === 'inspect'}><canvas ref={canvas} role="img" aria-label="Map of the area around you: people are pink, the bus is yellow" /><span>N</span></div>;
 }

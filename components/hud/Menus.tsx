@@ -215,11 +215,11 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
           </section>
           <section>
             <h4>💰 Sell and export</h4>
-            <p>Grade (Premium, A, B, C) sets the price. Compare buyers in Storage, sign contracts in Trade, and ship export orders through Lagos. Late or failed deliveries cost money and reputation.</p>
+            <p>Grade (Premium, A, B, C) sets the price. Compare buyers in Storage (soya has its own tab there), sign contracts in Trade, and ship export orders through Lagos. Late or failed deliveries cost money and reputation.</p>
           </section>
           <section>
             <h4>👷 Your crew</h4>
-            <p>Hire workers in <b>Business → Crew</b>. Field workers <b>harvest ready beds automatically</b> each morning, and can also plant, water, treat and fertilize for you. Processing workers cover racks in rain, bag dry ginger and run the mill.</p>
+            <p>Hire workers in <b>Business → Crew</b>. Field workers <b>harvest ready beds automatically</b> each morning, or straight away with <b>Send workers</b>. With no staff, day labourers come for a fee. Your crew can also plant, water, treat and fertilize for you. Processing workers cover racks in rain, bag dry ginger and run the mill.</p>
           </section>
           <section>
             <h4>🌍 Grow the business</h4>
@@ -231,7 +231,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
           </section>
           <section>
             <h4>🧭 Explore</h4>
-            <p>Leave by the main gate or the back gate. Talk to people every day to become friends, join their expeditions, race Tunde, find hidden relics, and take the bus to the port in Lagos. The <b>Explore</b> tab says where everyone is.</p>
+            <p>Leave by the main gate or the back gate. Talk to people every day to become friends, join their expeditions, race Tunde, find hidden relics, and take the bus to the port in Lagos. Open the <b>Map</b> to see the whole area and click a pin to walk there.</p>
           </section>
           <section>
             <h4>🏡 Your estate</h4>
@@ -243,7 +243,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
           </section>
           <section>
             <h4>🎨 Personalization</h4>
-            <p>Customize your farmer&apos;s name, outfit, skin tone, entrance signboard, and export packaging brand by clicking your farm name in the top bar, clicking the entrance signboard, or via the ☰ menu.</p>
+            <p>Customize your farmer&apos;s name, outfit, skin tone, entrance signboard, and export packaging brand by clicking the round badge in the top bar, clicking the entrance signboard, or via the ☰ menu.</p>
           </section>
         </div>
       </div>

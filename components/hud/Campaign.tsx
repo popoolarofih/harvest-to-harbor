@@ -2,7 +2,7 @@
 import { NPCS, currentMission, money } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 
-/** The active "Farm to Fortune" mission, shown in the side panel. */
+/** The active "Farm to Fortune" mission, shown under the top bar. */
 export function MissionCard() {
   const s = useGameStore();
   const m = currentMission(s);

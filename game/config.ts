@@ -52,6 +52,8 @@ export const INSURANCE_COVER = 0.7;
 export const PLOTS_PER_FIELD_WORKER = 8;
 /** Ready beds one field worker lifts each morning by hand. A mechanical digger triples it. */
 export const HARVEST_BEDS_PER_WORKER = 6;
+/** Paid per bed to people hired for the day when your own crew is busy, or you have none. */
+export const CASUAL_HARVEST_COST = 1_500;
 /** Daily labour points per field worker. Ops cost their ENERGY value: 8 ridged plantings (6 + 2) per worker. */
 export const FIELD_LABOUR_POINTS = PLOTS_PER_FIELD_WORKER * (6 + 2);
 /** Dried kg one processing worker can feed through the factory mill per day. */

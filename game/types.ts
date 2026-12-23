@@ -450,6 +450,8 @@ export interface GameState {
   stock: Stock;
   /** Increments on every bulk operation so a stale or double-clicked preview can't run twice. */
   opSeq: number;
+  /** Beds the hired crew has already lifted on `day`. */
+  crewShift: { day: number; beds: number };
   workers: number;
   crew: WorkerProfile[];
   candidates: WorkerCandidate[];

@@ -111,7 +111,7 @@ function Crops() {
   );
 }
 
-const FX_COLORS: Record<Fx['kind'], string | null> = { water: '#6fb7e8', fertilize: '#f2f0e6', treat: '#9be07a', prepare: '#7a5a3a', harvest: '#6b4a2c', plant: '#7a5a3a', inspect: null, pump: null, process: null, grind: null, press: null, distil: null, ship: null };
+const FX_COLORS: Record<Fx['kind'], string | null> = { water: '#6fb7e8', fertilize: '#f2f0e6', treat: '#9be07a', prepare: '#7a5a3a', harvest: '#6b4a2c', plant: '#7a5a3a', inspect: null, pump: null, process: null, grind: null, press: null, distil: null, ship: null, crew: null };
 const FX_COUNT = 24;
 
 /** A short particle burst over a plot when the player works it. */

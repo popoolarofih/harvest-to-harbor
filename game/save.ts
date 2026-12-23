@@ -265,6 +265,7 @@ export function parseSave(raw: string | null, migrations: Record<number, Migrati
     }
     g.stock = { local: 0, improved: 0, certified: 0, soybean: 0, fertilizer: 0, compost: 0, ...((g.stock as Json) || {}) };
     g.opSeq = typeof g.opSeq === 'number' ? g.opSeq : 1;
+    if (kindOf(g.crewShift) !== 'object') g.crewShift = { day: 0, beds: 0 };
     if (!Array.isArray(g.crew)) g.crew = [];
     if (!Array.isArray(g.candidates)) g.candidates = [];
     if (!Array.isArray(g.ledger)) g.ledger = [];

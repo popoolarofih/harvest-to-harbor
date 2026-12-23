@@ -10,11 +10,12 @@ import { Equipment, Farmhouse, FarmSignboard, Outpost, ProcessingShed, Warehouse
 import Estate from './world/Estate';
 import Field from './world/Field';
 import { TutorialBeacon, WorldPrompt } from './world/Guides';
+import MapProjector from './world/MapProjector';
 import Nature from './world/Nature';
 import Port from './world/Port';
 import Village from './world/Village';
 import Weather from './world/Weather';
-import { view, walkTo } from './world/playerState';
+import { walkTo } from './world/playerState';
 import { useAutoQuality, useQuality } from './world/quality';
 import { useGameStore } from '../stores/gameStore';
 
@@ -26,7 +27,6 @@ function WalkPlane() {
       position={[0, 0.005, 0]}
       onClick={e => {
         e.stopPropagation();
-        if (view.mode === 'inspect') return;
         walkTo(e.point);
       }}
     >
@@ -75,6 +75,7 @@ export default function FarmScene() {
       <Suspense fallback={null}><Actors /></Suspense>
       <TutorialBeacon />
       <WorldPrompt />
+      <MapProjector />
       <WalkPlane />
       <Effects />
     </Canvas>

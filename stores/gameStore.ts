@@ -13,7 +13,7 @@ export type Place = 'farm' | 'port';
 /** Something in the world the player can walk up to and use. */
 export type Target = { kind: 'plot'; id: number } | { kind: 'station'; id: StationId } | { kind: 'npc'; id: sim.PersonId };
 /** A short-lived visual cue for the 3D scene (splash, pump jet, harvest...). */
-export interface Fx { kind: 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'press' | 'distil' | 'ship'; plot?: number; at: number }
+export interface Fx { kind: 'water' | 'fertilize' | 'treat' | 'harvest' | 'pump' | 'prepare' | 'plant' | 'inspect' | 'process' | 'grind' | 'press' | 'distil' | 'ship' | 'crew'; plot?: number; /** Beds the crew was sent to. */ plots?: number[]; at: number }
 
 interface UiState {
   selectedPlot: number | null;
@@ -47,6 +47,8 @@ interface Actions {
   treat: (id: number) => void;
   gapFill: (id: number) => void;
   harvest: (id: number) => void;
+  /** Have workers (and day labourers, if needed) lift these ready beds now. */
+  sendCrew: (ids: number[]) => void;
   advance: () => void;
   /** End days until something needs the player. */
   rest: () => void;
@@ -137,7 +139,7 @@ export const useGameStore = create<Store>((set, get) => {
   // Every action is followed by a campaign check, so missions react to whatever the player just did.
   const apply = (fn: (s: GameState) => GameState) => set(s => sim.checkCampaign(fn(s)));
   /** Applies an action and emits an fx cue only if it actually did something (energy or cash changed). */
-  const act = (kind: Fx['kind'], fn: (s: GameState) => GameState, plot?: number) => set(s => {
+  const act = (kind: Exclude<Fx['kind'], 'crew'>, fn: (s: GameState) => GameState, plot?: number) => set(s => {
     const next = sim.checkCampaign(fn(s));
     const changed = next.energy !== s.energy || next.cash !== s.cash || next.water !== s.water;
     if (changed) playAction(kind);
@@ -158,6 +160,12 @@ export const useGameStore = create<Store>((set, get) => {
     inspect: id => act('inspect', s => sim.inspectPlot(s, id), id),
     treat: id => act('treat', s => sim.treatPlot(s, id), id),
     gapFill: id => act('plant', s => sim.gapFillPlot(s, id), id),
+    sendCrew: ids => set(s => {
+      const plan = sim.planHarvest(s, ids), next = sim.checkCampaign(sim.sendHarvestCrew(s, ids));
+      if (next.plots === s.plots) return next;
+      playAction('harvest');
+      return { ...next, fx: { kind: 'crew', plots: plan.ids, at: performance.now() } };
+    }),
     harvest: id => act('harvest', s => sim.harvestPlot(s, id), id),
     advance: () => apply(sim.advanceDay),
     rest: () => apply(sim.restUntilNeeded),

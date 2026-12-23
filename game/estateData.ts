@@ -25,7 +25,7 @@ export const ESTATE_GROUPS: Record<EstateGroup, { label: string; blurb: string }
 };
 
 export const ESTATE_ITEMS: EstateItem[] = [
-  { id: 'okada', group: 'comfort', label: 'Your own okada', icon: '🏍️', cost: 180_000, minLevel: 1, blurb: 'Press F (or the 🏍️ button) to ride: more than twice your running speed.' },
+  { id: 'okada', group: 'comfort', label: 'Your own okada', icon: '🏍️', cost: 180_000, minLevel: 1, blurb: 'Press F, or use the ⋯ button, to ride: more than twice your running speed.' },
   { id: 'garden', group: 'comfort', label: 'Flower garden', icon: '🌺', cost: 60_000, minLevel: 1, energy: 3, blurb: 'Hibiscus beds around the farmhouse. Good for the soul: +3 energy a day.' },
   { id: 'lights', group: 'comfort', label: 'Solar compound lights', icon: '💡', cost: 140_000, minLevel: 3, energy: 4, blurb: 'Lamp posts that glow from dusk. Safer evenings: +4 energy a day.' },
   { id: 'villa', group: 'comfort', label: 'Family villa', icon: '🏡', cost: 2_200_000, minLevel: 8, energy: 20, reputation: 4, blurb: 'A proper two-storey home on the homestead. +20 energy a day.' },
