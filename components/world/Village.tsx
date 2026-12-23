@@ -2,16 +2,20 @@
 import { Billboard, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { AdditiveBlending, Vector3, type Group, type Mesh } from 'three';
+import { AdditiveBlending, type Group, type Mesh } from 'three';
 import { useGameStore } from '../../stores/gameStore';
 
 import { BlockBuilding, Halo } from './Buildings';
 import Text from './Label';
 import { BAOBAB, FOLK_SPOTS, HOUSES, RACE_START, RELIC_SPOTS, ROAD_X } from './layout';
-import { Character, Model, type CharacterAnim } from './models';
+import { hatFor } from './Accessories';
+import { Model } from './models';
+import { Routine, type Step } from './People';
+import { Elders } from './Staff';
 import { player } from './playerState';
 import { bumps, emojiTexture, glowTexture, grain } from './textures';
 import { RELICS } from '../../game/simulation';
+import Pieces from './Pieces';
 
 type V3 = [number, number, number];
 const Box = ({ at, size, color, rot }: { at: V3; size: V3; color: string; rot?: V3 }) => <mesh position={at} rotation={rot} castShadow receiveShadow><boxGeometry args={size} /><meshStandardMaterial color={color} map={grain(1, 0.3)} roughness={0.9} /></mesh>;
@@ -33,6 +37,7 @@ function Baobab() {
       ))}
       {/* Benches in the shade: the village parliament. */}
       {[0.7, 2.5].map(a => <Box key={a} at={[Math.cos(a) * 1.9, 0.3, Math.sin(a) * 1.9]} size={[1.3, 0.12, 0.35]} rot={[0, -a + Math.PI / 2, 0]} color="#8a6238" />)}
+      <Elders />
     </group>
   );
 }
@@ -164,26 +169,16 @@ function TitiPot() {
   );
 }
 
-const ROUTES: { variant: string; tone: number; speed: number; path: [number, number][] }[] = [
-  { variant: 'female-a', tone: 1, speed: 1.4, path: [[-15, -8.6], [-30, -8.8], [-30, -14], [-19, -14.8]] },
-  { variant: 'male-e', tone: 4, speed: 1.7, path: [[-14.4, -20], [-14.4, 5.6], [-19, -0.4], [-26, 0.4]] },
-  { variant: 'female-e', tone: 2, speed: 1.3, path: [[-27, -7.4], [-17, -7.2], [-14.6, -14], [-26.6, -13]] },
-  { variant: 'male-c', tone: 0, speed: 1.5, path: [[1.6, -33.2], [18, -33.4], [21, -36.6], [2, -35]] },
+const SCARF = hatFor({ hat: 'scarf', hatColor: '#c8752f' }), HIJAB = hatFor({ hat: 'hijab', hatColor: '#4a6b8f' }), FILA = hatFor({ hat: 'fila', hatColor: '#8a2f4a' });
+/** Villagers on their daily rounds: loads to carry, calls to make, people to greet. */
+const ROUTES: { variant: string; tone: number; pace: number; head?: ReturnType<typeof hatFor>; steps: Step[] }[] = [
+  { variant: 'female-a', tone: 1, pace: 1.4, head: SCARF, steps: [{ to: [-15, -8.6], face: 1.4, do: 'emote-yes', for: 3 }, { to: [-30, -8.8], do: 'walk', for: 0, load: 'fruit' }, { to: [-30, -14], face: 3, do: 'pick-up', for: 3, load: 'fruit' }, { to: [-19, -14.8], face: 0.4, do: 'hips', for: 3 }] },
+  { variant: 'male-e', tone: 4, pace: 1.7, steps: [{ to: [-14.4, -20], face: 1.5, do: 'phone', for: 5, tool: 'phone' }, { to: [-14.4, 5.6], face: 2, do: 'idle', for: 3 }, { to: [-19, -0.4], do: 'walk', for: 0 }, { to: [-26, 0.4], face: 2.8, do: 'emote-yes', for: 5 }] },
+  { variant: 'female-e', tone: 2, pace: 1.3, head: HIJAB, steps: [{ to: [-27, -7.4], face: 1, do: 'sweep', for: 6, tool: 'broom' }, { to: [-17, -7.2], face: 0.6, do: 'wave', for: 2 }, { to: [-14.6, -14], do: 'walk', for: 0, load: 'basin' }, { to: [-26.6, -13], face: 3, do: 'pick-up', for: 3, load: 'basin' }] },
+  { variant: 'male-c', tone: 0, pace: 1.5, head: FILA, steps: [{ to: [1.6, -33.2], face: 1.5, do: 'photo', for: 4, tool: 'camera' }, { to: [18, -33.4], face: 2.4, do: 'point', for: 3 }, { to: [21, -36.6], face: 2.8, do: 'stretch', for: 4 }, { to: [2, -35], face: 0, do: 'write', for: 4, tool: 'clipboard' }] },
+  { variant: 'female-b', tone: 3, pace: 1.35, steps: [{ to: [-17.4, 1.9], face: 0.3, do: 'phone', for: 9, tool: 'phone' }, { to: [-16, 1.6], face: 0.2, do: 'idle', for: 6 }, { to: [-18.4, 0.6], face: 1.4, do: 'idle', for: 3 }] },
+  { variant: 'male-a', tone: 2, pace: 1.35, steps: [{ to: [-16.4, 0.6], face: -1.3, do: 'emote-yes', for: 6 }, { to: [-14.8, 1], face: -0.6, do: 'stretch', for: 3 }, { to: [-17, -0.4], face: 0, do: 'pick-up', for: 3, load: 'sack' }] },
 ];
-/** Villagers on their daily rounds. They stop to look when the player comes close. */
-function Villager({ variant, tone, speed, path }: (typeof ROUTES)[number]) {
-  const ref = useRef<Group>(null), leg = useRef(1), pos = useMemo(() => new Vector3(path[0][0], 0, path[0][1]), [path]), d = useMemo(() => new Vector3(), []);
-  useFrame((_, dt) => {
-    const g = ref.current; if (!g) return;
-    const near = pos.distanceTo(player.pos) < 1.8;
-    d.set(path[leg.current][0], 0, path[leg.current][1]).sub(pos);
-    if (d.length() < 0.2) leg.current = (leg.current + 1) % path.length;
-    else if (!near) { d.normalize(); pos.addScaledVector(d, speed * Math.min(dt, 0.05)); g.rotation.y = Math.atan2(d.x, d.z); }
-    g.position.copy(pos);
-  });
-  const anim: CharacterAnim = 'walk';
-  return <group ref={ref}><Character variant={variant} tone={tone} anim={anim} head={tone % 2 ? <group position={[0, 0.5, 0]}><mesh castShadow><cylinderGeometry args={[0.22, 0.14, 0.14, 16]} /><meshStandardMaterial color="#b98a4a" map={grain(2, 0.6)} /></mesh><mesh position={[0, 0.08, 0]} scale={[1, 0.5, 1]}><sphereGeometry args={[0.17, 12, 8]} /><meshStandardMaterial color="#d9803a" /></mesh></group> : undefined} /></group>;
-}
 
 /** Relics not yet found, glinting where they lie. Walk over one to pick it up. */
 export function Relics() {
@@ -206,14 +201,14 @@ function Relic({ id, icon, at }: { id: string; icon: string; at: [number, number
 
 export default function Village() {
   return (
-    <>
+    <Pieces>
       {HOUSES.map((h, i) => <group key={i} position={[h.pos[0], 0, h.pos[1]]} rotation={[0, h.rot, 0]}><BlockBuilding w={3.4} d={3} h={2.3} wall={h.wall} band={h.band} roof={['#8e4a35', undefined, '#7f8f86'][i]} /></group>)}
       <Baobab /><DigSite /><Camp /><Railway /><RaceArch /><TitiPot />
       <BusStop to="LAGOS · APAPA" />
       <JunctionSign />
-      {ROUTES.map((r, i) => <Villager key={i} {...r} />)}
+      {ROUTES.map((r, i) => <Routine key={i} {...r} from={i} />)}
       <Relics />
-    </>
+    </Pieces>
   );
 }
 

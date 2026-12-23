@@ -1,6 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import type { PersonId } from '../../game/simulation';
+import type { Hat } from '../../game/roster';
 
 // Hats and gear that make each person recognisable from across the yard. Drawn in the head bone's own space
 // (neck at 0, crown at about 0.38, head half-width 0.22), so they follow the animation.
@@ -50,6 +51,45 @@ export const HEADGEAR: Partial<Record<PersonId, ReactNode>> = {
   emeka: <HardHat c="#f2b01e" />,
   ibrahim: <Fila c="#f2efe4" c2="#2f6b4a" />,
 };
-export const WORKER_HATS = [<Brim key="a" c="#d8bd7c" band="#8a5a2a" wide={0.4} />, <Brim key="b" c="#caa964" band="#3f6b3a" wide={0.38} />];
-/** Bright yellow hats for port hands. */
+const Cap = ({ c }: { c: string }) => (
+  <group position={[0, 0.27, 0]}><mesh castShadow><sphereGeometry args={[0.24, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /><Mat c={c} /></mesh><mesh position={[0, 0.02, 0.27]}><boxGeometry args={[0.28, 0.02, 0.2]} /><Mat c={c} /></mesh></group>
+);
+/** Hijab: framed round the face and falling to the shoulders. */
+const Hijab = ({ c }: { c: string }) => (
+  <group>
+    <mesh position={[0, 0.2, -0.045]} scale={[1.02, 1.1, 1]} castShadow><sphereGeometry args={[0.236, 22, 16, Math.PI * 0.86, Math.PI * 1.28]} /><meshStandardMaterial color={c} roughness={0.85} side={2} /></mesh>
+    <mesh position={[0, 0.2, -0.035]} rotation={[-0.1, 0, 0]} scale={[1.04, 1.13, 1.06]} castShadow><sphereGeometry args={[0.24, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.4]} /><meshStandardMaterial color={c} roughness={0.85} side={2} /></mesh>
+    <mesh position={[0, -0.13, -0.02]} castShadow><cylinderGeometry args={[0.17, 0.31, 0.26, 22, 1, true]} /><meshStandardMaterial color={c} roughness={0.85} side={2} /></mesh>
+  </group>
+);
+/** A cotton scarf tied at the back. */
+const Scarf = ({ c }: { c: string }) => (
+  <group position={[0, 0.25, -0.015]}>
+    <mesh castShadow rotation={[-0.16, 0, 0]}><sphereGeometry args={[0.244, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><Mat c={c} /></mesh>
+    <mesh rotation={[Math.PI / 2 - 0.16, 0, 0]}><torusGeometry args={[0.236, 0.026, 8, 28]} /><Mat c={c} /></mesh>
+    <mesh position={[0, -0.02, -0.26]} scale={[1.1, 0.8, 0.7]} castShadow><sphereGeometry args={[0.07, 10, 8]} /><Mat c={c} /></mesh>
+    {[-1, 1].map(s => <mesh key={s} position={[s * 0.05, -0.13, -0.28]} rotation={[0.2, 0, s * 0.35]}><boxGeometry args={[0.06, 0.18, 0.015]} /><Mat c={c} /></mesh>)}
+  </group>
+);
+/** Malafa: the wide cone hat of northern herders and farmers, leather at the tip. */
+const Malafa = () => (
+  <group position={[0, 0.36, 0]}>
+    <mesh castShadow><coneGeometry args={[0.46, 0.26, 26, 1, true]} /><meshStandardMaterial color="#cda964" roughness={0.9} side={2} /></mesh>
+    <mesh position={[0, 0.115, 0]}><coneGeometry args={[0.09, 0.09, 16]} /><Mat c="#6b3a22" /></mesh>
+    <mesh position={[0, -0.115, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.45, 0.014, 6, 32]} /><Mat c="#6b3a22" /></mesh>
+  </group>
+);
+
+const hats = new Map<string, ReactNode>();
+/** What someone on the payroll wears on their head. Built once per kind and colour, so the body mesh is reused. */
+export function hatFor(look: { hat?: Hat; hatColor?: string }): ReactNode {
+  if (!look.hat) return undefined;
+  const key = `${look.hat}:${look.hatColor ?? ''}`, c = look.hatColor ?? '#d9762b';
+  if (!hats.has(key)) hats.set(key, {
+    brimTan: <Brim c="#d8bd7c" band="#8a5a2a" wide={0.4} />, brimGreen: <Brim c="#caa964" band="#3f6b3a" wide={0.38} />,
+    cap: <Cap c={c} />, fila: <Fila c={c} c2="#2f6b4a" />, hijab: <Hijab c={c} />, scarf: <Scarf c={c} />, hardhat: <HardHat c={c} />, malafa: <Malafa />,
+  }[look.hat]);
+  return hats.get(key);
+}
+/** White hard hats for port hands. */
 export const portHat = <HardHat c="#e8e4d8" />;

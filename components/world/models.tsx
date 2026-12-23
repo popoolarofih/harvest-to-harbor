@@ -1,9 +1,9 @@
 'use client';
 import { useGLTF } from '@react-three/drei';
 import { createPortal, useFrame, type ThreeElements } from '@react-three/fiber';
-import { useEffect, useMemo, type ReactNode } from 'react';
-import { Color, Mesh, MeshStandardMaterial, Skeleton, SkinnedMesh } from 'three';
-import { LOOKS, SKIN_TONES, applyPose, bodyGeometry, makeBones, poseFor, type CharacterAnim } from './body';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Color, Mesh, MeshStandardMaterial, Skeleton, SkinnedMesh, type Group, type Object3D } from 'three';
+import { LOOKS, SKIN_TONES, applyPose, bodyGeometry, makeBones, paceOf, poseFor, type CharacterAnim } from './body';
 
 // Kenney CC0 packs, see public/models/LICENSE.txt
 export const MODELS = {
@@ -54,8 +54,13 @@ const bodyMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0
 const HAT_SCALE = 0.75, HAT_Y = 0.095;
 let nextBeat = 0;
 
-/** A person. `head` is worn on the head bone, so it moves with the animation. */
-export function Character({ variant, tone = 0, anim = 'idle', head, ...props }: GroupProps & { variant: string; tone?: number; anim?: CharacterAnim; head?: ReactNode }) {
+/** Where a closed fist sits below the elbow. */
+const FIST: [number, number, number] = [0, -0.28, 0.01];
+/**
+ * A person. `head` is worn, `load` rides on top of the head, and `hold` / `holdL` sit in the right and left fist,
+ * so all of them move with the animation.
+ */
+export function Character({ variant, tone = 0, anim = 'idle', head, load, hold, holdL, ...props }: GroupProps & { variant: string; tone?: number; anim?: CharacterAnim; head?: ReactNode; load?: ReactNode; hold?: ReactNode; holdL?: ReactNode }) {
   const geometry = useMemo(() => bodyGeometry(variant, tone, !!head), [variant, tone, head]);
   const { mesh, bones } = useMemo(() => {
     const rig = makeBones(), m = new SkinnedMesh(geometry, bodyMaterial);
@@ -65,8 +70,35 @@ export function Character({ variant, tone = 0, anim = 'idle', head, ...props }: 
   }, [geometry]);
   useEffect(() => () => mesh.skeleton.dispose(), [mesh]);
   const beat = useMemo(() => (nextBeat += 1.7), []);
-  useFrame(({ clock }, dt) => applyPose(bones, poseFor(anim, clock.elapsedTime, beat), 1 - Math.exp(-Math.min(dt, 0.1) * 14)));
-  return <group {...props}><primitive object={mesh} />{head && createPortal(<group position={[0, HAT_Y, 0]} scale={HAT_SCALE}>{head}</group>, bones[2])}</group>;
+  useFrame(({ clock }, dt) => applyPose(bones, poseFor(anim, clock.elapsedTime, beat), 1 - Math.exp(-Math.min(dt, 0.1) * paceOf(anim))));
+  return <group {...props}>
+    <primitive object={mesh} />
+    {head && createPortal(<group position={[0, HAT_Y, 0]} scale={HAT_SCALE}>{head}</group>, bones[2])}
+    {load && createPortal(<group position={[0, 0.42, 0]}>{load}</group>, bones[2])}
+    {hold && createPortal(<group position={FIST}>{hold}</group>, bones[6])}
+    {holdL && createPortal(<group position={FIST}>{holdL}</group>, bones[4])}
+  </group>;
+}
+
+/** A vehicle whose wheels turn and whose body rides on its springs. `speed` is read every frame, in units a second. */
+export function RollingModel({ model, tint, scale = 1.4, speed, ...props }: Omit<GroupProps, 'scale'> & { model: ModelId; tint?: string; scale?: number; speed: () => number }) {
+  const ref = useRef<Group>(null);
+  const parts = useRef<{ wheels: Object3D[]; body: Object3D | null; y: number }>({ wheels: [], body: null, y: 0 });
+  useEffect(() => {
+    const p = { wheels: [] as Object3D[], body: null as Object3D | null, y: 0 };
+    ref.current?.traverse(o => { if (o.name.startsWith('wheel')) p.wheels.push(o); else if (o.name === 'body') { p.body = o; p.y = o.position.y; } });
+    parts.current = p;
+  }, [model, tint]);
+  const shake = useMemo(() => (nextBeat += 1.7), []);
+  useFrame(({ clock }, dt) => {
+    const v = speed(), p = parts.current, t = clock.elapsedTime + shake, going = Math.min(1, Math.abs(v) / 3);
+    for (const w of p.wheels) w.rotation.x += (v * Math.min(dt, 0.1)) / (0.3 * scale);
+    if (!p.body) return;
+    // Rutted roads rock it along; at rest the engine idles.
+    p.body.position.y = p.y + Math.abs(Math.sin(t * 7.3)) * 0.018 * going + Math.sin(t * 46) * 0.0022;
+    p.body.rotation.set(Math.sin(t * 5.1) * 0.012 * going, 0, Math.sin(t * 3.7) * 0.016 * going);
+  });
+  return <group {...props} ref={ref}><Model model={model} tint={tint} scale={scale} /></group>;
 }
 
 for (const url of Object.values(MODELS)) useGLTF.preload(url);

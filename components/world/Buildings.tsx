@@ -7,7 +7,9 @@ import { useGameStore } from '../../stores/gameStore';
 import { BOREHOLE_POS, BUILDINGS, PLOT_SPACING, SIGNBOARD_POS, TANK_POS, plotPosition } from './layout';
 import Text from './Label';
 import { lampGlow, night, windowGlow } from './glow';
-import { Character, Model } from './models';
+import { hatFor } from './Accessories';
+import { Model } from './models';
+import { Routine, type Step } from './People';
 import { bumps, emojiTexture, glowTexture, grain } from './textures';
 
 function useCanvasTexture(draw: (ctx: CanvasRenderingContext2D, size: number) => void, repeat: [number, number]) {
@@ -139,7 +141,6 @@ function ExportOfficeSign() {
 /** Equipment the player has bought, parked where they can see it. */
 export function Equipment() {
   const solar = useGameStore(s => !!s.upgrades.solarPump);
-  const truck = useGameStore(s => !!s.upgrades.companyTruck);
   const digger = useGameStore(s => !!s.upgrades.digger);
   return (
     <group>
@@ -150,10 +151,6 @@ export function Equipment() {
             <mesh position={[0, 0.95, 0]} rotation={[-0.6, 0, 0]} castShadow><boxGeometry args={[1.6, 0.05, 1]} /><meshStandardMaterial color="#1c2f5a" metalness={0.7} roughness={0.25} /></mesh>
           </group>
         ))}
-      </group>}
-      {truck && <group position={[-1.2, 0, -8.6]} rotation={[0, Math.PI / 2, 0]}>
-        <Model model="truck" scale={1.55} tint="#2f6b3a" />
-        <Text position={[0, 2.7, 0]} rotation={[0, -Math.PI / 2, 0]} fontSize={0.22} color="#fff6dc" outlineWidth={0.02} outlineColor="#1a120b">COMPANY TRUCK</Text>
       </group>}
       {digger && <group position={[8.2, 0, -9.6]} rotation={[0, -0.6, 0]}>
         <mesh position={[0, 0.35, 0]} castShadow><boxGeometry args={[1.6, 0.25, 0.9]} /><meshStandardMaterial color="#c9761e" /></mesh>
@@ -168,6 +165,11 @@ export function Equipment() {
  * A bought compound: no office or shed, just a caretaker's hut, a water drum and the gate sign.
  * The harvest is trucked back to the main warehouse.
  */
+const CARETAKER_HAT = hatFor({ hat: 'malafa' });
+const CARETAKER: Step[] = [
+  { to: [1.2, 2.6], face: 0.3, do: 'sweep', for: 8, tool: 'broom' }, { to: [3.4, 2.4], face: -1.2, do: 'pick-up', for: 4 },
+  { to: [3.2, 5.6], face: 0.2, do: 'water', for: 6, tool: 'can' }, { to: [-1.4, 4.6], face: -0.4, do: 'hips', for: 4 }, { to: [-1.6, 2.4], face: -1.4, do: 'hammer', for: 6, tool: 'hammer' },
+];
 export function Outpost({ site }: { site: CompoundSiteId }) {
   const c = compoundSite(site);
   const b = BUILDINGS.office;
@@ -180,7 +182,7 @@ export function Outpost({ site }: { site: CompoundSiteId }) {
         <Model model="barrel" position={[2.4, 0, 1.6]} scale={2.6} />
         <Model model="sack" position={[-2.4, 0, 1.4]} scale={1.6} />
         <Model model="sack" position={[-2.1, 0, 1.9]} scale={1.5} />
-        <Character variant="male-b" tone={4} anim="idle" position={[1.2, 0, 2.6]} rotation={[0, 0.3, 0]} />
+        <Routine variant="male-b" tone={4} head={CARETAKER_HAT} steps={CARETAKER} />
       </group>
       <group position={[SIGNBOARD_POS[0], 0, SIGNBOARD_POS[2]]} rotation={[0, Math.PI * 0.45, 0]}>
         <mesh position={[0, 0.9, 0]}><cylinderGeometry args={[0.07, 0.08, 1.8, 8]} /><meshStandardMaterial color="#5c432d" /></mesh>
@@ -336,18 +338,21 @@ export function ProcessingShed() {
   const press = useGameStore(s => s.upgrades.oilPress), still = useGameStore(s => s.upgrades.still);
   const fx = useGameStore(s => s.fx);
   const zinc = useZincTexture();
+  const staffed = useGameStore(s => (s.automation.processingWorkers ?? 0) > 0 && s.workers > 0), fans = useRef<Group>(null);
   const screw = useRef<Group>(null), steam = useRef<Group>(null), pulley = useRef<Mesh>(null), dust = useRef<Mesh>(null);
   useFrame(({ clock }, dt) => {
     const grinding = fx?.kind === 'grind' && performance.now() - fx.at < 4000;
     const busy = (kind: string) => fx?.kind === kind && performance.now() - fx.at < 4000;
-    if (screw.current && busy('press')) screw.current.rotation.y += dt * 5;
+    // With hands on the factory floor the machines keep turning all day; a run you start yourself goes flat out.
+    if (screw.current) screw.current.rotation.y += dt * (busy('press') ? 5 : staffed ? 1.4 : 0);
+    fans.current?.children.forEach((f, i) => { f.rotation.y += dt * (staffed ? 7 : 1.6) * (i ? 0.8 : 1); });
     // The still breathes gently all day and puffs hard during a run.
     steam.current?.children.forEach((puff, i) => {
-      const k = (clock.elapsedTime * (busy('distil') ? 1.1 : 0.3) + i / 3) % 1;
+      const k = (clock.elapsedTime * (busy('distil') ? 1.1 : staffed ? 0.55 : 0.3) + i / 3) % 1;
       puff.position.y = k * 1.3; puff.scale.setScalar((busy('distil') ? 0.5 : 0.25) + k * 0.9);
       ((puff as Mesh).material as MeshStandardMaterial).opacity = (1 - k) * 0.45;
     });
-    if (pulley.current) pulley.current.rotation.x += dt * (grinding ? 30 : 0);
+    if (pulley.current) pulley.current.rotation.x += dt * (grinding ? 30 : staffed ? 9 : 0);
     if (dust.current) { dust.current.visible = grinding; dust.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 20) * 0.15); }
   });
   const [w, d] = b.size;
@@ -360,6 +365,8 @@ export function ProcessingShed() {
         <mesh position={[0, 2.95, 0]} rotation={[0.12, 0, 0]}><boxGeometry args={[w + 0.6, 0.04, d + 0.8]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.35} roughness={0.1} /></mesh>
         {[-1, 1].map(j => <mesh key={j} position={[0, 1.45, j * (d / 2 - 0.1)]}><boxGeometry args={[w, 2.8, 0.03]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.22} roughness={0.1} /></mesh>)}
       </> : <mesh position={[0, 2.95, 0]} rotation={[0.12, 0, 0]} castShadow receiveShadow><boxGeometry args={[w + 0.6, 0.06, d + 0.8]} /><meshStandardMaterial map={zinc} metalness={0.55} roughness={0.45} /></mesh>}
+      {/* Wind-driven roof ventilators. */}
+      <group ref={fans}>{[-1.4, 1.4].map(x => <group key={x} position={[x, 3.22, -0.4]}><mesh castShadow><sphereGeometry args={[0.24, 12, 8]} /><meshStandardMaterial color="#c9d0d4" metalness={0.8} roughness={0.3} flatShading /></mesh>{[0, 1, 2, 3].map(i => <mesh key={i} rotation={[0, i * Math.PI / 4, 0]}><boxGeometry args={[0.52, 0.28, 0.015]} /><meshStandardMaterial color="#9aa3a8" metalness={0.8} roughness={0.35} /></mesh>)}</group>)}</group>
       {[-1.6, 0, 1.6].map((x, i) => <DryingRack key={x} x={x} job={jobs[i]} />)}
       <Text position={[0, 2.55, d / 2 + 0.35]} fontSize={0.26} color="#f3ead2">{solar ? 'SOLAR DRYER' : 'PROCESSING'}</Text>
       {/* Hammer mill beside the shed, once bought: the belt pulley spins and dust flies while grinding. */}
@@ -407,7 +414,7 @@ export function WaterSystem() {
   useFrame(({ clock }) => {
     const pumping = fx?.kind === 'pump' && performance.now() - fx.at < 3500;
     if (jet.current) { jet.current.visible = pumping; jet.current.scale.y = 0.9 + Math.sin(clock.elapsedTime * 30) * 0.1; }
-    if (genset.current) genset.current.position.y = pumping ? Math.sin(clock.elapsedTime * 60) * 0.015 : 0;
+    if (genset.current) genset.current.position.y = Math.sin(clock.elapsedTime * 60) * (pumping ? 0.015 : 0.004);
   });
   const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).filter(p => p.z < 4).map(p => p.x)));
   const south = useGameStore(s => { const p = plotsAt(s.plots).filter(b => b.z >= 4); return p.length ? Math.max(...p.map(b => b.z)) * 100 + Math.max(...p.map(b => b.x)) : 0; });
@@ -440,14 +447,16 @@ export function WaterSystem() {
 }
 
 /** A Nigerian okada (motorcycle taxi), built from primitives since no CC0 pack ships one. */
-export function Okada({ color = '#b51f1f', ...props }: { position?: [number, number, number]; rotation?: [number, number, number]; color?: string }) {
+export function Okada({ color = '#b51f1f', speed, ...props }: { position?: [number, number, number]; rotation?: [number, number, number]; color?: string; speed?: () => number }) {
+  const wheels = useRef<Group>(null);
+  useFrame((_, dt) => { if (speed) wheels.current?.children.forEach(w => { w.children[0].rotation.z -= (speed() * Math.min(dt, 0.1)) / 0.31; }); });
   return (
     <group {...props}>
-      {[-0.55, 0.55].map(z => <group key={z} position={[0, 0.3, z]} rotation={[0, Math.PI / 2, 0]}>
+      <group ref={wheels}>{[-0.55, 0.55].map(z => <group key={z} position={[0, 0.3, z]} rotation={[0, Math.PI / 2, 0]}><group>
         <mesh castShadow><torusGeometry args={[0.25, 0.065, 10, 24]} /><meshStandardMaterial color="#161616" roughness={0.9} /></mesh>
         <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.07, 0.07, 0.12, 12]} /><meshStandardMaterial color="#b9bec2" metalness={0.8} roughness={0.3} /></mesh>
         {[0, 1, 2].map(i => <mesh key={i} rotation={[0, 0, i * Math.PI / 3]}><boxGeometry args={[0.46, 0.02, 0.02]} /><meshStandardMaterial color="#b9bec2" metalness={0.8} roughness={0.3} /></mesh>)}
-      </group>)}
+      </group></group>)}</group>
       <mesh position={[0, 0.4, -0.02]} castShadow><boxGeometry args={[0.2, 0.24, 0.36]} /><meshStandardMaterial color="#5a5f63" metalness={0.7} roughness={0.4} /></mesh>
       <mesh position={[0, 0.68, 0.16]} scale={[0.75, 0.75, 1.35]} castShadow><sphereGeometry args={[0.2, 14, 10]} /><meshStandardMaterial color={color} metalness={0.45} roughness={0.25} /></mesh>
       <mesh position={[0, 0.7, -0.28]} castShadow><boxGeometry args={[0.24, 0.1, 0.62]} /><meshStandardMaterial color="#141414" roughness={0.6} /></mesh>

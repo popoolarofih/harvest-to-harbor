@@ -20,6 +20,8 @@ interface UiState {
   /** Day number of the morning report the player has dismissed. */
   reportSeenDay: number;
   panel: Panel;
+  /** Which part of the open section to show first. */
+  tab: string | null;
   nearby: Target | null;
   talkingTo: sim.PersonId | null;
   tankOpen: boolean;
@@ -91,7 +93,7 @@ interface Actions {
   skipTutorial: () => void;
   skipTutorialStep: () => void;
   replayTutorial: () => void;
-  openPanel: (panel: Panel) => void;
+  openPanel: (panel: Panel, tab?: string) => void;
   setNearby: (t: Target | null) => void;
   /** Use whatever the target is: open the plot panel, a building's panel, or talk to an NPC. */
   interact: (t: Target) => void;
@@ -134,7 +136,7 @@ export const gameOf = (s: Store): GameState => Object.fromEntries(GAME_KEYS.map(
 export const metaOf = (s: Store): SaveMeta => ({ reportSeenDay: s.reportSeenDay, tutorial: s.tutorial });
 
 /** UI state for a game that is just starting or resuming: nothing open, nothing selected. */
-const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false });
+const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, tab: null, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false });
 
 const sameTarget = (a: Target | null, b: Target | null) => a?.kind === b?.kind && a?.id === b?.id;
 
@@ -208,7 +210,7 @@ export const useGameStore = create<Store>((set, get) => {
     skipTutorial: () => set(s => (s.tutorial.status === 'active' ? { tutorial: { ...s.tutorial, status: 'skipped' } } : {})),
     skipTutorialStep: () => set(s => ({ tutorial: skipStep(s.tutorial, s.plots) })),
     replayTutorial: () => set(s => ({ tutorial: stepTutorial(TUTORIAL_START, [], s.plots), panel: 'farm' })),
-    openPanel: panel => set({ panel }),
+    openPanel: (panel, tab) => set({ panel, tab: tab ?? null }),
     openProfile: () => set({ customizingProfile: true }),
     closeProfile: () => set({ customizingProfile: false }),
     updateProfile: patch => apply(s => sim.updateProfile(s, patch)),

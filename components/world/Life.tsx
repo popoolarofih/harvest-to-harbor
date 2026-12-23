@@ -1,13 +1,14 @@
 'use client';
 import { Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { MathUtils, Object3D, Vector3, type Group, type InstancedMesh } from 'three';
 import { plotsAt, storedKg } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import { BUILDINGS, LOAD_PILE, LORRY_STOP, PLOT_SPACING, ROAD_X, TROUGH_POS, plotPosition } from './layout';
 import Text from './Label';
-import { Character, Model } from './models';
+import { Character, Model, RollingModel } from './models';
+import { hatFor } from './Accessories';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -27,9 +28,10 @@ const BAG_SLOTS: [number, number, number][] = [[-0.35, 1.1, -1.2], [0.35, 1.1, -
  */
 export function HaulageLorry() {
   const fx = useGameStore(s => (s.fx?.kind === 'ship' ? s.fx : null));
+  const v = useRef(0), was = useMemo(() => new Vector3(), []);
   const root = useRef<Group>(null), bags = useRef<Group>(null), honk = useRef<Group>(null), pile = useRef<Group>(null);
   const loaders = [useRef<Group>(null), useRef<Group>(null)], carried = [useRef<Group>(null), useRef<Group>(null)];
-  useFrame(() => {
+  useFrame((_, dt) => {
     const g = root.current;
     if (!g) return;
     const t = fx ? (performance.now() - fx.at) / 1000 : Infinity;
@@ -44,6 +46,7 @@ export function HaulageLorry() {
     else if (t < T.turned) { g.position.copy(B); heading = (Math.PI / 2) * (1 - MathUtils.smootherstep((t - T.backed) / (T.turned - T.backed), 0, 1)); }
     else { const k = Math.min(1, (t - T.turned) / (T.gone - T.turned)); g.position.lerpVectors(B, Z, k * k); heading = 0; }
     g.rotation.y = heading;
+    v.current = Math.min(12, was.distanceTo(g.position) / Math.max(dt, 0.001)); was.copy(g.position);
 
     // Bags stack up in the bed as the loaders work.
     const loadedBags = t < LOAD_FROM ? 0 : Math.min(BAG_SLOTS.length, Math.floor((t - LOAD_FROM) / 0.45) + 1);
@@ -73,7 +76,7 @@ export function HaulageLorry() {
   return (
     <>
       <group ref={root} visible={false}>
-        <Model model="truck" scale={1.55} tint="#b8412d" />
+        <RollingModel model="truck" scale={1.55} tint="#b8412d" speed={() => v.current} />
         <group ref={bags}>{BAG_SLOTS.map((p, i) => <Model key={i} model="sack" tint="#d9c39a" scale={1.4} position={p} visible={false} />)}</group>
         <group ref={honk} position={[0, 3.3, 0.8]} visible={false}>
           <Billboard><Text fontSize={0.5} color="#ffd25a" outlineWidth={0.04} outlineColor="#2a1a00">HONK! HONK!</Text></Billboard>
@@ -106,19 +109,21 @@ function HandTruck() {
   );
 }
 
+const PORTER_HAT = hatFor({ hat: 'cap', hatColor: '#a8472b' });
 /** A store hand who wheels bagged ginger from the drying shed to the warehouse and returns for more. */
 export function Porter() {
   const active = useGameStore(s => !s.site && s.workers >= 2 && (storedKg(s) > 0 || s.dryingJobs.length > 0));
   const ref = useRef<Group>(null), loaded = useRef<Group>(null);
   const st = useRef({ pos: new Vector3(9.4, 0, -8.1), phase: 1, wait: 0.5 });
+  const [moving, setMoving] = useState(true);
   const stops = useMemo(() => [new Vector3(9.4, 0, -8.1), new Vector3(BUILDINGS.warehouse.pos[0] + 0.4, 0, -8.7)], []);
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05), s = st.current, g = ref.current;
     if (!g) return;
-    if (s.wait > 0) s.wait -= dt;
+    if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) setMoving(true); }
     else {
       const d = new Vector3().subVectors(stops[s.phase], s.pos);
-      if (d.length() < 0.1) { s.phase = 1 - s.phase; s.wait = 1.6; }
+      if (d.length() < 0.1) { s.phase = 1 - s.phase; s.wait = 3.2; setMoving(false); }
       else { d.normalize(); s.pos.addScaledVector(d, 1.5 * dt); g.rotation.y = Math.atan2(d.x, d.z); }
     }
     g.position.copy(s.pos);
@@ -128,7 +133,7 @@ export function Porter() {
   if (!active) return null;
   return (
     <group ref={ref}>
-      <Character variant="male-e" tone={4} anim="carry" />
+      <Character variant="male-e" tone={4} anim={moving ? 'carry' : 'stretch'} head={PORTER_HAT} />
       <group position={[0, 0, 0.85]}>
         <HandTruck />
         <group ref={loaded}>{[0, 1, 2].map(i => <Model key={i} model="sack" tint="#b58a5a" scale={1.35} position={[0, 0.2 + i * 0.3, 0.2]} rotation={[-0.2, 0, 0]} />)}</group>

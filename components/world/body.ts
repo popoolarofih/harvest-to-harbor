@@ -39,6 +39,8 @@ const PARENT: Partial<Record<BoneName, BoneName>> = { chest: 'hips', head: 'ches
 
 export function makeBones(): Bone[] {
   const bones = BONES.map(name => { const b = new Bone(); b.name = name; return b; });
+  // Arms twist about their own length last, so hands can reach the hips or the face.
+  bones[B.armL].rotation.order = bones[B.armR].rotation.order = 'XZY';
   BONES.forEach((name, i) => {
     const at = JOINT[name], up = PARENT[name], from = up ? JOINT[up] : [0, 0, 0];
     bones[i].position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
@@ -186,46 +188,132 @@ export function bodyGeometry(variant: string, tone: number, hat: boolean): Buffe
   return g;
 }
 
-export type CharacterAnim = 'idle' | 'walk' | 'sprint' | 'carry' | 'interact-right' | 'pick-up' | 'emote-yes' | 'sit';
+export type CharacterAnim = 'idle' | 'walk' | 'sprint' | 'carry' | 'headload' | 'interact-right' | 'pick-up' | 'emote-yes' | 'sit' | 'chair'
+  | 'sweep' | 'wave' | 'stir' | 'write' | 'water' | 'hammer' | 'stretch' | 'phone' | 'pump' | 'point' | 'hips' | 'cheer' | 'cane' | 'photo' | 'roll' | 'wave-left';
 
-/** Joint angles in radians. For limbs, negative x swings forward; elbows bend forward and knees back. */
-interface Pose { y: number; hipX: number; chestX: number; chestY: number; headX: number; headY: number; armL: number; armR: number; outL: number; outR: number; elbowL: number; elbowR: number; thighL: number; thighR: number; spread: number; kneeL: number; kneeR: number }
-const STAND: Pose = { y: 0, hipX: 0, chestX: 0, chestY: 0, headX: 0, headY: 0, armL: 0, armR: 0, outL: 0.09, outR: 0.09, elbowL: 0.18, elbowR: 0.18, thighL: 0, thighR: 0, spread: 0.02, kneeL: 0.02, kneeR: 0.02 };
+/** Joint angles in radians. For limbs, negative x swings forward; elbows bend forward and knees back. `in` twists an arm towards the body; `tilt` drops one hip. */
+interface Pose { y: number; hipX: number; tilt: number; chestX: number; chestY: number; headX: number; headY: number; headZ: number; armL: number; armR: number; outL: number; outR: number; inL: number; inR: number; elbowL: number; elbowR: number; thighL: number; thighR: number; spread: number; kneeL: number; kneeR: number }
+const STAND: Pose = { y: 0, hipX: 0, tilt: 0, chestX: 0, chestY: 0, headX: 0, headY: 0, headZ: 0, armL: 0, armR: 0, outL: 0.09, outR: 0.09, inL: 0, inR: 0, elbowL: 0.18, elbowR: 0.18, thighL: 0, thighR: 0, spread: 0.02, kneeL: 0.02, kneeR: 0.02 };
+
+/** A steady pseudo-random number in 0..1 for the nth thing this person does. */
+const pick = (n: number) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+/** Seconds between one small habit and the next while standing about. */
+const HABIT = 4.2;
+
+/** Nobody stands like a post: weight moves from leg to leg, eyes wander, and hands find something to do. */
+function idle(p: Pose, t: number, beat: number) {
+  const slot = Math.floor((t + beat * 2.3) / HABIT), k = ((t + beat * 2.3) % HABIT) / HABIT, side = Math.sin((t + beat * 5) * 0.42) > 0 ? 1 : -1;
+  p.tilt = side * 0.055; p.y = -0.008; p.chestX += 0.01; p.chestY = -side * 0.05;
+  if (side > 0) { p.kneeR = 0.3; p.thighR = -0.17; } else { p.kneeL = 0.3; p.thighL = -0.17; }
+  p.headY = (pick(slot + beat) - 0.5) * 1.1; p.headX = (pick(slot * 3 + beat) - 0.4) * 0.16; p.headZ = -side * 0.03;
+  const habit = pick(slot * 7 + beat * 3), mid = k > 0.12 && k < 0.88;
+  if (!mid) return;
+  if (habit < 0.2) hips(p);
+  else if (habit < 0.34) { p.armR = -1.9; p.elbowR = 2.05; p.inR = 0.55; p.outR = 0.35 + Math.sin(t * 5) * 0.05; p.headX = 0.1; } // wipes a brow
+  else if (habit < 0.46) { p.armL = -0.55; p.armR = -0.55; p.elbowL = p.elbowR = 1.35; p.inL = p.inR = 0.75; p.headX = 0.28; p.headY = 0; } // looks at their hands
+  else if (habit < 0.56) { p.armL = -0.6; p.elbowL = 1.75; p.inL = 0.9; p.headX = 0.3; p.headY = 0.35; } // checks the time
+}
+function hips(p: Pose) { p.outL = p.outR = 0.62; p.elbowL = p.elbowR = 1.75; p.inL = p.inR = 1.35; p.armL = p.armR = 0.12; }
 
 /** Where the joints want to be at time `t`. `beat` offsets people so a crowd doesn't move in step. */
 export function poseFor(anim: CharacterAnim, t: number, beat: number): Pose {
   const p = { ...STAND }, breath = Math.sin(t * 1.7 + beat);
-  if (anim === 'walk' || anim === 'sprint' || anim === 'carry') {
+  if (anim === 'walk' || anim === 'sprint' || anim === 'carry' || anim === 'headload') {
     const run = anim === 'sprint', c = t * (run ? 12.5 : 8.6) + beat, s = Math.sin(c), swing = run ? 0.95 : 0.55;
     p.thighL = -s * swing; p.thighR = s * swing;
     // The knee folds as the leg comes through, and straightens to land.
     p.kneeL = 0.1 + Math.max(0, Math.cos(c)) * (run ? 1.5 : 0.85); p.kneeR = 0.1 + Math.max(0, -Math.cos(c)) * (run ? 1.5 : 0.85);
-    p.y = -0.012 - Math.abs(s) * (run ? 0.055 : 0.028); p.chestX = run ? 0.2 : 0.05; p.headX = run ? -0.12 : 0; p.chestY = s * (run ? 0.2 : 0.11); p.headY = -p.chestY;
+    p.y = -0.012 - Math.abs(s) * (run ? 0.055 : 0.028); p.chestX = run ? 0.2 : 0.05; p.headX = run ? -0.12 : 0; p.chestY = s * (run ? 0.2 : 0.11); p.headY = -p.chestY; p.tilt = Math.cos(c) * 0.03;
     if (anim === 'carry') { p.armL = p.armR = -0.55; p.elbowL = p.elbowR = 1.25; p.outL = p.outR = 0.02; p.chestY = p.headY = 0; p.chestX = -0.05; }
-    else { p.armL = s * swing * 0.9; p.armR = -s * swing * 0.9; p.elbowL = p.elbowR = run ? 1.45 : 0.35; }
+    else {
+      p.armL = s * swing * 0.9; p.armR = -s * swing * 0.9; p.elbowL = p.elbowR = run ? 1.45 : 0.35;
+      // One hand steadies the load; the neck stays level.
+      if (anim === 'headload') { p.armR = -2.75; p.elbowR = 0.75; p.outR = 0.38; p.chestX = p.chestY = p.headX = p.headY = 0; }
+    }
     return p;
   }
-  p.chestX = breath * 0.012; p.armL = breath * 0.03; p.armR = -breath * 0.03; p.headY = Math.sin(t * 0.45 + beat * 3) * 0.22;
-  if (anim === 'interact-right') {
-    // Working the soil: lift and drive down.
-    const k = Math.sin(t * 5.2 + beat);
-    p.hipX = 0.14; p.chestX = 0.34 + k * 0.12; p.headX = 0.12; p.headY = 0; p.armR = -1.15 - k * 0.5; p.armL = -0.95 - k * 0.42; p.elbowR = 0.75; p.elbowL = 0.85; p.outL = p.outR = -0.08; p.thighL = -0.32; p.thighR = 0.14; p.kneeL = 0.34; p.kneeR = 0.16; p.y = -0.03;
-  } else if (anim === 'pick-up') {
-    const k = Math.sin(t * 3 + beat);
-    p.y = -0.3; p.hipX = 0.45; p.chestX = 0.42 + k * 0.08; p.headX = -0.25; p.headY = 0; p.thighL = p.thighR = -1.65; p.kneeL = p.kneeR = 1.78; p.armR = -0.95 - k * 0.3; p.armL = -0.95 + k * 0.3; p.elbowL = p.elbowR = 0.4; p.spread = 0.14;
-  } else if (anim === 'emote-yes') {
-    // Talking: open hands and a nod.
-    p.headX = Math.max(0, Math.sin(t * 4.4)) * 0.17; p.headY = 0; p.armR = -0.6 - Math.sin(t * 2.3) * 0.28; p.elbowR = 1.15 + Math.sin(t * 3.1) * 0.25; p.outR = 0.24; p.armL = -0.32 + Math.sin(t * 1.9) * 0.16; p.elbowL = 0.95; p.outL = 0.16;
-  } else if (anim === 'sit') {
-    p.y = -0.27; p.hipX = 0.12; p.chestX = 0.24; p.headX = -0.24; p.headY = 0; p.armL = p.armR = -1.12; p.elbowL = p.elbowR = 0.3; p.outL = p.outR = 0.12; p.thighL = p.thighR = -1.45; p.kneeL = p.kneeR = 1.5; p.spread = 0.16;
+  p.chestX = breath * 0.012; p.armL = breath * 0.03; p.armR = -breath * 0.03;
+  switch (anim) {
+    case 'interact-right': { // Working the soil: lift and drive down.
+      const k = Math.sin(t * 5.2 + beat);
+      p.hipX = 0.14; p.chestX = 0.34 + k * 0.12; p.headX = 0.12; p.armR = -1.15 - k * 0.5; p.armL = -0.95 - k * 0.42; p.elbowR = 0.75; p.elbowL = 0.85; p.outL = p.outR = -0.08; p.thighL = -0.32; p.thighR = 0.14; p.kneeL = 0.34; p.kneeR = 0.16; p.y = -0.03; break;
+    }
+    case 'pick-up': {
+      const k = Math.sin(t * 3 + beat);
+      p.y = -0.3; p.hipX = 0.45; p.chestX = 0.42 + k * 0.08; p.headX = -0.25; p.thighL = p.thighR = -1.65; p.kneeL = p.kneeR = 1.78; p.armR = -0.95 - k * 0.3; p.armL = -0.95 + k * 0.3; p.elbowL = p.elbowR = 0.4; p.spread = 0.14; break;
+    }
+    case 'emote-yes': // Talking: open hands and a nod.
+      p.headX = Math.max(0, Math.sin(t * 4.4)) * 0.17; p.armR = -0.6 - Math.sin(t * 2.3) * 0.28; p.elbowR = 1.15 + Math.sin(t * 3.1) * 0.25; p.outR = 0.24; p.armL = -0.32 + Math.sin(t * 1.9) * 0.16; p.elbowL = 0.95; p.outL = 0.16; p.tilt = Math.sin(t * 0.7 + beat) * 0.04; break;
+    case 'sit':
+      p.y = -0.27; p.hipX = 0.12; p.chestX = 0.24; p.headX = -0.24; p.armL = p.armR = -1.12; p.elbowL = p.elbowR = 0.3; p.outL = p.outR = 0.12; p.thighL = p.thighR = -1.45; p.kneeL = p.kneeR = 1.5; p.spread = 0.16; break;
+    case 'chair': { // Sitting and chatting, leaning in now and then.
+      const n = Math.floor((t + beat * 3) / 3.4), lean = pick(n + beat);
+      p.y = -0.36; p.chestX = 0.06 + lean * 0.22; p.headX = -lean * 0.12 + Math.max(0, Math.sin(t * 3.4 + beat)) * 0.08; p.headY = (pick(n * 5 + beat) - 0.5) * 0.9; p.thighL = p.thighR = -1.5; p.kneeL = p.kneeR = 1.5; p.spread = 0.13;
+      p.armL = p.armR = -0.55; p.elbowL = p.elbowR = 1; p.inL = p.inR = 0.35;
+      if (pick(n * 11 + beat) > 0.45) { p.armR = -0.95 + Math.sin(t * 4 + beat) * 0.2; p.elbowR = 1.35 + Math.sin(t * 5.3) * 0.2; p.outR = 0.25; p.inR = 0; } break;
+    }
+    case 'sweep': {
+      const k = Math.sin(t * 3.4 + beat);
+      p.hipX = 0.1; p.chestX = 0.24; p.chestY = k * 0.34; p.headX = 0.2; p.headY = -k * 0.15; p.armR = -0.72; p.armL = -1.05; p.elbowR = 0.55; p.elbowL = 0.8; p.inL = 0.55; p.inR = 0.35; p.thighL = -0.2; p.kneeL = 0.22; p.tilt = k * 0.04; break;
+    }
+    case 'wave':
+      p.armR = -0.35; p.outR = 2.35 + Math.sin(t * 9) * 0.12; p.elbowR = 0.35 + Math.sin(t * 9) * 0.35; p.headX = -0.06; p.headZ = 0.08; p.tilt = 0.05; p.kneeR = 0.2; p.thighR = -0.1; break;
+    case 'wave-left': { const w = poseFor('wave', t, beat); return { ...w, armL: w.armR, armR: -0.2, outL: w.outR, outR: 0.12, elbowL: w.elbowR, elbowR: 0.6, headZ: -w.headZ, tilt: -w.tilt, kneeL: w.kneeR, kneeR: 0.02, thighL: w.thighR, thighR: 0 }; }
+    case 'roll': { // Pushing a wheelchair along.
+      const k = Math.sin(t * 4.2 + beat);
+      p.y = -0.36; p.chestX = 0.2 + k * 0.1; p.headX = -0.12; p.thighL = p.thighR = -1.5; p.kneeL = p.kneeR = 1.5; p.spread = 0.08; p.armL = p.armR = -0.25 - k * 0.5; p.elbowL = p.elbowR = 0.7 - k * 0.3; p.outL = p.outR = 0.28; break;
+    }
+    case 'stir': {
+      const a = t * 3.1 + beat;
+      p.chestX = 0.2; p.headX = 0.22; p.armR = -0.95 + Math.sin(a) * 0.16; p.outR = 0.1 + Math.cos(a) * 0.14; p.elbowR = 0.72 + Math.cos(a) * 0.12; p.inR = 0.4; p.armL = -0.6; p.elbowL = 0.9; p.outL = 0.16; p.tilt = Math.sin(a * 0.5) * 0.04; break;
+    }
+    case 'write': {
+      const looking = (t + beat * 2) % 6 > 4;
+      p.armL = -0.62; p.elbowL = 1.4; p.inL = 0.75; p.armR = -0.72; p.elbowR = 1.45 + (looking ? 0 : Math.sin(t * 11) * 0.05); p.inR = looking ? 0.3 : 0.85 + Math.sin(t * 7) * 0.08; p.headX = looking ? -0.05 : 0.36; p.headY = looking ? Math.sin(t * 0.9 + beat) * 0.6 : 0.08; p.tilt = Math.sin(t * 0.5 + beat) * 0.05; p.kneeL = 0.16; p.thighL = -0.08; break;
+    }
+    case 'water': {
+      const k = Math.sin(t * 1.5 + beat);
+      p.hipX = 0.08; p.chestX = 0.18; p.chestY = k * 0.35; p.headX = 0.24; p.armR = -0.95; p.elbowR = 0.35; p.outR = 0.12; p.armL = -0.35; p.elbowL = 0.6; p.outL = 0.3; p.thighL = -0.22; p.kneeL = 0.24; break;
+    }
+    case 'hammer': {
+      const k = ((t * 1.7 + beat) % 1), up = k < 0.65 ? smooth(k / 0.65) : 1 - (k - 0.65) / 0.35;
+      p.chestX = 0.22 - up * 0.08; p.headX = 0.2; p.armR = -0.75 - up * 0.85; p.elbowR = 0.6 + up * 0.9; p.armL = -0.95; p.elbowL = 0.65; p.inL = 0.5; p.kneeL = 0.2; p.thighL = -0.16; break;
+    }
+    case 'stretch': {
+      const k = 0.5 + Math.sin(t * 1.1 + beat) * 0.5;
+      p.chestX = -0.1 - k * 0.1; p.headX = -0.2; p.armL = p.armR = -2.7 - k * 0.25; p.elbowL = p.elbowR = 0.5 - k * 0.3; p.outL = p.outR = 0.22; p.inL = p.inR = 0.5; break;
+    }
+    case 'phone': {
+      const step = Math.sin(t * 0.8 + beat);
+      p.armR = -1.0; p.elbowR = 2.35; p.inR = 0.35; p.outR = 0.5; p.headZ = 0.16; p.headY = step * 0.45; p.chestY = step * 0.12; p.tilt = step * 0.05; p.armL = -0.5 - Math.sin(t * 2.2) * 0.18; p.elbowL = 1.1 + Math.sin(t * 1.7) * 0.25; p.outL = 0.22; break;
+    }
+    case 'pump': {
+      const k = Math.sin(t * 3.6 + beat);
+      p.hipX = 0.1 + k * 0.08; p.chestX = 0.2 + k * 0.16; p.headX = -0.05; p.armL = p.armR = -1.25 + k * 0.4; p.elbowL = p.elbowR = 0.4 - k * 0.18; p.inL = p.inR = 0.25; p.thighL = -0.28; p.kneeL = 0.3 + k * 0.1; p.y = -0.02 - k * 0.02; break;
+    }
+    case 'point': {
+      const k = Math.sin(t * 1.3 + beat);
+      p.armR = -1.5 + k * 0.05; p.outR = 0.3; p.elbowR = 0.06; p.headY = -0.25; p.armL = 0.1; p.outL = 0.6; p.elbowL = 1.75; p.inL = 1.35; p.chestY = -0.12; p.tilt = 0.05; p.kneeR = 0.22; p.thighR = -0.12; break;
+    }
+    case 'hips': idle(p, t, beat); hips(p); break;
+    case 'cheer': {
+      const k = Math.abs(Math.sin(t * 6 + beat));
+      p.y = k * 0.16 - 0.03; p.armL = p.armR = -2.6 - Math.sin(t * 12 + beat) * 0.25; p.outL = p.outR = 0.4; p.elbowL = p.elbowR = 0.35; p.kneeL = p.kneeR = 0.35 * (1 - k); p.thighL = p.thighR = -0.18 * (1 - k); p.headX = -0.15; break;
+    }
+    case 'cane': idle(p, t, beat); p.armR = -0.62; p.elbowR = 0.75; p.outR = 0.12; p.inR = 0.1; p.chestX = 0.1; break;
+    case 'photo': p.armL = p.armR = -1.05; p.elbowL = p.elbowR = 1.55; p.inL = p.inR = 0.5; p.chestX = 0.08; p.chestY = Math.sin(t * 0.6 + beat) * 0.25; p.headX = 0.06; p.thighL = -0.24; p.kneeL = 0.3; p.y = -0.03; break;
+    default: idle(p, t, beat);
   }
   return p;
 }
 
+/** How quickly limbs follow. Unhurried people settle into things; walkers snap along. */
+export const paceOf = (anim: CharacterAnim) => (anim === 'idle' || anim === 'hips' || anim === 'cane' || anim === 'chair' || anim === 'write' ? 4.5 : anim === 'wave' || anim === 'phone' || anim === 'point' ? 9 : 14);
+
 export function applyPose(bones: Bone[], p: Pose, ease: number) {
   const turn = (name: BoneName, x: number, y = 0, z = 0) => { const r = bones[B[name]].rotation; r.x += (x - r.x) * ease; r.y += (y - r.y) * ease; r.z += (z - r.z) * ease; };
   const hips = bones[B.hips]; hips.position.y += (HIP_Y + p.y - hips.position.y) * ease;
-  turn('hips', p.hipX); turn('chest', p.chestX, p.chestY); turn('head', p.headX, p.headY);
-  turn('armL', p.armL - p.hipX, 0, p.outL); turn('armR', p.armR - p.hipX, 0, -p.outR); turn('foreL', -p.elbowL); turn('foreR', -p.elbowR);
-  turn('thighL', p.thighL - p.hipX, 0, p.spread); turn('thighR', p.thighR - p.hipX, 0, -p.spread); turn('shinL', p.kneeL); turn('shinR', p.kneeR);
+  turn('hips', p.hipX, 0, p.tilt); turn('chest', p.chestX, p.chestY, -p.tilt * 1.4); turn('head', p.headX, p.headY, p.headZ);
+  turn('armL', p.armL - p.hipX, -p.inL, p.outL); turn('armR', p.armR - p.hipX, p.inR, -p.outR); turn('foreL', -p.elbowL); turn('foreR', -p.elbowR);
+  turn('thighL', p.thighL - p.hipX, 0, p.spread - p.tilt); turn('thighR', p.thighR - p.hipX, 0, -p.spread - p.tilt); turn('shinL', p.kneeL); turn('shinR', p.kneeR);
 }

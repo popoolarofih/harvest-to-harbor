@@ -8,19 +8,24 @@ import { useGameStore, type StationId, type Target } from '../../stores/gameStor
 import { isPlaying, reducedMotion, screenTurn } from '../../stores/session';
 import { Okada } from './Buildings';
 import { BODY_RADIUS, RIDE_SPEED, SPRINT_SPEED, WALK_SPEED, currentSolids, resolveCollisions, routeTo } from './ground';
-import { HEADGEAR, WORKER_HATS } from './Accessories';
-import { EAST_ROAD_X, MAP_FRAME, NORTH_ROAD_Z, RACE_CHECKPOINTS, ROAD_X, SOUTH_ROAD_Z, STATIONS, TANK_POS, TROUGH_POS, TRUCK_POS, WORLD_BOUNDS, personPlace, personSpot, plotPosition, targetPosition, targetRadius } from './layout';
+import { HEADGEAR } from './Accessories';
+import { CompanyTruck, FarmTruck, Vehicle, WorkingTractor } from './Fleet';
+import { Routine, heldTool, useNear, type Step, type Tool } from './People';
+import { FactoryAir, FarmManager, Workers } from './Team';
+import { MAP_FRAME, RACE_CHECKPOINTS, STATIONS, TANK_POS, WORLD_BOUNDS, personPlace, personSpot, targetPosition, targetRadius } from './layout';
 import Text from './Label';
 import { DripDroplets, Egrets, HaulageLorry, Poultry, Porter, WashTroughs } from './Life';
-import { Character, Model, type CharacterAnim, type ModelId } from './models';
+import { Character, type CharacterAnim } from './models';
 import { player, rotateBy, rotateStep, setCameraMode, tiltBy, toggleCameraMode, view, walkTo, zoomBy } from './playerState';
 import { clearLine } from './path';
 import { cancelRace, tickRace, useRace } from './race';
+import Pieces from './Pieces';
 
 /** What the camera circles behind the title screen: roughly the middle of the farm. */
 const TITLE_CENTER = new Vector3(2, 0, -5);
 const KEYS = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'] };
-const ACTION_ANIM: Partial<Record<string, CharacterAnim>> = { harvest: 'pick-up', plant: 'pick-up', prepare: 'interact-right', water: 'interact-right', fertilize: 'interact-right', treat: 'interact-right', inspect: 'pick-up', pump: 'interact-right' };
+const ACTION_ANIM: Partial<Record<string, CharacterAnim>> = { harvest: 'pick-up', plant: 'pick-up', prepare: 'interact-right', water: 'water', fertilize: 'stir', treat: 'water', inspect: 'pick-up', pump: 'pump' };
+const ACTION_TOOL: Partial<Record<CharacterAnim, Tool>> = { 'interact-right': 'hoe', water: 'can' };
 /** Radians of camera turn per pixel of right/middle-mouse drag. */
 const DRAG_ROTATE = 0.008, DRAG_TILT = 0.005;
 /** A two-finger gesture only starts turning the camera after this much twist, so a plain pinch doesn't wobble it. */
@@ -60,7 +65,7 @@ export function Player() {
   const { camera, gl } = useThree();
   const fx = useGameStore(s => s.fx);
 
-  useEffect(() => { if (fx && ACTION_ANIM[fx.kind]) player.busy = 1.1; }, [fx]);
+  useEffect(() => { if (fx && ACTION_ANIM[fx.kind]) player.busy = 1.6; }, [fx]);
   // Travelling to another farm puts the farmer at its gate path, facing the field.
   const site = useGameStore(s => s.site), place = useGameStore(s => s.place), riding = useGameStore(s => s.riding);
   const firstSite = useRef(true), lastPlace = useRef(place);
@@ -269,7 +274,7 @@ export function Player() {
         // Bumping into something takes the speed off.
         if (riding && blocked) player.speed = Math.min(player.speed, 2.5);
       }
-      const next: CharacterAnim = riding ? 'sit' : moving ? (sprint ? 'sprint' : 'walk') : player.busy > 0 ? 'interact-right' : 'idle';
+      const next: CharacterAnim = riding ? 'sit' : moving ? (sprint ? 'sprint' : 'walk') : player.busy > 0 ? ACTION_ANIM[useGameStore.getState().fx?.kind ?? ''] ?? 'interact-right' : 'idle';
       if (next !== animRef.current) { animRef.current = next; setAnim(next); }
     }
     if (ref.current) { ref.current.position.copy(player.pos); ref.current.rotation.y = player.heading; }
@@ -311,8 +316,8 @@ export function Player() {
   const profile = useGameStore(s => s.profile);
   return (
     <group ref={ref}>
-      {riding && <Okada color="#0f7a45" />}
-      <Character variant={profile.avatar} tone={profile.skinTone} anim={anim} position={riding ? [0, 0.35, -0.2] : [0, 0, 0]} />
+      {riding && <Okada color="#0f7a45" speed={() => player.speed} />}
+      <Character variant={profile.avatar} tone={profile.skinTone} anim={anim} hold={heldTool(ACTION_TOOL[anim], true).hold} position={riding ? [0, 0.35, -0.2] : [0, 0, 0]} />
       <DustTrail />
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.45, 20]} /><meshBasicMaterial color="#b4e16e" transparent opacity={0.35} /></mesh>
       <Billboard position={[0, 2.05, 0]}>
@@ -342,35 +347,47 @@ function DustTrail() {
 
 function Npc({ id }: { id: PersonId }) {
   const spot = personSpot(id), who = person(id);
-  const ref = useRef<Group>(null);
   const talking = useGameStore(s => s.talkingTo === id);
   const hasMission = useGameStore(s => isNpc(id) && currentMission(s)?.npc === id);
   const wantsChat = useGameStore(s => !chattedToday(s, id));
   const marker = useRef<Group>(null), tag = useRef<Group>(null);
   const home = useMemo(() => new Vector3(...spot.pos), [spot]);
-  useFrame((_, dt) => {
-    if (!ref.current) return;
-    const d = player.pos.distanceTo(home);
-    const goal = d < 4 ? Math.atan2(player.pos.x - spot.pos[0], player.pos.z - spot.pos[2]) : spot.facing;
-    let diff = goal - ref.current.rotation.y;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    ref.current.rotation.y += diff * Math.min(1, dt * 5);
-    if (marker.current) marker.current.position.y = 2.75 + Math.sin(performance.now() / 300) * 0.08;
+  // They come back to where you meet them as you walk up, and get on with their day when you leave.
+  const attending = useNear(spot.pos, 4.2);
+  useFrame(({ clock }) => {
+    if (marker.current) marker.current.position.y = 2.75 + Math.sin(clock.elapsedTime * 3.3) * 0.08;
     // Name tags only for people close by, so the junction doesn't turn into a wall of text.
-    if (tag.current) tag.current.visible = d < 13;
+    if (tag.current) tag.current.visible = player.pos.distanceTo(home) < 13;
   });
   return (
     <group position={spot.pos} onClick={e => { e.stopPropagation(); walkTo(home, { kind: 'npc', id }); }}>
-      <group ref={ref} rotation={[0, spot.facing, 0]}><Character variant={spot.variant} tone={spot.tone} anim={talking ? 'emote-yes' : 'idle'} head={HEADGEAR[id]} /></group>
-      <group ref={tag}><Billboard position={[0, 2.1, 0]}>
-        <Text fontSize={0.26} color="#fff6dc" outlineWidth={0.02} outlineColor="#1a120b">{who.name}</Text>
-        <Text position={[0, -0.24, 0]} fontSize={0.14} color="#d8e8c4" outlineWidth={0.015} outlineColor="#1a120b">{who.role}</Text>
-      </Billboard></group>
-      {/* Gold marker over whoever is giving the current campaign mission; a small bubble when someone wants a chat. */}
-      {(hasMission || wantsChat) && <group ref={marker} position={[0, 2.75, 0]}><Billboard><Text fontSize={hasMission ? 0.55 : 0.36} color={hasMission ? '#ffd25a' : '#ffffff'} outlineWidth={0.03} outlineColor={hasMission ? '#3a2a00' : '#2d6a4f'}>{hasMission ? '!' : '...'}</Text></Billboard></group>}
+      <Routine variant={spot.variant} tone={spot.tone} head={HEADGEAR[id]} steps={ROUNDS[id]} attending={attending} talking={talking} greets={false} pace={1.1}>
+        <group ref={tag}><Billboard position={[0, 2.1, 0]}>
+          <Text fontSize={0.26} color="#ffffff" outlineWidth={0.02} outlineColor="#17264a">{who.name}</Text>
+          <Text position={[0, -0.24, 0]} fontSize={0.14} color="#e6ecf6" outlineWidth={0.015} outlineColor="#17264a">{who.role}</Text>
+        </Billboard></group>
+        {/* Gold marker over whoever is giving the current campaign mission; a small bubble when someone wants a chat. */}
+        {(hasMission || wantsChat) && <group ref={marker} position={[0, 2.75, 0]}><Billboard><Text fontSize={hasMission ? 0.55 : 0.36} color={hasMission ? '#ffd25a' : '#ffffff'} outlineWidth={0.03} outlineColor={hasMission ? '#3a2a00' : '#27407a'}>{hasMission ? '!' : '...'}</Text></Billboard></group>}
+      </Routine>
     </group>
   );
 }
+
+/** How each of them fills the day, a step or two either side of where you meet them. */
+const ROUNDS: Record<PersonId, Step[]> = {
+  baba: [{ to: [0, 0], face: 2.5, do: 'cane', for: 6, tool: 'cane' }, { to: [1.3, 0.2], face: 0.5, do: 'cane', for: 5, tool: 'cane' }, { to: [-0.9, -0.4], face: 0.3, do: 'point', for: 4 }, { to: [-0.5, 0.3], face: 1, do: 'stretch', for: 4 }],
+  amaka: [{ to: [0, 0], face: -1.9, do: 'write', for: 7, tool: 'clipboard' }, { to: [1.2, 0.5], face: 0.4, do: 'phone', for: 7, tool: 'phone' }, { to: [-0.9, 0.9], face: -0.6, do: 'point', for: 3 }],
+  chinedu: [{ to: [0, 0], face: 0.8, do: 'phone', for: 7, tool: 'phone' }, { to: [0.9, 0.7], face: 1.2, do: 'write', for: 6, tool: 'clipboard' }, { to: [-0.4, -1.1], face: -1.6, do: 'hammer', for: 5, tool: 'spanner' }],
+  hauwa: [{ to: [0, 0], face: 1.57, do: 'write', for: 6, tool: 'clipboard' }, { to: [1, 0.9], face: 1.4, do: 'stir', for: 6, tool: 'brush' }, { to: [0.6, -0.5], face: 0.8, do: 'point', for: 3 }, { to: [-0.8, 0.5], face: 0, do: 'hips', for: 4 }],
+  zara: [{ to: [0, 0], face: 3.1, do: 'pick-up', for: 7, tool: 'brush' }, { to: [-1.2, -0.2], face: 2.8, do: 'pick-up', for: 6, tool: 'brush' }, { to: [0.9, 0.4], face: 0.5, do: 'write', for: 6, tool: 'clipboard' }, { to: [0.1, 0.8], face: 0.2, do: 'stretch', for: 3 }],
+  danladi: [{ to: [0, 0], face: -0.4, do: 'point', for: 4 }, { to: [0.25, -0.45], face: 1.6, do: 'stir', for: 7, tool: 'ladle' }, { to: [-1.1, 0.5], face: -1.2, do: 'hips', for: 5 }, { to: [-0.4, 1], face: 0.3, do: 'pick-up', for: 4 }],
+  ngozi: [{ to: [0, 0], face: 2.2, do: 'photo', for: 6, tool: 'camera' }, { to: [1, 0.7], face: 2.5, do: 'photo', for: 5, tool: 'camera' }, { to: [-0.9, 0.4], face: 1.8, do: 'hips', for: 3, tool: 'camera' }, { to: [0.3, -0.8], face: 2.1, do: 'photo', for: 5, tool: 'camera' }],
+  tunde: [{ to: [0, 0], face: -1.2, do: 'hammer', for: 6, tool: 'spanner' }, { to: [0.6, 0.7], face: 1.2, do: 'cheer', for: 2.5 }, { to: [0.1, -0.6], face: -1, do: 'stir', for: 5, tool: 'brush' }, { to: [1, 0], face: 1.5, do: 'phone', for: 5, tool: 'phone' }],
+  titi: [{ to: [0.72, -0.4], face: 1.7, do: 'stir', for: 9, tool: 'ladle' }, { to: [0, 0], face: 0.7, do: 'hips', for: 4 }, { to: [-0.8, 0.6], face: 0.4, do: 'sweep', for: 6, tool: 'broom' }],
+  folake: [{ to: [0, 0], face: 0.3, do: 'phone', for: 6, tool: 'phone' }, { to: [0.6, -1], face: 3.1, do: 'point', for: 5 }, { to: [-1, 0.4], face: 2.8, do: 'write', for: 5, tool: 'clipboard' }],
+  emeka: [{ to: [0, 0], face: 3.1, do: 'wave', for: 4, tool: 'baton' }, { to: [1.1, 0.2], face: 2.8, do: 'point', for: 4, tool: 'baton' }, { to: [-0.8, 0.7], face: -0.3, do: 'stretch', for: 4 }, { to: [0.2, 0.9], face: 0.2, do: 'write', for: 5, tool: 'clipboard' }],
+  ibrahim: [{ to: [0, 0], face: 0, do: 'write', for: 6, tool: 'clipboard' }, { to: [1.2, 0.4], face: 1.3, do: 'pick-up', for: 5 }, { to: [-1, 0.6], face: -0.7, do: 'write', for: 5, tool: 'clipboard' }],
+};
 
 /** Race gates: the next one glows gold, the one after it is faint. */
 function RaceGates() {
@@ -392,140 +409,6 @@ function RaceGates() {
   })}</>;
 }
 
-const WORKER_VARIANTS = ['male-a', 'female-b', 'male-d', 'female-f', 'male-b', 'female-e'];
-
-/** Hired hands wander between beds and the shed, pausing to work. Purely visual. */
-function Worker({ index, team }: { index: number; team: number }) {
-  const ref = useRef<Group>(null);
-  const [anim, setAnim] = useState<CharacterAnim>('walk');
-  const [carrying, setCarrying] = useState(false);
-  // At a bought compound there is no shed: everyone works the field.
-  const isProcessing = useGameStore(s => !s.site && index < (s.automation.processingWorkers ?? 0));
-  const state = useRef({
-    goal: new Vector3(),
-    wait: index * 0.8,
-    /** The last "go and harvest" call answered, and the beds still to visit for it. */
-    running: false, call: 0, queue: [] as number[],
-    /** Processing hands alternate: wash at the trough, then carry the basket to a rack and spread it. */
-    stage: 0,
-    pos: new Vector3(isProcessing ? STATIONS.shed.pos[0] + index : -2 + index, 0, isProcessing ? STATIONS.shed.pos[2] + 2 : -6),
-  });
-  useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05), st = state.current;
-    const fx = useGameStore.getState().fx;
-    if (!isProcessing && fx?.kind === 'crew' && fx.at !== st.call) {
-      st.call = fx.at; st.wait = 0.01 + index * 0.12;
-      st.queue = (fx.plots ?? []).filter((_, i) => i % team === index % team).slice(0, 4);
-    }
-    if (st.wait > 0) {
-      st.wait -= dt;
-      if (st.wait <= 0) {
-        if (isProcessing) {
-          if (st.stage === 0) st.goal.set(TROUGH_POS[0] + (Math.random() < 0.5 ? 0 : 1.5), 0, TROUGH_POS[2] + 0.9);
-          else {
-            const rackX = [-1.6, 0, 1.6][Math.floor(Math.random() * 3)];
-            st.goal.set(STATIONS.shed.pos[0] + rackX + (Math.random() - 0.5) * 0.4, 0, STATIONS.shed.pos[2] + 1.3);
-          }
-          setCarrying(st.stage === 1);
-        } else {
-          const { plots: all, site } = useGameStore.getState();
-          const plots = all.filter(p => p.compound === site);
-          const pool = plots.some(p => p.status !== 'empty') ? plots.filter(p => p.status !== 'empty') : plots;
-          const p = pool[Math.floor(Math.random() * pool.length)];
-          const called = st.queue.length ? all[st.queue.shift()!] : null;
-          st.running = !!called;
-          const [x, , z] = called ? plotPosition(called.x, called.z) : Math.random() < 0.1 && !site ? STATIONS.shed.pos : plotPosition(p.x, p.z);
-          st.goal.set(x + (Math.random() - 0.5) * 1.4, 0, z + 0.95);
-        }
-        setAnim(st.running ? 'sprint' : 'walk');
-      }
-    } else {
-      const d = new Vector3().subVectors(st.goal, st.pos).setY(0);
-      if (d.length() < 0.15) {
-        st.wait = st.running ? 1.3 : 3 + Math.random() * 4;
-        if (isProcessing) { st.stage = 1 - st.stage; setCarrying(false); setAnim(st.stage === 1 ? 'pick-up' : 'interact-right'); }
-        else setAnim(!st.running && Math.random() < 0.5 ? 'interact-right' : 'pick-up');
-      } else {
-        d.normalize().multiplyScalar((st.running ? 5.5 : 2.2) * dt);
-        st.pos.add(d);
-        if (ref.current) ref.current.rotation.y = Math.atan2(d.x, d.z);
-      }
-    }
-    ref.current?.position.copy(st.pos);
-  });
-  const isWorking = anim !== 'walk' && anim !== 'sprint';
-  const wateringCan = !isProcessing && index % 2 === 1;
-  const toolModel: ModelId | null = isProcessing ? null : wateringCan ? null : 'hoe';
-
-  return (
-    <group ref={ref}>
-      <Character variant={WORKER_VARIANTS[index % WORKER_VARIANTS.length]} tone={(index + 2) % 5} anim={isProcessing && carrying && anim === 'walk' ? 'carry' : anim} head={isProcessing ? undefined : WORKER_HATS[index % 2]} />
-      {/* Field hands: a short daba, or a watering can. Processing hands: a basket of fresh rhizomes while carrying. */}
-      {wateringCan && (
-        <group position={isWorking ? [0.3, 0.55, 0.3] : [0.28, 0.5, 0.05]} rotation={isWorking ? [0.6, 0, -0.5] : [0, 0, 0]}>
-          <Model model="bucket" scale={1.1} tint="#4f7ea8" />
-          <mesh position={[0, 0.18, 0.2]} rotation={[0.9, 0, 0]}><cylinderGeometry args={[0.025, 0.04, 0.4, 6]} /><meshStandardMaterial color="#4f7ea8" metalness={0.4} /></mesh>
-        </group>
-      )}
-      {isProcessing && carrying && (
-        <group position={[0, 1.0, 0.38]}>
-          <Model model="box" scale={0.9} />
-          {[0, 1, 2, 3].map(i => <mesh key={i} position={[(i % 2 - 0.5) * 0.18, 0.25, (i < 2 ? -0.08 : 0.1)]} rotation={[0, i, 0.3]}><capsuleGeometry args={[0.04, 0.12, 3, 6]} /><meshStandardMaterial color="#e6c37a" /></mesh>)}
-        </group>
-      )}
-      {toolModel && (
-        <group position={isWorking ? [0.25, 0.45, 0.25] : [0.2, 0.35, -0.1]} rotation={isWorking ? [0.2, 0, -0.3] : [0.1, 0, 0.2]}>
-          <Model model={toolModel} scale={toolModel === 'hoe' || toolModel === 'shovel' ? 1.5 : 0.8} />
-        </group>
-      )}
-    </group>
-  );
-}
-
-function Workers() {
-  const hired = useGameStore(s => Math.min(6, s.workers)), sent = useGameStore(s => (s.fx?.kind === 'crew' ? s.fx.at : 0));
-  // Someone always turns up when a harvest crew is called: day labourers make up the numbers, then go home.
-  const [day, setDay] = useState(false);
-  useEffect(() => { if (!sent) return; setDay(true); const t = setTimeout(() => setDay(false), 16_000); return () => clearTimeout(t); }, [sent]);
-  const count = day ? Math.max(3, hired) : hired;
-  return <>{Array.from({ length: count }, (_, i) => <Worker key={i} index={i} team={count} />)}</>;
-}
-
-type Road = 'main' | 'north' | 'east';
-/** Traffic on the Kafanchan road, the north road to Jos and the farm loop. */
-function Vehicle({ model, lane, speed, offset, scale = 1.4, road = 'main', tint }: { model: ModelId | 'okada'; lane: number; speed: number; offset: number; scale?: number; road?: Road; tint?: string }) {
-  const ref = useRef<Group>(null);
-  useFrame(({ clock }) => {
-    const g = ref.current;
-    if (!g) return;
-    const wrap = (span: number) => ((((clock.elapsedTime * speed + offset) % span) + span) % span) - span / 2;
-    if (road === 'main') { g.position.set(ROAD_X + lane, 0, wrap(140)); g.rotation.y = speed > 0 ? 0 : Math.PI; }
-    else if (road === 'north') { g.position.set(wrap(150), 0, NORTH_ROAD_Z + lane); g.rotation.y = speed > 0 ? Math.PI / 2 : -Math.PI / 2; }
-    else {
-      // The farm loop: down the east road and back along the south road to the highway, over and over.
-      const down = SOUTH_ROAD_Z - NORTH_ROAD_Z, across = EAST_ROAD_X - ROAD_X, d = (((clock.elapsedTime * speed + offset) % (2 * (down + across))) + 2 * (down + across)) % (2 * (down + across));
-      if (d < across) { g.position.set(ROAD_X + d, 0, NORTH_ROAD_Z + 0.6); g.rotation.y = Math.PI / 2; }
-      else if (d < across + down) { g.position.set(EAST_ROAD_X - 0.6, 0, NORTH_ROAD_Z + d - across); g.rotation.y = 0; }
-      else if (d < 2 * across + down) { g.position.set(EAST_ROAD_X - (d - across - down), 0, SOUTH_ROAD_Z - 0.6); g.rotation.y = -Math.PI / 2; }
-      else { g.position.set(ROAD_X + 0.7, 0, SOUTH_ROAD_Z - (d - 2 * across - down)); g.rotation.y = Math.PI; }
-    }
-  });
-  return (
-    <group ref={ref}>
-      {model === 'okada' ? <group><Okada /><Character variant="male-d" tone={3} anim="sit" position={[0, 0.35, -0.2]} scale={0.95} /></group> : <Model model={model} scale={scale} tint={tint} />}
-    </group>
-  );
-}
-
-/** The farm's own truck, parked by the gate. Export pickups are done by the haulage lorry (see Life.tsx). */
-function FarmTruck() {
-  return (
-    <group position={TRUCK_POS} rotation={[0, Math.PI, 0]} onClick={e => { e.stopPropagation(); walkTo(new Vector3(...TRUCK_POS), { kind: 'station', id: 'truck' }); }}>
-      <Model model="truck" scale={1.55} />
-    </group>
-  );
-}
-
 /** Invisible click targets for buildings, so the player can click a building to walk over and use it. */
 function StationHitboxes() {
   return <>{(['office', 'warehouse', 'shed', 'tank', 'signboard', 'bus'] as StationId[]).map(id => {
@@ -542,16 +425,20 @@ function StationHitboxes() {
 }
 
 export default function Actors() {
-  const home = useGameStore(s => !s.site), port = useGameStore(s => s.place === 'port');
+  const home = useGameStore(s => !s.site), truck = useGameStore(s => !!s.upgrades.companyTruck), tractor = useGameStore(s => !!s.upgrades.tractor), port = useGameStore(s => s.place === 'port');
   const folk = PEOPLE.filter(id => personPlace(id) === (port ? 'port' : 'farm'));
-  if (port) return <><Player />{folk.map(id => <Npc key={id} id={id} />)}</>;
+  if (port) return <Pieces><Player />{folk.map(id => <Npc key={id} id={id} />)}</Pieces>;
   return (
-    <>
+    <Pieces>
       <Player />
       {home && folk.map(id => <Npc key={id} id={id} />)}
       <RaceGates />
       <Workers />
+      {home && <FarmManager />}
+      {home && <FactoryAir />}
       {home && <FarmTruck />}
+      {home && truck && <CompanyTruck />}
+      {home && tractor && <WorkingTractor />}
       {home && <HaulageLorry />}
       {home && <Porter />}
       {home && <WashTroughs />}
@@ -568,6 +455,6 @@ export default function Actors() {
       <Vehicle road="north" model="okada" lane={-0.8} speed={-8} offset={10} />
       <Vehicle road="east" model="van" lane={0} speed={5} offset={40} tint="#ffd23f" />
       <Vehicle road="east" model="okada" lane={0} speed={7} offset={120} />
-    </>
+    </Pieces>
   );
 }

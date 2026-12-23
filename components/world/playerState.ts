@@ -102,4 +102,4 @@ export function walkTo(point: Vector3, target: Target | null = null) {
   player.goalTarget = target;
 }
 
-if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') (window as unknown as { __player: typeof player }).__player = player;
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') Object.assign(window, { __player: player, __view: view });
