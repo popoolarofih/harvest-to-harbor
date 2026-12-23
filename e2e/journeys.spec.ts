@@ -331,6 +331,34 @@ for (const [name, width, height] of [['small phone', 360, 640], ['phone on its s
   });
 }
 
+test('phone: nothing covers what you are doing', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const s = initialState(5);
+  const rack = { ...busyFarm().dryingJobs[0], id: s.nextId, moisture: 9, soiled: false, quality: 95 };
+  const raw = serializeSave({ ...s, story: null, cash: 900_000, dryingJobs: [rack], nextId: s.nextId + 1 }, { reportSeenDay: s.day, tutorial: { status: 'skipped', step: 0 } });
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [SAVE_KEY, raw]);
+  await page.goto('/');
+  await button(page, /Continue Farming/).click();
+  // Bagging a good rack says so once, briefly: no card over the list.
+  await openSection(page, 'Storage');
+  await button(page, /QC & bag: Lined/).click();
+  await expect(page.locator('.toast')).toContainText('Bagged');
+  await expect(page.locator('.notice')).toHaveCount(0);
+  // More takes the place of the open section instead of lying on top of it.
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'More' }).click();
+  await expect(page.locator('.panel-modal')).toBeHidden();
+  await page.getByRole('dialog', { name: 'More sections' }).getByRole('button', { name: 'Explore' }).click();
+  // Both answers in a story can be tapped: the dock is out of the way.
+  await button(page, 'Set off').first().click();
+  await expect(page.getByRole('navigation', { name: 'Sections' })).toBeHidden();
+  const choices = page.locator('.expedition .choices button');
+  await expect(choices).toHaveCount(2);
+  await choices.last().click({ trial: true });
+  expect(await choices.last().evaluate(e => { const r = e.getBoundingClientRect(); return r.bottom <= innerHeight && e.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 6)); })).toBe(true);
+  await context.close();
+});
+
 test('mobile: touch hints, tutorial and HUD fit a phone screen', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();

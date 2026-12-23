@@ -51,6 +51,11 @@ export function LastNight() {
 export default function Notices({ onDetails }: { onDetails: () => void }) {
   const s = useGameStore();
   const seen = s.lastInspection, story = s.story, up = s.levelUp, r = s.lastReport;
+  // In a section the page is what you are reading. A routine result is already in the toast and the list; other news waits for the farm.
+  const reading = s.panel !== 'farm', routine = reading && !!seen && !!s.toast && !seen.warnings.length;
+  const clearInspection = s.clearInspection;
+  useEffect(() => { if (routine) clearInspection(); }, [routine, clearInspection]);
+  if (routine) return null;
   if (seen) return (
     <Notice key={seen.title} kind="inspection" seconds={seen.warnings.length ? 16 : 8} onDone={s.clearInspection}>
       <div className="between"><b>{plain(seen.title)}</b><span className={`grade g${seen.grade}`}>{gradeLabel(seen.grade)}</span></div>
@@ -59,6 +64,7 @@ export default function Notices({ onDetails }: { onDetails: () => void }) {
       {seen.warnings.length > 0 && seen.consequences.slice(0, 2).map(c => <p key={c} className="muted">{plain(c)}</p>)}
     </Notice>
   );
+  if (reading) return null;
   if (story) {
     const who = story.speaker ? NPCS[story.speaker] : null;
     return (

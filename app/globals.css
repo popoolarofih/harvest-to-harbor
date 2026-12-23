@@ -3033,10 +3033,6 @@ details.dispatch[open] > summary { margin-bottom: 8px; }
 .relic.got { border-style: solid; border-color: var(--gold); background: #fff8e4; color: var(--ink); }
 
 .modal.expedition { width: min(560px, calc(100vw - 32px)); padding-top: 0; }
-.expedition-art { display: grid; place-items: center; height: 130px; margin: 0 -28px 18px; font-size: 68px; background: linear-gradient(#f3b45c, #d9743a 62%, #5b3a22 62%, #40291a); }
-.modal.expedition.falls .expedition-art { background: linear-gradient(#a9dbe6, #4f9fb4 62%, #2f5b3a 62%, #234429); }
-.modal.expedition.convoy .expedition-art { background: linear-gradient(#27324f, #5a4a68 62%, #2b2b30 62%, #1d1d20); }
-.modal.expedition.wreck .expedition-art { background: linear-gradient(#8fd0dc, #2f86a0 45%, #17536c); }
 .scene-text { font-size: 16px; line-height: 1.55; }
 .outcome { padding: 11px 14px; border-radius: 12px; font-size: 14px; }
 .outcome.won { background: var(--green-light); }

@@ -237,10 +237,10 @@ function Hud() {
           </div>
         )}
         <nav className="dock" aria-label="Sections">
-          <DockButton icon={Sprout} label="Farm" on={panel === 'farm' && !map} onClick={goFarm} />
+          <DockButton icon={Sprout} label="Farm" on={panel === 'farm' && !map && pop !== 'more'} onClick={goFarm} />
           <DockButton icon={MapIcon} label="Map" on={panel === 'farm' && map} onClick={() => { closePop(); if (racing) return; if (map) setPanel('farm'); else openMap(); }} />
-          {DOCK.map(id => <DockButton key={id} icon={SECTIONS[id].icon} label={SECTIONS[id].label} on={panel === id} tut={id === 'storage' ? 'storage-tab' : undefined} onClick={() => goPanel(id)} />)}
-          <DockButton icon={LayoutGrid} label="More" on={(MORE as readonly Panel[]).includes(panel)} open={pop === 'more'} onClick={() => toggle('more')} />
+          {DOCK.map(id => <DockButton key={id} icon={SECTIONS[id].icon} label={SECTIONS[id].label} on={panel === id && pop !== 'more'} tut={id === 'storage' ? 'storage-tab' : undefined} onClick={() => goPanel(id)} />)}
+          <DockButton icon={LayoutGrid} label="More" on={pop === 'more' || (MORE as readonly Panel[]).includes(panel)} open={pop === 'more'} onClick={() => toggle('more')} />
         </nav>
       </div>
       {pop === 'actions' && (
@@ -285,7 +285,7 @@ function Hud() {
       <RaceHud />
       <ExpeditionModal />
       <CraneGame />
-      <Notices onDetails={() => setPop('details')} />
+      {!s.adventure.expedition && !s.craneGame && <Notices onDetails={() => setPop('details')} />}
       {bulkModal && <BulkActionsModal onClose={() => setBulkModal(false)} />}
       {menu && <GameMenu onClose={() => setMenu(false)} onOpenProfile={s.openProfile} />}
       {s.customizingProfile && <ProfileModal onClose={s.closeProfile} />}
