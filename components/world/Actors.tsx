@@ -67,8 +67,11 @@ function nearestTarget(pos: Vector3): Target | null {
   ];
   let best: Target | null = null, bestD = Infinity;
   for (const t of targets) {
-    const d = targetPosition(t, plots).distanceTo(pos) / targetRadius(t);
-    if (d < 1 && d < bestD) { best = t; bestD = d; }
+    let d = targetPosition(t, plots).distanceTo(pos) / targetRadius(t);
+    if (d >= 1) continue;
+    // Whoever the current mission sends you to wins over a doorway or bed that happens to be nearer.
+    if (t.kind === 'npc' && isNpc(t.id) && currentMission(useGameStore.getState())?.npc === t.id) d *= 0.3;
+    if (d < bestD) { best = t; bestD = d; }
   }
   return best;
 }
@@ -438,7 +441,7 @@ function Worker({ index }: { index: number }) {
 
   return (
     <group ref={ref}>
-      <Character variant={WORKER_VARIANTS[index % WORKER_VARIANTS.length]} tone={(index + 2) % 5} anim={anim} head={isProcessing ? undefined : WORKER_HATS[index % 2]} />
+      <Character variant={WORKER_VARIANTS[index % WORKER_VARIANTS.length]} tone={(index + 2) % 5} anim={isProcessing && carrying && anim === 'walk' ? 'carry' : anim} head={isProcessing ? undefined : WORKER_HATS[index % 2]} />
       {/* Field hands: a short daba, or a watering can. Processing hands: a basket of fresh rhizomes while carrying. */}
       {wateringCan && (
         <group position={isWorking ? [0.3, 0.55, 0.3] : [0.28, 0.5, 0.05]} rotation={isWorking ? [0.6, 0, -0.5] : [0, 0, 0]}>

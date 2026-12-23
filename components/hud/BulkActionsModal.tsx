@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import {
-  PREP, SEEDS, previewBulk, money, isUnlocked, SOYBEAN_SEED_COST, type BulkActionKind, type CropType, type PrepMethod, type SeedTier,
+  PREP, SEEDS, executeBulk, previewBulk, money, isUnlocked, SOYBEAN_SEED_COST, type BulkActionKind, type CropType, type PrepMethod, type SeedTier,
 } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 
@@ -25,10 +25,15 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
   const [prepMethod, setPrepMethod] = useState<PrepMethod>('ridge');
   const [plantCrop, setPlantCrop] = useState<CropType>('ginger');
   const [plantSeed, setPlantSeed] = useState<SeedTier>('improved');
-  const [allowPartial, setAllowPartial] = useState(false);
+  const [allowPartial, setAllowPartial] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
 
   const preview = previewBulk(s, action, { prepMethod, plantSeed, plantCrop });
+
+  // A dry run, so the button states exactly what will happen with the cash and energy at hand.
+  const trial = executeBulk(s, action, { prepMethod, plantSeed, plantCrop }, allowPartial, s.opSeq);
+  const beds = trial.plots.filter((p, i) => p !== s.plots[i]).length;
+  const cost = s.cash - trial.cash, energy = s.energy - trial.energy;
 
   const handleExecute = () => {
     s.executeBulk(action, { prepMethod, plantSeed, plantCrop }, allowPartial);
@@ -183,17 +188,17 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
               checked={allowPartial}
               onChange={e => setAllowPartial(e.target.checked)}
             />
-            <span>Allow partial execution (process as many beds as resources permit before stopping)</span>
+            <span>If I can’t cover every bed, do as many as I can</span>
           </label>
 
           {!confirmed ? (
             <button
               className="action primary wide"
-              disabled={preview.eligibleCount === 0 || (!preview.canAfford && !allowPartial)}
+              disabled={beds === 0}
               onClick={() => setConfirmed(true)}
             >
-              <strong>Review & Confirm {ACTION_DESCRIPTIONS[action].title}</strong>
-              <small>{preview.eligibleCount} beds · {money(preview.reqCash)} · {preview.reqEnergy}⚡</small>
+              <strong>{ACTION_DESCRIPTIONS[action].title}</strong>
+              <small>{beds} of {preview.eligibleCount} beds · {money(cost)} · {energy}⚡</small>
             </button>
           ) : (
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -204,8 +209,8 @@ export default function BulkActionsModal({ onClose }: BulkActionsModalProps) {
                 className="action primary wide"
                 onClick={handleExecute}
               >
-                <strong>Confirm & Execute Now</strong>
-                <small>Charges {money(preview.reqCash)} & {preview.reqEnergy}⚡</small>
+                <strong>Yes, do it</strong>
+                <small>{beds} bed{beds === 1 ? '' : 's'} · {money(cost)} · {energy}⚡, leaving {money(s.cash - cost)}</small>
               </button>
             </div>
           )}

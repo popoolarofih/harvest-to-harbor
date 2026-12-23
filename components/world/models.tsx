@@ -1,9 +1,9 @@
 'use client';
-import { useAnimations, useGLTF } from '@react-three/drei';
-import { createPortal, type ThreeElements } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import { createPortal, useFrame, type ThreeElements } from '@react-three/fiber';
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { CanvasTexture, Color, Mesh, MeshStandardMaterial, SRGBColorSpace, type Object3D, type Texture } from 'three';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Color, Mesh, MeshStandardMaterial, Skeleton, SkinnedMesh } from 'three';
+import { LOOKS, SKIN_TONES, applyPose, bodyGeometry, makeBones, poseFor, type CharacterAnim } from './body';
 
 // Kenney CC0 packs, see public/models/LICENSE.txt
 export const MODELS = {
@@ -22,9 +22,9 @@ export const MODELS = {
 } as const;
 export type ModelId = keyof typeof MODELS;
 
-export const CHARACTER_SCALE = 2.2;
-export const characterUrl = (variant: string) => `/models/characters/character-${variant}.glb`;
-export const CHARACTER_VARIANTS = ['male-a', 'male-b', 'male-c', 'male-d', 'male-e', 'male-f', 'female-a', 'female-b', 'female-c', 'female-d', 'female-e', 'female-f'];
+export { SKIN_TONES };
+export type { CharacterAnim };
+export const CHARACTER_VARIANTS = Object.keys(LOOKS);
 
 type GroupProps = ThreeElements['group'];
 
@@ -49,68 +49,24 @@ export function Model({ model, tint, ...props }: GroupProps & { model: ModelId; 
   return <group {...props}><primitive object={object} /></group>;
 }
 
-// The Kenney character palette uses light skin cells; we repaint them in Nigerian skin tones.
-// Cells are [x0, y0, x1, y1] in a 512px colormap.
-const SKIN_CELLS = [[320, 384, 384, 512], [384, 384, 448, 512], [448, 384, 512, 512], [0, 256, 64, 384]];
-export const SKIN_TONES = ['#9a6440', '#86553a', '#a8734c', '#74462b', '#b07d55'];
-const skinCache = new Map<string, Texture>();
+const bodyMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+/** Hats are drawn in a space where the head is 0.22 wide each side and the crown is at 0.38. */
+const HAT_SCALE = 0.75, HAT_Y = 0.095;
+let nextBeat = 0;
 
-function skinTexture(base: Texture, tone: string): Texture {
-  const key = `${base.uuid}:${tone}`;
-  const cached = skinCache.get(key);
-  if (cached) return cached;
-  const img = base.image as HTMLImageElement;
-  const canvas = document.createElement('canvas');
-  canvas.width = img.width; canvas.height = img.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
-  const k = img.width / 512, target = new Color(tone);
-  for (const [x0, y0, x1, y1] of SKIN_CELLS) {
-    const data = ctx.getImageData(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
-    const lum = (i: number) => 0.299 * data.data[i] + 0.587 * data.data[i + 1] + 0.114 * data.data[i + 2];
-    let max = 1;
-    for (let i = 0; i < data.data.length; i += 4) max = Math.max(max, lum(i));
-    // Keep the cell's shading gradient, swap the hue/brightness for the target tone.
-    for (let i = 0; i < data.data.length; i += 4) {
-      const shade = 0.75 + 0.25 * (lum(i) / max);
-      data.data[i] = target.r * 255 * shade * 1.15;
-      data.data[i + 1] = target.g * 255 * shade * 1.15;
-      data.data[i + 2] = target.b * 255 * shade * 1.15;
-    }
-    ctx.putImageData(data, x0 * k, y0 * k);
-  }
-  const tex = new CanvasTexture(canvas);
-  tex.flipY = base.flipY; tex.colorSpace = SRGBColorSpace; tex.magFilter = base.magFilter; tex.minFilter = base.minFilter;
-  skinCache.set(key, tex);
-  return tex;
-}
-
-export type CharacterAnim = 'idle' | 'walk' | 'sprint' | 'interact-right' | 'pick-up' | 'emote-yes' | 'sit' | 'drive' | 'holding-both';
-
-/** An animated Kenney mini character with a recoloured skin tone. `head` is worn on the head bone, so it moves with the animation. */
+/** A person. `head` is worn on the head bone, so it moves with the animation. */
 export function Character({ variant, tone = 0, anim = 'idle', head, ...props }: GroupProps & { variant: string; tone?: number; anim?: CharacterAnim; head?: ReactNode }) {
-  const { scene, animations } = useGLTF(characterUrl(variant));
-  const object = useMemo<Object3D>(() => {
-    const c = cloneSkinned(scene);
-    c.traverse(o => {
-      if (!(o instanceof Mesh)) return;
-      o.castShadow = true;
-      const mat = (o.material as MeshStandardMaterial).clone();
-      if (mat.map) mat.map = skinTexture(mat.map, SKIN_TONES[tone % SKIN_TONES.length]);
-      o.material = mat;
-    });
-    return c;
-  }, [scene, tone]);
-  const bone = useMemo(() => object.getObjectByName('head'), [object]);
-  const { actions } = useAnimations(animations, object);
-  useEffect(() => {
-    const action = actions[anim];
-    action?.reset().fadeIn(0.2).play();
-    return () => { action?.fadeOut(0.2); };
-  }, [anim, actions]);
-  return <group {...props}><primitive object={object} scale={CHARACTER_SCALE} />{head && bone && createPortal(head, bone)}</group>;
+  const geometry = useMemo(() => bodyGeometry(variant, tone, !!head), [variant, tone, head]);
+  const { mesh, bones } = useMemo(() => {
+    const rig = makeBones(), m = new SkinnedMesh(geometry, bodyMaterial);
+    m.add(rig[0]); m.updateMatrixWorld(true); m.bind(new Skeleton(rig));
+    m.castShadow = true; m.receiveShadow = true;
+    return { mesh: m, bones: rig };
+  }, [geometry]);
+  useEffect(() => () => mesh.skeleton.dispose(), [mesh]);
+  const beat = useMemo(() => (nextBeat += 1.7), []);
+  useFrame(({ clock }, dt) => applyPose(bones, poseFor(anim, clock.elapsedTime, beat), 1 - Math.exp(-Math.min(dt, 0.1) * 14)));
+  return <group {...props}><primitive object={mesh} />{head && createPortal(<group position={[0, HAT_Y, 0]} scale={HAT_SCALE}>{head}</group>, bones[2])}</group>;
 }
 
 for (const url of Object.values(MODELS)) useGLTF.preload(url);
-// In parallel up front; otherwise each character waits for the one before it to finish loading.
-for (const sex of ['male', 'female']) for (const letter of 'abcdef') useGLTF.preload(characterUrl(`${sex}-${letter}`));

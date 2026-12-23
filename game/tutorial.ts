@@ -146,7 +146,10 @@ export function stepTutorial(progress: TutorialProgress, signals: TutorialSignal
   let p = settle(progress, plots);
   for (const sig of signals) {
     if (p.status !== 'active') break;
+    // A player who has already prepared or planted a bed isn't sent back to the introductions.
+    const ahead = TUTORIAL.findIndex((t, i) => i > p.step && (t.id === 'prepare' || t.id === 'plant') && t.done(sig));
     if (TUTORIAL[p.step].done(sig)) p = settle({ ...p, step: p.step + 1 }, plots);
+    else if (ahead > 0) p = settle({ ...p, step: ahead + 1 }, plots);
   }
   return p;
 }

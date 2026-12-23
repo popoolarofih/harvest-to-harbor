@@ -115,6 +115,8 @@ export interface DayReport {
   lines: LogLine[];
   wages: number; insurance: number; payouts: number;
   automation: AutomationSummary;
+  /** Set when several days were rested through; wages and insurance then cover all of them. */
+  nights?: number;
 }
 
 export interface AutomationSettings {

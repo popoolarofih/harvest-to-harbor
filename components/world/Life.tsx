@@ -80,7 +80,7 @@ export function HaulageLorry() {
         </group>
         {loaders.map((r, k) => (
           <group key={k} ref={r} visible={false}>
-            <Character variant={k ? 'male-d' : 'male-a'} tone={k + 2} anim="walk" />
+            <Character variant={k ? 'male-d' : 'male-a'} tone={k + 2} anim="carry" />
             <group ref={carried[k]} position={[0, 1.15, 0.3]}><Model model="sack" tint="#d9c39a" scale={1.3} /></group>
           </group>
         ))}
@@ -128,7 +128,7 @@ export function Porter() {
   if (!active) return null;
   return (
     <group ref={ref}>
-      <Character variant="male-e" tone={4} anim="walk" />
+      <Character variant="male-e" tone={4} anim="carry" />
       <group position={[0, 0, 0.85]}>
         <HandTruck />
         <group ref={loaded}>{[0, 1, 2].map(i => <Model key={i} model="sack" tint="#b58a5a" scale={1.35} position={[0, 0.2 + i * 0.3, 0.2]} rotation={[-0.2, 0, 0]} />)}</group>

@@ -234,7 +234,8 @@ function Hud() {
         )}
         <XpBar />
         <TutorialCard />
-        <MissionCard />
+        {/* The first mission and the first two lessons are the same errand, so only one is shown. */}
+        {!(tutorialOn && s.tutorial.step < 2) && <MissionCard />}
         <div className="forecast">
           <span className="label">Today: {weather.icon} {weather.label}</span>
           <div className="forecast-days">
@@ -252,7 +253,7 @@ function Hud() {
 
       <aside className={`hud-right ${opsCollapsed ? 'ops-min' : ''}`}>
         <section className="actions">
-          {s.selectedPlot !== null ? <PlotPanel /> : s.tankOpen ? <TankCard /> : s.talkingTo ? <NpcCard /> : (
+          {s.selectedPlot !== null ? <PlotPanel key={`${s.selectedPlot}-${s.plots[s.selectedPlot]?.status}`} /> : s.tankOpen ? <TankCard /> : s.talkingTo ? <NpcCard /> : (
             <div className={`card operations-card ${opsCollapsed ? 'minimized' : ''}`}>
               <div className="mobile-ops-header mobile-only">
                 <span className="ops-title">Operations</span>
@@ -273,9 +274,8 @@ function Hud() {
               </p>
               <div className="action-grid">
                 <button className="action primary" data-tut="end-day" onClick={() => endDayWithTransition(s.advance)}><strong>🌙 End day</strong><small>{nightly > 0 ? `${money(nightly)} nightly costs` : 'Advance day'}</small></button>
+                <button className="action" onClick={() => endDayWithTransition(s.rest)} title="Ends days until a crop, buyer or storm needs you"><strong>😴 Rest</strong><small className="desktop-only">Until something needs you</small></button>
                 <button className="action" onClick={s.pump} disabled={s.water >= tankCapacity(s)}><strong>⛽ Pump borehole</strong><small className="desktop-only">Fill water tank</small></button>
-                <button className="action mobile-hide-dup" onClick={() => setPanel('storage')}><strong>📦 Storage</strong><small>{Math.round(freshKg)} kg fresh · {Math.round(driedKg)} kg dried</small></button>
-                <button className="action mobile-hide-dup" onClick={() => setPanel('business')}><strong>🏗 Business</strong><small>Workers, loans & upgrades</small></button>
                 {s.estate.owned.includes('okada') && s.place === 'farm' && <button className="action" onClick={s.toggleRide}><strong>🏍️ {s.riding ? 'Get off' : 'Ride okada'}</strong><small className="desktop-only">Get around faster</small></button>}
                 {s.place === 'port' && <button className="action" onClick={() => s.goTo('farm')}><strong>🚌 Bus home</strong><small className="desktop-only">Back to Kafanchan</small></button>}
                 <button className="action" onClick={() => setBulkModal(true)}><strong>🚜 Bulk operations</strong><small className="desktop-only">{(s.compounds ?? []).length ? 'Across all your farms' : 'Field automation'}</small></button>

@@ -4401,3 +4401,13 @@ details.dispatch[open] > summary { margin-bottom: 8px; }
   .operations-card .action { min-width: 0; }
   .actions .operations-card.card:not(.plot-panel) .action strong { font-size: 10.5px; white-space: normal; line-height: 1.15; }
 }
+
+/* The tabs stay usable while a panel is open, so you can go straight from one to the next. */
+@media (min-width: 769px) {
+  .hud:has(.panel-modal) .bottom { z-index: 101; }
+  .hud .modal.panel-modal { max-height: min(calc(100vh - 118px), 800px); margin-bottom: 72px; }
+}
+/* Soil readings sit two across, which leaves the actions in view without scrolling. */
+.plot-panel .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 10px 0 8px; }
+.plot-panel .bar { margin: 0; min-width: 0; }
+.plot-panel .bar-label { font-size: 12px; align-items: center; }

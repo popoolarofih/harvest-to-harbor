@@ -87,7 +87,7 @@ Weather is visible in the world: rain and storm intensity, drifting clouds, ligh
 - `components/` renders: `FarmScene.tsx` composes `world/` (layout, models, buildings, nature, field, actors, weather) and `hud/` panels. The R3F canvas is client-only via `next/dynamic` with `ssr: false`.
   - Per-frame player movement lives in `world/playerState.ts`, outside React, so walking doesn't re-render the tree.
   - In development, `window.__h2h` (store), `window.__player`, `window.__gl`, `window.__scene` and `window.__camera` are exposed for debugging.
-- `public/models/`: CC0 low-poly models by [Kenney](https://kenney.nl) (Mini Characters, Car Kit, Survival Kit, City Kit Industrial, Food Kit, Nature Kit). Character skin tones are repainted at load time in `world/models.tsx`. The okada and the Nigerian-style block buildings with zinc roofs are built from primitives.
+- `public/models/`: CC0 low-poly models by [Kenney](https://kenney.nl) (Car Kit, Survival Kit, City Kit Industrial, Food Kit, Nature Kit). The people are rounded, jointed bodies built in code (`world/body.ts`). The okada and the Nigerian-style block buildings with zinc roofs are built from primitives.
 
 ### Graphics
 

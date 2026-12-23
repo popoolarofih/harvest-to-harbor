@@ -108,7 +108,11 @@ export function Farmhouse() {
   return (
     <group position={[b.pos[0], 0, b.pos[2]]}>
       <BlockBuilding w={b.size[0]} d={b.size[1]} h={2.7} wall="#ead9b4" band="#a0563a" />
-      <Text position={[0, 2.35, b.size[1] / 2 + 0.05]} fontSize={0.26} color="#3a2416" anchorX="center">FARM OFFICE</Text>
+      {/* Hung out past the eave, where the camera can see it over the roof edge. */}
+      <group position={[0, 2.5, b.size[1] / 2 + 0.62]} rotation={[-0.3, 0, 0]}>
+        <mesh castShadow><boxGeometry args={[2.3, 0.42, 0.06]} /><meshStandardMaterial color="#5a3a22" roughness={0.85} /></mesh>
+        <Text position={[0, 0, 0.04]} fontSize={0.26} color="#fff1cf" anchorX="center">FARM OFFICE</Text>
+      </group>
       <Model model="barrel" position={[2.1, 0, b.size[1] / 2 + 0.5]} scale={2.6} />
       <Model model="bucket" position={[1.6, 0, b.size[1] / 2 + 0.6]} scale={2.6} />
       <Okada position={[-2.3, 0, b.size[1] / 2 + 1.2]} rotation={[0, 0.4, 0]} />

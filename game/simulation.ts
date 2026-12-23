@@ -9,6 +9,7 @@ export * from './irrigation';
 export * from './automation';
 export * from './economy';
 export { advanceDay } from './day';
+export * from './rest';
 export { isWet } from './weather';
 export * from './advice';
 export * from './campaign';

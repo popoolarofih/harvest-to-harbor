@@ -105,3 +105,10 @@ describe('tutorial walkthrough', () => {
     expect(stepTutorial(p, [], initialState().plots)).toBe(p);
   });
 });
+
+it('a player who plants before meeting anyone is not sent back to the introductions', () => {
+  const s = initialState();
+  const plots = s.plots.map((p, i) => (i ? p : { ...p, status: 'growing' as const }));
+  const after = stepTutorial({ status: 'active', step: 0 }, [{ kind: 'action', action: 'plant' }], plots);
+  expect(TUTORIAL[after.step].id).toBe('inspect');
+});

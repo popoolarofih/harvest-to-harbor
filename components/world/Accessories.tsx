@@ -42,7 +42,7 @@ export const HEADGEAR: Partial<Record<PersonId, ReactNode>> = {
   danladi: <Brim c="#5f6b3c" band="#c9a35a" wide={0.42} />,
   ngozi: <group><mesh position={[0, 0.34, 0]} castShadow><sphereGeometry args={[0.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /><Mat c="#e0653a" /></mesh>
     {/* camera on a strap */}
-    <group position={[0, -0.06, 0.2]}><mesh castShadow><boxGeometry args={[0.16, 0.1, 0.07]} /><Mat c="#1b1b1d" r={0.4} /></mesh><mesh position={[0, 0, 0.07]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.042, 0.048, 0.09, 14]} /><Mat c="#2d3a52" m={0.6} r={0.2} /></mesh></group></group>,
+    <group position={[0, -0.36, 0.24]}><mesh castShadow><boxGeometry args={[0.16, 0.1, 0.07]} /><Mat c="#1b1b1d" r={0.4} /></mesh><mesh position={[0, 0, 0.07]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.042, 0.048, 0.09, 14]} /><Mat c="#2d3a52" m={0.6} r={0.2} /></mesh></group></group>,
   tunde: <group position={[0, 0.19, 0]}><mesh castShadow><sphereGeometry args={[0.285, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} /><Mat c="#0f9a55" r={0.25} m={0.2} /></mesh><mesh position={[0, 0.1, 0]}><boxGeometry args={[0.07, 0.4, 0.55]} /><Mat c="#f5f5f0" r={0.3} /></mesh><mesh position={[0, 0.1, 0.24]} rotation={[-0.4, 0, 0]}><boxGeometry args={[0.36, 0.1, 0.04]} /><Mat c="#152029" m={0.7} r={0.1} /></mesh></group>,
   titi: <Gele c="#d9367c" c2="#f0b93a" />,
   amaka: <Gele c="#256a9c" c2="#e8d9a8" />,

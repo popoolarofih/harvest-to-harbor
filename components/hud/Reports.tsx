@@ -55,7 +55,7 @@ export function MorningReport() {
       {(a.blocked ?? []).length > 0 && <ul className="report-blocked">{a.blocked!.map(b => <li key={b} className="warning">{b}</li>)}</ul>}
       <ul>{r.lines.slice(1).map((l, i) => <li key={i} className={l.severity}>{l.text}</li>)}</ul>
       <div className="lesson report-lesson"><b>📖 Farm lesson · {lesson.topic}</b><p>{lesson.text}</p></div>
-      {(r.wages > 0 || r.insurance > 0) && <small className="muted">Paid {money(r.wages)} wages{r.insurance ? ` and ${money(r.insurance)} insurance` : ''} last night.</small>}
+      {(r.wages > 0 || r.insurance > 0) && <small className="muted">Paid {money(r.wages)} wages{r.insurance ? ` and ${money(r.insurance)} insurance` : ''} {(r.nights ?? 1) > 1 ? `over ${r.nights} nights` : 'last night'}.</small>}
       <button className="action primary" onClick={s.dismissReport}><strong>Start the day</strong></button>
     </div>
   );

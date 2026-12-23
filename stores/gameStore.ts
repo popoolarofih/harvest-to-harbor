@@ -48,6 +48,8 @@ interface Actions {
   gapFill: (id: number) => void;
   harvest: (id: number) => void;
   advance: () => void;
+  /** End days until something needs the player. */
+  rest: () => void;
   sell: (batchId: number, buyerId: string) => void;
   process: (batchId: number, choices: PrepChoices) => void;
   cover: (jobId: number) => void;
@@ -158,6 +160,7 @@ export const useGameStore = create<Store>((set, get) => {
     gapFill: id => act('plant', s => sim.gapFillPlot(s, id), id),
     harvest: id => act('harvest', s => sim.harvestPlot(s, id), id),
     advance: () => apply(sim.advanceDay),
+    rest: () => apply(sim.restUntilNeeded),
     sell: (batchId, buyerId) => apply(s => sim.sellBatch(s, batchId, buyerId)),
     process: (batchId, choices) => act('process', s => sim.startProcessing(s, batchId, choices)),
     cover: jobId => apply(s => sim.toggleCover(s, jobId)),
