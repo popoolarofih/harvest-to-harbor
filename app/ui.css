@@ -341,9 +341,9 @@
   .modal.expedition .expedition-art .face { left: 16px; }
 }
 @media (max-width: 560px) {
-  .hud .keep { display: grid; }
-  .hud .keep .seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; box-sizing: border-box; }
-  .hud .keep .seg button { min-width: 0; padding: 0 2px; font-size: 13px; }
+  .hud .keep { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; align-items: stretch; }
+  .hud .keep .seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; max-width: none; justify-self: stretch; box-sizing: border-box; }
+  .hud .keep .seg button { min-width: 0; width: 100%; padding: 0 2px; font-size: 13px; }
 }
 @media (max-height: 520px) {
   .expedition-art { height: 84px; }
