@@ -60,7 +60,7 @@ export function expeditionBlocked(s: GameState, id: string): string | null {
   if (!e) return 'Unknown expedition.';
   if (s.adventure.expedition) return 'You are already on an expedition.';
   if (s.level < e.minLevel) return `Unlocks at Level ${e.minLevel}`;
-  if (heartsOf(s, e.guide) < e.minHearts) return `Needs ${e.minHearts} ♥ with ${person(e.guide).name}`;
+  if (heartsOf(s, e.guide) < e.minHearts) return `Reach ${e.minHearts} heart${e.minHearts > 1 ? 's' : ''} with ${person(e.guide).name}`;
   if (s.adventure.lastExpeditionDay === s.day) return 'One expedition a day. Rest first.';
   return null;
 }

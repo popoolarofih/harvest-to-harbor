@@ -33,6 +33,12 @@ Grades: C, B, A, and **Premium** (excellent processing *and* sealed packaging). 
 - **Export journey**: dispatch loads the truck, which drives Kafanchan → Lagos (breakdowns, checkpoints), clears Apapa port (congestion, daily storage fees), then sails to the buyer's port (possible cargo damage). Choose standard haulage or Chinedu's fleet and optional cargo insurance. Follow it on the journey map.
 - **Money**: bank loans and equipment financing with interest and due dates; defaults add a penalty and freeze credit. Daily wages, maintenance and premiums. A 30-day cash-flow forecast warns when you will run out of cash before a payment lands.
 
+### People who run the farm with you
+
+- **Farm manager** (`game/manager.ts`): four to choose from under Business → Team. A manager posts the crew each morning, replants, calls in day labourers and sends finished orders, and never spends below the cash you tell them to keep.
+- **Staff** (`game/roster.ts`): thirty-odd named farm hands from across Nigeria and beyond, each with a home, a story and a portrait.
+- **Factory hands** (`game/factory.ts`): each morning they make what signed contracts still need, nearest deadline first. Trade shows what is ready, drying and still to make for every order.
+
 ### Career levels
 
 Level 1 Smallholder → 5 Commercial Farmer → 10 Agricultural Processor → 20 Agribusiness Owner → 30 Exporter → 50 International Agricultural Supplier. Each level unlocks something concrete (certified seed, forward contracts, solar dryer, land lease +8 plots, bank loans, hammer mill, Processing Factory, equipment financing, premium haulage, cargo insurance, European/Gulf/American buyers, your own brand) and raises the staff limit. See `game/levels.ts`.
@@ -48,14 +54,14 @@ Ten story missions given in person by Baba Musa, Amaka and Chinedu (a gold **!**
 - **Challenges**: Tunde's okada lap around the farm, and a crane shift at the port. One prize a day each.
 - **Relics**: thirteen to collect, eight of them lying somewhere in the world.
 - **Places**: Kafanchan Junction, a dig site, a hunter's camp, an abandoned railway, Matsirga Falls, and Apapa port in Lagos (by bus, west of the highway).
-- **Estate**: eighteen purchases from an okada to a school (`game/estateData.ts`). Each is built in the world; some earn every night.
+- **Estate**: eighteen purchases from an okada to a school (`game/estateData.ts`). Each is built in the world, some earn every night, and most change how the farm runs (`perk` in the data, `estatePerk` where the rule applies).
 - **Land**: lease more beds on the home field, then the South Field, then whole compounds elsewhere.
 
 ## Playing
 
 You are a farmer on the land, not a dashboard. Walk with **WASD / arrow keys** (hold **Shift** to run), or click/tap the ground. Click a plot, building or person to walk there and use it, or press **E** when you're next to it. **Esc** closes panels; the mouse wheel zooms; **Q / R**, right-mouse drag or two-finger twist rotate the camera around your farmer (or use the on-screen **⟲ ⟳** and compass needle buttons). Drag up or down to tilt. **F** gets on and off your okada once you own one. Switch interface orientation between auto, landscape, and portrait from the in-game menu or Settings.
 
-- **Farm signboard** (entrance gate): customize your farm name, emblem, farmer outfit & skin tone, export brand seal, and UI color theme (also accessible by clicking the round badge in the top bar or in ☰ Menu)
+- **Farm signboard** (entrance gate): customize your farm name, emblem, farmer outfit & skin tone, and export brand (also from the portrait in the top bar, or the menu)
 - **Plots**: prepare, plant, water, fertilize, inspect, treat, harvest
 - **Water tank & borehole** (east of the field): pump water with diesel; drip lines appear once irrigation is bought
 - **Processing shed**: drying racks show the ginger slices and the tarpaulin when covered; the hammer mill runs while racks are full
@@ -90,6 +96,13 @@ Weather is visible in the world: rain and storm intensity, drifting clouds, ligh
   - Per-frame player movement lives in `world/playerState.ts`, outside React, so walking doesn't re-render the tree.
   - In development, `window.__h2h` (store), `window.__player`, `window.__gl`, `window.__scene` and `window.__camera` are exposed for debugging.
 - `public/models/`: CC0 low-poly models by [Kenney](https://kenney.nl) (Car Kit, Survival Kit, City Kit Industrial, Food Kit, Nature Kit). The people are rounded, jointed bodies built in code (`world/body.ts`). The okada and the Nigerian-style block buildings with zinc roofs are built from primitives.
+
+### Interface
+
+- `app/globals.css` holds the base, `app/hud.css` the in-game layout, `app/ui.css` the finished look (loaded last). Type is Archivo (SIL Open Font License, `public/fonts`).
+- `hud/Section.tsx` is the shell every section shares: photo header with live figures, tabs, steppers, switches. `hud/icons.tsx` draws all icons and portraits.
+- `hud/Notices.tsx`: news (inspection, story, level, morning) arrives one at a time in the corner and never blocks the farm. The full nightly report is under the day in the top bar.
+- Pictures in `public/sections`, `public/estate` and `public/people` are taken inside the game.
 
 ### Graphics
 

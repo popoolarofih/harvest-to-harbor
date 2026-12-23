@@ -94,12 +94,20 @@ test('skipping the tutorial leaves the full game available', async ({ page }) =>
   await startSeason(page, false);
   await expect(tutorialCard(page)).toHaveCount(0);
   await expect(page.locator('.mission.campaign')).toContainText('The land');
-  for (const tab of ['Storage', 'Market', 'Trade', 'Business', 'Estate', 'Explore', 'Journal']) {
-    await openSection(page, tab);
-    await expect(page.locator('.modal')).toBeVisible();
-    await page.getByRole('button', { name: 'Close' }).click();
-  }
 });
+
+// Two tests, because a machine without a graphics card needs several seconds per section.
+for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'Estate', 'Explore', 'Journal']]) {
+  test(`every section opens and closes: ${sections.join(', ')}`, async ({ page }) => {
+    await continueReadyFarm(page);
+    for (const section of sections) {
+      await openSection(page, section);
+      await expect(page.locator('.panel-modal .sheet-head h2')).toBeVisible();
+      await button(page, 'Close panel').click();
+      await expect(page.locator('.panel-modal')).toHaveCount(0);
+    }
+  });
+}
 
 test('returning player continues exactly where they left off; reloading advances nothing', async ({ page }) => {
   await startSeason(page, false);
@@ -246,6 +254,39 @@ test('soya has its own place in Storage: buy the press there, process the beans,
   await expect(page.locator('.panel-modal')).toContainText('Jos poultry feed mill');
 });
 
+test('factory hands work on a signed contract, and a hired manager runs the round', async ({ page }) => {
+  const s = busyFarm();
+  const raw = serializeSave({ ...s, story: null, level: 12, cash: 5_000_000 }, { reportSeenDay: s.day, tutorial: { status: 'skipped', step: 0 } });
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [SAVE_KEY, raw]);
+  await page.goto('/');
+  await button(page, /Continue Farming/).click();
+  await openSection(page, 'Business');
+  await button(page, /^Hire for .* a day$/).first().click();
+  await expect(page.locator('.lead-card')).toContainText('Always leave me');
+  await button(page, '₦250,000').click();
+  await expect.poll(async () => (await savedGame(page)).game.manager?.keepCash).toBe(250_000);
+  const crew = page.locator('.person-card').getByRole('button', { name: /^Hire for/ });
+  await crew.first().click();
+  await crew.first().click();
+  await expect(page.locator('.staff article')).toHaveCount(2);
+  await button(page, 'Close panel').click();
+  await endDay(page);
+  // The morning news is a card in the corner: the farm stays usable behind it, and the detail is one tap away.
+  await expect(page.locator('.notice.morning')).toBeVisible();
+  await button(page, 'See everything from last night').click();
+  await expect(page.locator('.last-night .said')).toContainText('in the factory today');
+});
+
+test('an estate purchase says what it does for the farm', async ({ page }) => {
+  await continueReadyFarm(page);
+  await openSection(page, 'Estate');
+  const hens = page.locator('.tile', { hasText: 'Layer hen house' });
+  await expect(hens).toContainText('free bag of fertilizer');
+  await hens.getByRole('button', { name: /^Buy/ }).click();
+  await expect(hens).toContainText('Yours');
+  await expect.poll(async () => (await savedGame(page)).game.estate.owned).toContain('hens');
+});
+
 test('the map shows the whole world, and a pin walks the farmer there', async ({ page }) => {
   await continueReadyFarm(page);
   await button(page, 'Map').click();
@@ -269,13 +310,13 @@ for (const [name, width, height] of [['small phone', 360, 640], ['phone on its s
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await continueReadyFarm(page);
-    const offScreen = () => page.locator('.hud :is(.status, .objective, .here, .dock, .cam, .panel-modal, .pop, .place-sheet)').evaluateAll(els => els.flatMap(e => {
+    const offScreen = () => page.locator('.hud :is(.status, .objective, .here, .dock, .cam, .panel-modal, .pop, .place-sheet, .notice)').evaluateAll(els => els.flatMap(e => {
       const r = e.getBoundingClientRect();
       return r.width && (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) ? [`${e.className} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`] : [];
     }));
     await expect(button(page, 'End day')).toBeVisible();
     expect(await offScreen()).toEqual([]);
-    for (const section of ['Storage', 'Business']) {
+    for (const section of ['Storage', 'Business', 'Trade', 'Estate']) {
       await openSection(page, section);
       await expect(page.locator('.panel-modal')).toBeVisible();
       await expect.poll(offScreen).toEqual([]);

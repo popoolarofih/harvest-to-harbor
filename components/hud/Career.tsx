@@ -1,23 +1,7 @@
 'use client';
 import { MAX_LEVEL, TITLES, UNLOCKS, titleFor, xpForLevel } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
-
-/** "Level 10 unlocked: Processing Factory": shown when the player levels up. */
-export function LevelUpCard() {
-  const up = useGameStore(s => s.levelUp), dismiss = useGameStore(s => s.dismissLevelUp), story = useGameStore(s => s.story);
-  if (!up || story) return null;
-  return (
-    <div className="modal-backdrop" onClick={dismiss}>
-      <div className="modal levelup" onClick={e => e.stopPropagation()}>
-        <div className="eyebrow">Level up</div>
-        <div className="level-badge">{up.level}</div>
-        <h2>{up.title ?? titleFor(up.level)}</h2>
-        {up.unlocks.length ? <ul>{up.unlocks.map(u => <li key={u}>🔓 {u}</li>)}</ul> : <p className="muted">Keep going: the next unlock is close.</p>}
-        <button className="action primary wide" onClick={dismiss}><strong>Continue</strong></button>
-      </div>
-    </div>
-  );
-}
+import { Glyph } from './icons';
 
 export function XpBar() {
   const s = useGameStore();
@@ -44,7 +28,7 @@ export function CareerLadder() {
             <span className="career-level">L{t.level}</span>
             <div>
               <b>{t.title}</b>
-              {unlocks.map(u => <small key={u.id} className={level >= u.level ? 'got' : ''}>{level >= u.level ? '✓' : '🔒'} L{u.level} · {u.title}: {u.detail}</small>)}
+              {unlocks.map(u => <small key={u.id} className={level >= u.level ? 'got' : ''}><Glyph e={level >= u.level ? '✓' : '🔒'} size={14} /> Level {u.level} · {u.title}: {u.detail}</small>)}
             </div>
           </div>
         );

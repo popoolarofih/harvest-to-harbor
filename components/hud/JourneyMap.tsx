@@ -1,4 +1,5 @@
 'use client';
+import { Package, Ship, Truck, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { journeyProgress, type TradeBuyer } from '../../game/simulation';
 import type { Shipment } from '../../game/types';
@@ -52,6 +53,8 @@ function along(pts: [number, number][], t: number): [number, number] {
   return pts[pts.length - 1];
 }
 
+const Vehicle = ({ at, icon: Icon }: { at: [number, number]; icon: LucideIcon }) => <g className="vehicle"><circle cx={at[0]} cy={at[1]} r={13} /><Icon x={at[0] - 8} y={at[1] - 8} width={16} height={16} /></g>;
+
 /** Eases the marker to its new position after each day, so the journey visibly moves. */
 function useEased(target: number) {
   const [v, setV] = useState(target);
@@ -85,7 +88,7 @@ export default function JourneyMap({ shipment, buyer }: { shipment: Shipment; bu
         <path d={polyPath(NIGERIA.map(p))} className="land" />
         <path d={polyPath(line)} className="route road" />
         {stops.map((s, i) => { const [x, y] = p(s.at); return <g key={s.name}><circle cx={x} cy={y} r={i === 0 || i === stops.length - 1 ? 5 : 3.5} className="stop" /><text x={x + 7} y={y - 6} className="label">{s.name}</text></g>; })}
-        <text x={marker[0]} y={marker[1] + 6} className="vehicle" textAnchor="middle">{atPort ? '📦' : '🚛'}</text>
+        <Vehicle at={marker} icon={atPort ? Package : Truck} />
         <text x={12} y={22} className="caption">{buyer.domestic ? `By road to ${buyer.port}` : atPort ? 'Apapa port, Lagos: inspection and container loading' : 'Leg 1 · Kafanchan to Lagos by road'}</text>
       </svg>
     );
@@ -101,8 +104,8 @@ export default function JourneyMap({ shipment, buyer }: { shipment: Shipment; bu
       <path d={polyPath(NIGERIA.map(p))} className="land home" />
       <path d={polyPath(route)} className="route sea" />
       <circle cx={route[0][0]} cy={route[0][1]} r={4} className="stop" /><text x={route[0][0] + 6} y={route[0][1] + 12} className="label">Lagos</text>
-      <circle cx={end[0]} cy={end[1]} r={4} className="stop" /><text x={end[0] + 6} y={end[1] - 6} className="label">{buyer.port} {buyer.flag}</text>
-      <text x={marker[0]} y={marker[1] + 6} className="vehicle" textAnchor="middle">🚢</text>
+      <circle cx={end[0]} cy={end[1]} r={4} className="stop" /><text x={end[0] + 6} y={end[1] - 6} className="label">{buyer.port}</text>
+      <Vehicle at={marker} icon={Ship} />
       <text x={12} y={22} className="caption">Leg 2 · Lagos to {buyer.port}, {buyer.country}</text>
     </svg>
   );

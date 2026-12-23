@@ -1,4 +1,5 @@
 'use client';
+import { Glyph } from './icons';
 import { LOKOJA_TOLL, PRODUCTS, buyerOf, gradeLabel, money } from '../../game/simulation';
 import type { Contract, Shipment } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
@@ -24,7 +25,7 @@ export function FerryChoicePanel({ sh }: { sh: Shipment }) {
         <rect x="0" y="40" width="26" height="30" fill="#8d6e46" />
         <rect x="294" y="40" width="26" height="30" fill="#8d6e46" />
       </svg>
-      <h5>⛴ Lokoja Ferry Checkpoint</h5>
+      <h5>Lokoja Ferry Checkpoint</h5>
       <p className="small">Your truck has reached the Niger. A queue of lorries is waiting for the ferry. How should the driver cross?</p>
       <div className="action-grid">
         <button className="action primary" disabled={cash < LOKOJA_TOLL} onClick={() => choose(sh.id, 'toll')}>
@@ -84,7 +85,7 @@ export function PortScene({ stage }: { stage: Shipment['stage'] }) {
         </g>
         <text x="310" y="88" fontSize="9" fill="#26323f" fontWeight="700">Inspector</text>
       </svg>
-      <figcaption className="small muted">{stage === 'port' ? '🔎 Apapa Container Terminal: the phytosanitary inspector checks moisture, foreign matter and seals before your container is craned aboard.' : '🚢 Your container left Lagos on the morning tide, past the Lagos bar.'}</figcaption>
+      <figcaption className="small muted">{stage === 'port' ? 'Apapa Container Terminal: the phytosanitary inspector checks moisture, foreign matter and seals before your container is craned aboard.' : 'Your container left Lagos on the morning tide, past the Lagos bar.'}</figcaption>
     </figure>
   );
 }
@@ -98,17 +99,17 @@ export function ExportCertificate({ sh, c }: { sh: Shipment; c: Contract }) {
   return (
     <section className="export-cert" aria-label="Export certificate">
       <div className="cert-border">
-        <div className="cert-crest" aria-hidden>🌾</div>
+        <div className="cert-crest" aria-hidden><Glyph e="🌾" size={26} /></div>
         <small className="cert-agency">Federal Ministry of Agriculture &amp; Rural Development</small>
         <h4>Export Certified Lot</h4>
         <small className="cert-sub">Phytosanitary &amp; quality inspection certificate</small>
         <dl className="cert-fields">
-          <div><dt>Exporter</dt><dd>{profile.emblem} {profile.farmName}</dd></div>
+          <div><dt>Exporter</dt><dd>{profile.farmName}</dd></div>
           <div><dt>Brand</dt><dd>{profile.exportBrand}</dd></div>
           <div><dt>Lot no.</dt><dd>{lot}</dd></div>
           <div><dt>Product</dt><dd>{PRODUCTS[c.product].label} · {sh.kg.toLocaleString()} kg</dd></div>
           <div><dt>Grade</dt><dd>{gradeLabel(sh.grade)}</dd></div>
-          <div><dt>Consignee</dt><dd>{b.flag} {b.name}, {b.port}</dd></div>
+          <div><dt>Consignee</dt><dd>{b.name}, {b.port}</dd></div>
           <div><dt>Inspected</dt><dd>Apapa, day {sh.dispatchedDay + 3}</dd></div>
         </dl>
         <div className="cert-stamps" aria-hidden>
@@ -120,7 +121,7 @@ export function ExportCertificate({ sh, c }: { sh: Shipment; c: Contract }) {
             <text x="60" y="64" textAnchor="middle" fontSize="20" fill="#1f4e8c">✔</text>
             <text x="60" y="84" textAnchor="middle" fontSize="8" fontWeight="700" fill="#1f4e8c">FMARD</text>
           </svg>
-          <div className="cert-stamp brand"><span className="cert-emblem">{profile.emblem}</span><small>{profile.exportBrand}</small></div>
+          <div className="cert-stamp brand"><span className="cert-emblem"><Glyph e={profile.emblem} size={22} /></span><small>{profile.exportBrand}</small></div>
         </div>
       </div>
     </section>

@@ -4,6 +4,8 @@ import { CRANE_LIFTS, RACE_TIMES, RELICS, cranePay, expedition, money, person } 
 import { useGameStore } from '../../stores/gameStore';
 import { RACE_CHECKPOINTS } from '../world/layout';
 import { cancelRace, raceClock, useRace } from '../world/race';
+import { X } from 'lucide-react';
+import { Glyph } from './icons';
 
 /** A story played out in three scenes. It can't be closed half-way: the choices are the game. */
 export function ExpeditionModal() {
@@ -15,7 +17,7 @@ export function ExpeditionModal() {
   return (
     <div className="modal-backdrop expedition-backdrop">
       <div className={`modal expedition ${e.id}`} role="dialog" aria-modal="true" aria-label={e.title}>
-        <div className="expedition-art" aria-hidden><span>{e.icon}</span></div>
+        <div className="expedition-art" aria-hidden><span><Glyph e={e.icon} /></span></div>
         <div className="eyebrow">With {person(e.guide).name} · {scene ? `Scene ${run.step + 1} of ${e.scenes.length}` : 'Home again'}</div>
         <h2>{e.title}</h2>
         <div className="steps" aria-hidden>{e.scenes.map((_, i) => <i key={i} className={run.story[i] ? (run.story[i].won ? 'won' : 'lost') : i === run.step ? 'now' : ''} />)}</div>
@@ -100,7 +102,7 @@ function CraneShift() {
   return (
     <div className="modal-backdrop">
       <div className="modal crane-game" role="dialog" aria-modal="true" aria-label="Crane shift">
-        <button className="close" onClick={() => close(false)}>✕ Close</button>
+        <button className="close" onClick={() => close(false)}><X size={17} aria-hidden /></button>
         <div className="eyebrow">Apapa · crane two</div>
         <h2>{over ? `Shift done: ${Math.round(average)}% accuracy` : `Lift ${lift + 1} of ${CRANE_LIFTS}`}</h2>
         <div className="crane-stage" onPointerDown={drop}>

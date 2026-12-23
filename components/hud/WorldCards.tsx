@@ -7,6 +7,8 @@ import {
 import { useGameStore, type Target } from '../../stores/gameStore';
 import { STATIONS } from '../world/layout';
 import { startRace } from '../world/race';
+import { X } from 'lucide-react';
+import { Glyph } from './icons';
 
 /** "Prepare plot B2", "Talk to Baba Musa": what pressing E next to this target will do. */
 export function describeTarget(t: Target, plots: { x: number; z: number; status: string }[]) {
@@ -26,14 +28,14 @@ export function TankCard() {
   const cost = Math.round(Math.ceil(missing / LITRES_PER_FUEL_LITRE) * fuelPrice(s));
   return (
     <div className="card plot-panel">
-      <button className="close" onClick={() => s.select(null)}>✕</button>
+      <button className="close" onClick={() => s.select(null)}><X size={17} aria-hidden /></button>
       <div className="eyebrow">Water tank & borehole</div>
       <h3>{s.water.toLocaleString()} / {cap.toLocaleString()} L</h3>
       <div className="progress"><i style={{ width: `${(s.water / cap) * 100}%`, background: '#6fb7e8' }} /></div>
       <p className="muted small">400 L per bed. Rain refills tank free; pump burns diesel.</p>
       <div className="action-grid">
-        <button className="action primary" onClick={s.pump} disabled={missing <= 0 || s.cash < cost}><strong>⛽ Run the pump</strong><small>{missing > 0 ? `${money(cost)} fuel` : 'Tank is full'}</small></button>
-        <button className="action" onClick={() => s.openPanel('business')}><strong>{s.upgrades.irrigation ? '✓ Drip lines on' : '🚿 Drip irrigation'}</strong><small>{s.upgrades.irrigation ? 'Waters dry beds daily' : 'See business upgrades'}</small></button>
+        <button className="action primary" onClick={s.pump} disabled={missing <= 0 || s.cash < cost}><strong><Glyph e="⛽" /> Run the pump</strong><small>{missing > 0 ? `${money(cost)} fuel` : 'Tank is full'}</small></button>
+        <button className="action" onClick={() => s.openPanel('business')}><strong>{s.upgrades.irrigation ? 'Drip lines on' : 'Drip irrigation'}</strong><small>{s.upgrades.irrigation ? 'Waters dry beds daily' : 'See business upgrades'}</small></button>
       </div>
     </div>
   );
@@ -61,7 +63,7 @@ export function NpcCard() {
   const answer = (reply: number) => { setSaid({ id, day: s.day, chat, reply }); s.chat(id, reply); };
   return (
     <div className="card plot-panel npc-card">
-      <button className="close" onClick={() => s.select(null)} aria-label="Close">✕</button>
+      <button className="close" onClick={() => s.select(null)} aria-label="Close"><X size={17} aria-hidden /></button>
       <div className="eyebrow">{who.role}</div>
       <h3>{who.name} <Hearts n={heartsOf(s, id)} /></h3>
       {now ? <div className="talk">
@@ -76,11 +78,11 @@ export function NpcCard() {
       </div>}
       {tips.map(t => <p key={t} className="tip">{t}</p>)}
       <div className="action-grid">
-        <button className="action" onClick={() => s.gift(id)} disabled={gifted || s.cash < GIFT_COST}><strong>🎁 Give a gift</strong><small>{gifted ? 'Given today' : money(GIFT_COST)}</small></button>
-        {id === 'tunde' && <button className="action primary" onClick={startRace}><strong>🏁 Race a lap</strong><small>{s.adventure.bestRace ? `Best ${s.adventure.bestRace.toFixed(1)}s` : 'He lends you a bike'}</small></button>}
-        {id === 'emeka' && <button className="action primary" onClick={() => s.setCraneGame(true)}><strong>🏗️ Work the crane</strong><small>{s.adventure.bestCrane ? `Best ${s.adventure.bestCrane}%` : 'Five lifts'}</small></button>}
+        <button className="action" onClick={() => s.gift(id)} disabled={gifted || s.cash < GIFT_COST}><strong><Glyph e="🎁" /> Give a gift</strong><small>{gifted ? 'Given today' : money(GIFT_COST)}</small></button>
+        {id === 'tunde' && <button className="action primary" onClick={startRace}><strong><Glyph e="🏁" /> Race a lap</strong><small>{s.adventure.bestRace ? `Best ${s.adventure.bestRace.toFixed(1)}s` : 'He lends you a bike'}</small></button>}
+        {id === 'emeka' && <button className="action primary" onClick={() => s.setCraneGame(true)}><strong><Glyph e="🏗" /> Work the crane</strong><small>{s.adventure.bestCrane ? `Best ${s.adventure.bestCrane}%` : 'Five lifts'}</small></button>}
         {trip && <button className="action primary wide" onClick={() => s.startExpedition(trip.id)} disabled={!!blocked || s.cash < trip.cost || s.energy < trip.energy}>
-          <strong>{trip.icon} {trip.title}</strong><small>{blocked ?? `${money(trip.cost)} · ${trip.energy} energy · pays ${money(trip.reward)} and what you find`}</small>
+          <strong><Glyph e={trip.icon} /> {trip.title}</strong><small>{blocked ?? `${money(trip.cost)} · ${trip.energy} energy · pays ${money(trip.reward)} and what you find`}</small>
         </button>}
       </div>
     </div>

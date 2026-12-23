@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, X, type LucideIcon } from 'lucide-react';
+import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { WEATHER_INFO, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
 import { currentStep } from '../game/tutorial';
@@ -11,8 +11,8 @@ import { installCloud } from '../stores/cloud';
 import { CloudConflict } from './hud/CloudSave';
 import { CraneGame, ExpeditionModal, RaceHud } from './hud/Adventures';
 import BusinessPanel from './hud/BusinessPanel';
-import { CampaignJournal, MissionCard, StoryCard } from './hud/Campaign';
-import { CareerLadder, LevelUpCard, XpBar } from './hud/Career';
+import { CampaignJournal, MissionCard } from './hud/Campaign';
+import { CareerLadder, XpBar } from './hud/Career';
 import EstatePanel from './hud/EstatePanel';
 import ExplorePanel from './hud/ExplorePanel';
 import MapOverview, { openMap } from './hud/MapOverview';
@@ -20,7 +20,8 @@ import MarketPanel from './hud/MarketPanel';
 import { ConfirmDialog, GameMenu, SaveErrorBanner, SaveIndicator, Tip } from './hud/Menus';
 import { IntroStory, TutorialCard } from './hud/Onboarding';
 import PlotPanel from './hud/PlotPanel';
-import { InspectionModal, MorningReport } from './hud/Reports';
+import Notices, { LastNight } from './hud/Notices';
+import { SectionHead, Tabs, sectionNote } from './hud/Section';
 import StoragePanel from './hud/StoragePanel';
 import TradePanel from './hud/TradePanel';
 import ProfileModal from './hud/ProfileModal';
@@ -31,6 +32,7 @@ import { faceNorth, rotateStep, setCameraMode, toggleCameraMode, useCameraMode, 
 import { useRace } from './world/race';
 import { enableAudio, playClick, setAudioPreferences } from '../lib/audio';
 import { useSettings } from '../stores/session';
+import { Face, Glyph, plain } from './hud/icons';
 
 const FarmScene = dynamic(() => import('./FarmScene'), { ssr: false, loading: () => <div className="scene-loading">Preparing your farm...</div> });
 const SECTIONS: Record<Exclude<Panel, 'farm'>, { label: string; title: string; icon: LucideIcon }> = {
@@ -43,7 +45,7 @@ const SECTIONS: Record<Exclude<Panel, 'farm'>, { label: string; title: string; i
   journal: { label: 'Journal', title: 'Farmer’s journal', icon: BookOpen },
 };
 const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'estate', 'explore', 'journal'] as const;
-const EVENT_LABEL = { priceCrash: '📉 Price crash', fuelSpike: '⛽ Fuel spike', workerShortage: '👷 Worker shortage' } as const;
+const EVENT_LABEL = { priceCrash: 'Price crash', fuelSpike: 'Fuel spike', workerShortage: 'Worker shortage' } as const;
 
 const TIPS = {
   cash: 'Cash on hand. Seed, fertiliser, diesel and fees come out of it, and wages and upkeep are paid every night.',
@@ -151,11 +153,13 @@ function FarmDetails() {
   ];
   return <>
     <XpBar />
-    <h4>{weather.icon} {weather.label} today <Tip text={TIPS.weather} align="left" /></h4>
+    <h4><Glyph e={weather.icon} /> {weather.label} today <Tip text={TIPS.weather} align="left" /></h4>
     <div className="outlook">{s.forecast.map(f => (
-      <div key={f.day} title={`${WEATHER_INFO[f.weather].label}, ${Math.round(f.confidence * 100)}% sure`}><small>Day {f.day}</small><b>{WEATHER_INFO[f.weather].icon}</b><small>{Math.round(f.confidence * 100)}%</small></div>
+      <div key={f.day} title={`${WEATHER_INFO[f.weather].label}, ${Math.round(f.confidence * 100)}% sure`}><small>Day {f.day}</small><b><Glyph e={WEATHER_INFO[f.weather].icon} /></b><small>{Math.round(f.confidence * 100)}%</small></div>
     ))}</div>
     {s.events.length > 0 && <div className="event-chips">{s.events.map(e => <span key={e.kind}>{EVENT_LABEL[e.kind]}, {plural(e.daysLeft, 'day')} left</span>)}</div>}
+    <LastNight />
+    <h4>The farm today</h4>
     <dl>{rows.map(([k, v, tip]) => <div key={k}><dt>{k}{tip && <> <Tip text={tip} align="left" /></>}</dt><dd>{v}</dd></div>)}</dl>
   </>;
 }
@@ -175,10 +179,6 @@ function Hud() {
   // Lessons open by themselves where there is room to read them; missions stay a one-line pill until asked.
   useEffect(() => { setFolded(!tutorialOn || window.innerWidth <= 768); }, [tutorialOn]);
   useEffect(() => { if (!s.toast) return; const t = setTimeout(s.clearToast, 3600); return () => clearTimeout(t); }, [s.toast, s.clearToast]);
-  // After the truck pulls out of the gate, follow the shipment on the map.
-  const shipAt = s.fx?.kind === 'ship' ? s.fx.at : null, openPanel = s.openPanel;
-  useEffect(() => { if (shipAt === null) return; const t = setTimeout(() => openPanel('trade'), 14500); return () => clearTimeout(t); }, [shipAt, openPanel]);
-
   const ready = s.place === 'port' ? [] : s.plots.filter(p => p.status === 'ready' && p.compound === s.site);
   const readyElsewhere = s.plots.filter(p => p.status === 'ready' && p.compound !== s.site).length;
   const crew = planHarvest(s, ready.map(p => p.id));
@@ -194,18 +194,18 @@ function Hud() {
   if (clean) return (
     <div className="hud">
       <button className="show-hud" onClick={() => setClean(false)}><Eye size={16} aria-hidden />Show controls</button>
-      {s.toast && <div className="toast" role="status">{s.toast}</div>}
+      {s.toast && <div className="toast" role="status">{plain(s.toast)}</div>}
     </div>
   );
   return (
     <div className={`hud ${map ? 'mapping' : ''} ${card ? 'has-card' : ''}`}>
       <header className="status">
-        <button className="avatar" onClick={s.openProfile} aria-label="Personalize your farm and farmer" title={`${s.profile.farmName} · Level ${s.level}`}>{s.profile.emblem}<i>{s.level}</i></button>
+        <button className="avatar" onClick={s.openProfile} aria-label="Personalize your farm and farmer" title={`${s.profile.farmName} · Level ${s.level}`}><Face name={`look-${s.profile.avatar}-${s.profile.skinTone}`} size={38} /><i>{s.level}</i></button>
         <button className="facts" onClick={() => toggle('details')} aria-expanded={pop === 'details'} title="Farm details">
           <span className="stat"><span>Day</span> <b>{s.day}</b></span>
-          <span className="stat"><span aria-hidden>{weather.icon}</span><b className="wide-only">{weather.label}</b></span>
-          <span className="stat" title={`Energy ${s.energy} of ${maxEnergy(s)}`}><span aria-label="Energy">⚡</span><b>{s.energy}</b></span>
-          <span className="stat wide-only" title="Water tank"><span aria-label="Water tank">💧</span><b>{s.water.toLocaleString()} L</b></span>
+          <span className="stat"><span aria-hidden><Glyph e={weather.icon} /></span><b className="wide-only">{weather.label}</b></span>
+          <span className="stat" title={`Energy ${s.energy} of ${maxEnergy(s)}`}><span aria-label="Energy"><Zap size={15} aria-hidden /></span><b>{s.energy}</b></span>
+          <span className="stat wide-only" title="Water tank"><span aria-label="Water tank"><Droplet size={15} aria-hidden /></span><b>{s.water.toLocaleString()} L</b></span>
           <span className="stat cash"><b>{money(s.cash)}</b></span>
           <ChevronDown size={15} aria-hidden />
         </button>
@@ -255,46 +255,37 @@ function Hud() {
       )}
       {pop === 'more' && (
         <Popover className="more-grid" label="More sections" onClose={closePop}>
-          {MORE.map(id => { const { icon: Icon, label } = SECTIONS[id]; return <button key={id} className={panel === id ? 'on' : ''} onClick={() => goPanel(id)}><Icon size={22} aria-hidden />{label}</button>; })}
+          {MORE.map(id => (
+            <button key={id} className={panel === id ? 'on' : ''} onClick={() => goPanel(id)} aria-label={SECTIONS[id].label} aria-describedby={`note-${id}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/sections/${id}.webp`} alt="" width={320} height={140} /><b>{SECTIONS[id].label}</b><small id={`note-${id}`}>{sectionNote(s, id)}</small>
+            </button>
+          ))}
         </Popover>
       )}
 
-      {s.toast && <div className="toast" role="status">{s.toast}</div>}
-      <MorningReport />
+      {s.toast && !(s.toast.startsWith('Day ') && s.lastReport && s.reportSeenDay < s.lastReport.day) && <div className="toast" role="status">{plain(s.toast)}</div>}
 
       {panel !== 'farm' && (
         <div className="modal-backdrop sheet-shade" onClick={() => setPanel('farm')}>
           <div className="modal panel-modal" role="dialog" aria-label={SECTIONS[panel].title} onClick={e => e.stopPropagation()}>
-            <header className="sheet-head"><h2>{SECTIONS[panel].title}</h2><button className="round-btn" onClick={() => setPanel('farm')} aria-label="Close panel"><X size={18} aria-hidden /></button></header>
-            <div className="sheet-body">
+            <SectionHead id={panel} title={SECTIONS[panel].title} onClose={() => setPanel('farm')} />
+            <div className="sheet-body" key={panel}>
               {panel === 'storage' && <StoragePanel />}
               {panel === 'market' && <MarketPanel />}
               {panel === 'trade' && <TradePanel />}
               {panel === 'business' && <BusinessPanel />}
               {panel === 'estate' && <EstatePanel />}
               {panel === 'explore' && <ExplorePanel />}
-              {panel === 'journal' && <>
-                <h2>Farm to Fortune</h2>
-                <CampaignJournal />
-                <h4>Career</h4>
-                <CareerLadder />
-                <h4>What the farm is teaching you</h4>
-                {s.log.map((l, i) => <div key={i} className={`log ${l.severity}`}><small>Day {l.day}</small> {l.text}</div>)}
-                <div className="journal-actions">
-                  <button className="action" onClick={s.replayTutorial} disabled={tutorialOn}><strong>🎓 Replay tutorial</strong><small>{tutorialOn ? 'Tutorial in progress' : 'Review farming basics'}</small></button>
-                  <button className="action" onClick={() => setConfirmNew(true)}><strong>🌱 Start a new season</strong><small>Begin fresh season</small></button>
-                </div>
-              </>}
+              {panel === 'journal' && <JournalPanel onNewSeason={() => setConfirmNew(true)} />}
             </div>
           </div>
         </div>
       )}
       <RaceHud />
-      <InspectionModal />
       <ExpeditionModal />
       <CraneGame />
-      <StoryCard />
-      <LevelUpCard />
+      <Notices onDetails={() => setPop('details')} />
       {bulkModal && <BulkActionsModal onClose={() => setBulkModal(false)} />}
       {menu && <GameMenu onClose={() => setMenu(false)} onOpenProfile={s.openProfile} />}
       {s.customizingProfile && <ProfileModal onClose={s.closeProfile} />}
@@ -305,6 +296,19 @@ function Hud() {
       )}
     </div>
   );
+}
+
+function JournalPanel({ onNewSeason }: { onNewSeason: () => void }) {
+  const s = useGameStore(), [view, setView] = useState<'story' | 'career' | 'diary'>('story');
+  return <>
+    <Tabs label="Parts of the journal" value={view} onChange={setView} options={[['story', 'Missions'], ['career', 'Career'], ['diary', 'Diary']]} />
+    {view === 'story' && <><CampaignJournal /><div className="journal-actions">
+      <button className="buy quiet" onClick={s.replayTutorial} disabled={s.tutorial.status === 'active'}>Replay tutorial</button>
+      <button className="buy quiet" onClick={onNewSeason}>Start a new season</button>
+    </div></>}
+    {view === 'career' && <CareerLadder />}
+    {view === 'diary' && <div className="diary">{s.log.map((l, i) => <div key={i} className={l.severity}><small>Day {l.day}</small><p>{plain(l.text)}</p></div>)}</div>}
+  </>;
 }
 
 function DockButton({ icon: Icon, label, on, open, tut, onClick }: { icon: LucideIcon; label: string; on: boolean; open?: boolean; tut?: string; onClick: () => void }) {

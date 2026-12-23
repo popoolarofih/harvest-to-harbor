@@ -7,6 +7,7 @@ import { cloudConfigured } from '../lib/firebase';
 import { useCloud } from '../stores/cloud';
 import { CloudSave } from './hud/CloudSave';
 import { ConfirmDialog, HowToPlay, SettingsPanel, savedLabel } from './hud/Menus';
+import { X } from 'lucide-react';
 
 /** Offers the unreadable save as a file, so it isn't lost even if the player starts over. */
 function downloadUnreadable() {
@@ -34,7 +35,7 @@ export default function TitleScreen() {
     <div className="screen title" aria-busy={!ready}>
       <div className="title-card">
         <div className="title-mark">
-          <small>HARVEST TO HARBOR</small>
+          <small>Harvest to Harbor</small>
           <h1>Nigeria</h1>
         </div>
         <p className="title-intro">Start with two hectares of ginger farmland. Build your agribusiness, master processing and take your harvest to international markets.</p>
@@ -87,7 +88,7 @@ export default function TitleScreen() {
       {dialog === 'cloud' && (
         <div className="modal-backdrop" onClick={() => setDialog(null)}>
           <div className="modal settings" role="dialog" aria-modal="true" aria-label="Cloud save" onClick={e => e.stopPropagation()}>
-            <button className="close" onClick={() => setDialog(null)}>✕ Close</button>
+            <button className="close" onClick={() => setDialog(null)}><X size={17} aria-hidden /></button>
             <h2>Cloud save</h2>
             <CloudSave />
           </div>

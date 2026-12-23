@@ -1,6 +1,7 @@
 'use client';
 import { NPCS, currentMission, money } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
+import { Glyph } from './icons';
 
 /** The active "Farm to Fortune" mission, shown under the top bar. */
 export function MissionCard() {
@@ -9,8 +10,8 @@ export function MissionCard() {
   if (!m) {
     return (
       <div className="mission campaign">
-        <span className="mission-step">Agribusiness Milestone</span>
-        <b>Farm to Fortune Complete! 🏆</b>
+        <span className="mission-step">Story complete</span>
+        <b>Farm to Fortune complete</b>
         <p>Your Kafanchan farm is an established international exporter.</p>
         {!s.sandboxMode ? (
           <button
@@ -18,11 +19,11 @@ export function MissionCard() {
             onClick={s.enterSandbox}
             style={{ marginTop: '8px', width: '100%', fontSize: '12px' }}
           >
-            🌟 Enter Agribusiness Sandbox
+            <Glyph e="🌟" /> Keep playing
           </button>
         ) : (
-          <small style={{ display: 'block', marginTop: '6px', color: '#93c5fd' }}>
-            🌟 Sandbox Mode Active: Endless Agribusiness
+          <small style={{ display: 'block', marginTop: '6px', color: 'var(--soft)' }}>
+            <Glyph e="🌟" /> Endless farming
           </small>
         )}
       </div>
@@ -32,7 +33,7 @@ export function MissionCard() {
   const showBar = m.target > 1;
   return (
     <div className="mission campaign">
-      <span className="mission-step">Mission {n}/{s.missions.length}{m.npc ? ` · ${NPCS[m.npc].name}` : ''}</span>
+      <span className="mission-step">Mission {n} of {s.missions.length}{m.npc ? `, for ${NPCS[m.npc].name}` : ''}</span>
       <b>{m.title}</b>
       {showBar && (
         <span className="compact-prog-badge">
@@ -45,24 +46,7 @@ export function MissionCard() {
         <small className="muted">{Math.round(m.progress).toLocaleString()} / {m.target.toLocaleString()}</small>
       </>}
       {m.id === 'storm' && s.flags.stormDay && <small className="warn">Storm due on day {s.flags.stormDay}.</small>}
-      <small className="hint-line">→ {m.hint}</small>
-    </div>
-  );
-}
-
-/** Story dialogue: a character speaks when a mission begins. */
-export function StoryCard() {
-  const story = useGameStore(s => s.story), dismiss = useGameStore(s => s.dismissStory);
-  if (!story) return null;
-  const who = story.speaker ? NPCS[story.speaker] : null;
-  return (
-    <div className="modal-backdrop" onClick={dismiss}>
-      <div className="modal story" onClick={e => e.stopPropagation()}>
-        <div className="eyebrow">{story.title}</div>
-        {who && <div className="speaker"><span className="avatar">{who.name.split(' ').map(w => w[0]).join('')}</span><div><b>{who.name}</b><small>{who.role}</small></div></div>}
-        <p className="story-text">{who ? `“${story.text}”` : story.text}</p>
-        <button className="action primary wide" onClick={dismiss}><strong>{who ? 'Got it' : 'Continue'}</strong></button>
-      </div>
+      <small className="hint-line">{m.hint}</small>
     </div>
   );
 }
@@ -74,7 +58,7 @@ export function CampaignJournal() {
     <div className="campaign-list">
       {s.missions.map((m, i) => (
         <div key={m.id} className={`campaign-row ${m.complete ? 'done' : m === current ? 'now' : 'later'}`}>
-          <span>{m.complete ? '✓' : i + 1}</span>
+          <span>{m.complete ? <Glyph e="✓" size={14} /> : i + 1}</span>
           <div><b>{m.title}</b><small>{m === current || m.complete ? m.description : 'Locked'}</small></div>
           {m.reward > 0 && <em>{money(m.reward)}</em>}
         </div>

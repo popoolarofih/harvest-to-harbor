@@ -188,7 +188,7 @@ function morningJobs(s: GameState, weather: Weather, rng: Rng) {
       next = day.state;
       factoryKgLeft = day.kgLeft;
       summary.contractWork = day.orders.filter(o => o.did.length).map(o => orderSummary(next, o));
-      for (const o of day.orders) if (o.problem) blockedReasons.add(`Order for ${buyerOf(next.contracts.find(c => c.id === o.contractId)!).name}: ${o.problem}`);
+      for (const o of day.orders) if (o.problem) blockedReasons.add(`Order for ${buyerOf(next.contracts.find(c => c.id === o.contractId)!).name}: ${o.problem[0].toLowerCase()}${o.problem.slice(1)}`);
     }
     // Ginger meant for the mill has to dry further than ginger that is sold whole.
     const bagAt = next.contracts.some(c => c.status === 'active' && c.product === 'powder') ? GRIND_MAX_MOISTURE : SAFE_MOISTURE;
