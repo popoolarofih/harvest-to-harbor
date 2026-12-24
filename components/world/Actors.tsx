@@ -3,12 +3,13 @@ import { Billboard } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Object3D, Vector3, type Group, type InstancedMesh, type PerspectiveCamera } from 'three';
-import { PEOPLE, chattedToday, currentMission, isNpc, person, type PersonId } from '../../game/simulation';
+import { PEOPLE, chattedToday, currentMission, isNpc, lookById, person, type PersonId } from '../../game/simulation';
 import { useGameStore, type StationId, type Target } from '../../stores/gameStore';
 import { isPlaying, reducedMotion, screenTurn } from '../../stores/session';
 import { Okada } from './Buildings';
 import { BODY_RADIUS, RIDE_SPEED, SPRINT_SPEED, WALK_SPEED, currentSolids, resolveCollisions, routeTo } from './ground';
-import { HEADGEAR } from './Accessories';
+import { HEADGEAR, lookHat } from './Accessories';
+import { Decorations, Host, NameStar } from './Looks';
 import { CompanyTruck, FarmTruck, Vehicle, WorkingTractor } from './Fleet';
 import { Routine, heldTool, useNear, type Step, type Tool } from './People';
 import { Family, VisitingInvestor } from './Family';
@@ -81,6 +82,15 @@ export function Player() {
     player.goal = null; player.goalTarget = null; player.speed = 0;
     setCameraMode('follow');
   }, [site, place]);
+  // Arriving at a friend's farm, and coming home again, both start in the yard.
+  const host = useGameStore(s => s.visiting?.friend.uid), wasHost = useRef(host);
+  useEffect(() => {
+    if (wasHost.current === host) return;
+    wasHost.current = host;
+    cancelRace();
+    player.pos.set(-0.4, 0, -6.6); player.heading = -Math.PI / 2; player.goal = null; player.goalTarget = null; player.speed = 0;
+    setCameraMode('follow');
+  }, [host]);
 
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
@@ -314,15 +324,17 @@ export function Player() {
     camera.lookAt(gaze);
   });
 
-  const profile = useGameStore(s => s.profile);
+  const profile = useGameStore(s => s.visiting?.me.profile ?? s.profile);
+  const hat = useGameStore(s => (s.visiting?.me ?? s.shop).hat), paint = useGameStore(s => (s.visiting?.me ?? s.shop).ride), tag = useGameStore(s => (s.visiting?.me ?? s.shop).tag);
   return (
     <group ref={ref}>
-      {riding && <Okada color="#0f7a45" speed={() => player.speed} />}
-      <Character variant={profile.avatar} tone={profile.skinTone} anim={anim} hold={heldTool(ACTION_TOOL[anim], true).hold} position={riding ? [0, 0.35, -0.2] : [0, 0, 0]} />
+      {riding && <Okada color={lookById(paint)?.color ?? '#0f7a45'} speed={() => player.speed} />}
+      <Character variant={profile.avatar} tone={profile.skinTone} head={lookHat(hat)} anim={anim} hold={heldTool(ACTION_TOOL[anim], true).hold} position={riding ? [0, 0.35, -0.2] : [0, 0, 0]} />
       <DustTrail />
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.45, 20]} /><meshBasicMaterial color="#b4e16e" transparent opacity={0.35} /></mesh>
       <Billboard position={[0, 2.05, 0]}>
-        <Text fontSize={0.22} color="#fff6dc" outlineWidth={0.02} outlineColor="#1a120b">{profile.farmerName}</Text>
+        <Text fontSize={0.22} color={lookById(tag)?.color ?? '#fff6dc'} outlineWidth={0.02} outlineColor="#1a120b">{profile.farmerName}</Text>
+        {tag && <NameStar color={lookById(tag)?.color ?? '#ffd25a'} />}
       </Billboard>
     </group>
   );
@@ -435,6 +447,7 @@ export default function Actors() {
       {home && folk.map(id => <Npc key={id} id={id} />)}
       <RaceGates />
       <Workers />
+      {home && <><Decorations /><Host /></>}
       {home && <><FarmManager /><Family /><VisitingInvestor /></>}
       {home && <FactoryAir />}
       {home && <FarmTruck />}

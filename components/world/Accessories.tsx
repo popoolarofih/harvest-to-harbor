@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { PersonId } from '../../game/simulation';
 import type { Hat } from '../../game/roster';
+import { lookById } from '../../game/shopData';
 
 // Hats and gear that make each person recognisable from across the yard. Drawn in the head bone's own space
 // (neck at 0, crown at about 0.38, head half-width 0.22), so they follow the animation.
@@ -93,3 +94,23 @@ export function hatFor(look: { hat?: Hat; hatColor?: string }): ReactNode {
 }
 /** White hard hats for port hands. */
 export const portHat = <HardHat c="#e8e4d8" />;
+
+/** A gold circlet with red stones. */
+const Crown = ({ c, c2 }: { c: string; c2: string }) => (
+  <group position={[0, 0.34, 0]}>
+    <mesh castShadow><cylinderGeometry args={[0.235, 0.22, 0.1, 28, 1, true]} /><meshStandardMaterial color={c} metalness={0.85} roughness={0.28} side={2} /></mesh>
+    {Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2; return (
+      <group key={i} rotation={[0, a, 0]}><mesh position={[0, 0.1, 0.23]} castShadow><coneGeometry args={[0.055, 0.13, 4]} /><Mat c={c} m={0.85} r={0.28} /></mesh><mesh position={[0, 0, 0.232]}><sphereGeometry args={[0.022, 8, 6]} /><Mat c={c2} r={0.2} /></mesh></group>); })}
+  </group>
+);
+const looks = new Map<string, ReactNode>();
+/** A hat from the shop or a season. Built once each, like the staff's. */
+export function lookHat(id: string | null | undefined): ReactNode {
+  const h = lookById(id)?.hat;
+  if (!h) return undefined;
+  if (!looks.has(id!)) { const c = h.c, c2 = h.c2 ?? '#e3b04b'; looks.set(id!, {
+    brim: <Brim c={c} band={c2} wide={0.4} />, fila: <Fila c={c} c2={c2} />, gele: <Gele c={c} c2={c2} />, scarf: <Scarf c={c} />, hardhat: <HardHat c={c} />, malafa: <Malafa />, crown: <Crown c={c} c2={c2} />,
+    cap: <group><Cap c={c} />{h.c2 && <mesh position={[0, 0.34, 0.262]} rotation={[-0.3, 0, 0]}><circleGeometry args={[0.055, 20]} /><Mat c={h.c2} m={0.6} r={0.3} /></mesh>}</group>,
+  }[h.kind]); }
+  return looks.get(id!);
+}

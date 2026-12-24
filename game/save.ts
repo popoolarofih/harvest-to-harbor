@@ -1,6 +1,7 @@
 // Versioned save format. Plain TypeScript (no browser APIs) so it can be unit-tested in node;
 // the browser storage adapter lives in stores/persistence.ts.
 import { managerById } from './manager';
+import { initialShop, lookById } from './shopData';
 import { initialOwner, investorById, jobById, LIVINGS, ownThing } from './ownerData';
 import { BASE_PRICES } from './config';
 import { CAMPAIGN } from './missions';
@@ -268,6 +269,12 @@ export function parseSave(raw: string | null, migrations: Record<number, Migrati
       };
     }
     g.stock = { local: 0, improved: 0, certified: 0, soybean: 0, fertilizer: 0, compost: 0, ...((g.stock as Json) || {}) };
+    // Farms saved before racks and machine levels were sold.
+    if (kindOf(g.upgrades) === 'object') {
+      const up = g.upgrades as Json, marks = kindOf(up.marks) === 'object' ? Object.entries(up.marks as Json).filter(([, n]) => Number.isInteger(n) && (n as number) > 0) : [];
+      const { marks: _, ...rest } = up;
+      g.upgrades = { rackLevel: 0, ...rest, ...(marks.length ? { marks: Object.fromEntries(marks) } : {}) };
+    }
     g.opSeq = typeof g.opSeq === 'number' ? g.opSeq : 1;
     if (kindOf(g.crewShift) !== 'object') g.crewShift = { day: 0, beds: 0 };
     if (!managerById((g.manager as Json | null | undefined)?.id)) g.manager = null;
@@ -277,6 +284,12 @@ export function parseSave(raw: string | null, migrations: Record<number, Migrati
       ...o, job: jobById(o.job) ? o.job : null, living: LIVINGS.some(l => l.id === o.living) ? o.living : 'simple',
       things: Array.isArray(o.things) ? o.things.filter(ownThing) : [], investors: Array.isArray(o.investors) ? o.investors.filter(i => i && investorById(i.id)) : [],
     };
+    // Farms saved before there was a shop, a season or a weekly ranking.
+    const shop = { ...initialShop(), ...(kindOf(g.shop) === 'object' ? (g.shop as object) : {}) }, has = (id: unknown) => typeof id === 'string' && shop.looks.includes(id);
+    shop.looks = Array.isArray(shop.looks) ? shop.looks.filter(id => lookById(id)) : [];
+    g.shop = { ...shop, hat: has(shop.hat) ? shop.hat : null, ride: has(shop.ride) ? shop.ride : null, tag: has(shop.tag) ? shop.tag : null, decor: Array.isArray(shop.decor) ? shop.decor.filter(has) : [], claimed: Array.isArray(shop.claimed) ? shop.claimed : [] };
+    if (kindOf(g.season) !== 'object') g.season = { id: '', points: 0, xp: typeof g.xp === 'number' ? g.xp : 0, got: [], pass: false };
+    if (kindOf(g.week) !== 'object') g.week = { id: 0, base: 0, best: 0 };
     if (!Array.isArray(g.crew)) g.crew = [];
     if (!Array.isArray(g.candidates)) g.candidates = [];
     if (!Array.isArray(g.ledger)) g.ledger = [];

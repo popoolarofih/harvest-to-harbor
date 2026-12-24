@@ -1,4 +1,5 @@
 // Factory hands work through signed contracts, nearest deadline first: reserve what is ready, then make what is missing.
+import { factoryPace, millCare, recipeMakes } from './machines';
 import { FACTORY_KG_PER_WORKER, GRIND_MAX_MOISTURE, GRIND_YIELD, PRODUCTS, RECIPES, UPGRADES, type Recipe, type RecipeId } from './config';
 import { buyerOf, exportReadiness, getReservedKg, isExport, repackForContract, reserveStock } from './contracts';
 import { crewPace } from './crew';
@@ -10,7 +11,7 @@ import type { Batch, Contract, GameState, Packaging, PrepChoices, Product, Quali
 
 /** Kilos the factory can handle in a day: washing, bagging, milling and pressing all draw on it. */
 export const factoryCapacity = (s: GameState, workers: number) =>
-  Math.floor(workers * FACTORY_KG_PER_WORKER * (managerOf(s)?.strength === 'factory' ? 1.25 : 1) * (crewPace(s) / (managerOf(s)?.strength === 'field' ? 1.25 : 1)));
+  Math.floor(workers * FACTORY_KG_PER_WORKER * factoryPace(s) * (managerOf(s)?.strength === 'factory' ? 1.25 : 1) * (crewPace(s) / (managerOf(s)?.strength === 'field' ? 1.25 : 1)));
 export const factoryHands = (s: GameState) => Math.min(s.automation.processingWorkers ?? 0, availableWorkers(s));
 
 export interface OrderWork {
@@ -117,7 +118,7 @@ export function workOnContracts(start: GameState, workers: number): FactoryDay {
       // Everything else is made from something: dried ginger or soybeans go in, the product comes out.
       const recipe = c.product === 'powder' ? null : (Object.keys(RECIPES) as RecipeId[]).find(id => (RECIPES[id] as Recipe).makes[c.product]);
       const spec: Recipe | null = recipe ? RECIPES[recipe] : null;
-      const from: Product = spec?.from ?? 'dried', perKg = spec ? spec.makes[c.product]! : GRIND_YIELD, machine = spec?.needs ?? 'mill';
+      const from: Product = spec?.from ?? 'dried', perKg = recipe ? recipeMakes(s, recipe)[c.product]! : GRIND_YIELD, machine = spec?.needs ?? 'mill';
       if (c.product === 'soybean') problem = `Needs ${formatKg(short())} more soybeans from the fields.`;
       else if (!s.upgrades[machine]) problem = `Needs a ${UPGRADES[machine].label.toLowerCase()} to make ${PRODUCTS[c.product].label.toLowerCase()}. Buy one in Business.`;
       else {
@@ -125,7 +126,7 @@ export function workOnContracts(start: GameState, workers: number): FactoryDay {
         for (const b of s.batches.filter(x => x.product === from && free(x) && x.moisture <= (spec?.maxMoisture ?? GRIND_MAX_MOISTURE) && !(abroad && x.soiled)).sort((a, z) => z.quality - a.quality)) {
           const kg = Math.min(b.kg, short() / perKg, left);
           if (kg < 1) break;
-          const quality = recipe ? recipePlan(s, b, recipe).quality : b.quality - 2;
+          const quality = recipe ? recipePlan(s, b, recipe).quality : b.quality - 2 + millCare(s);
           if (!gradeAtLeast(gradeForBatch({ product: c.product, quality, moisture: PRODUCTS[c.product].liquid ? 0 : 9, packaging: 'sealed', soiled: b.soiled }), c.minGrade)) { problem = `Your ${PRODUCTS[from].label.toLowerCase()} is too poor for Grade ${c.minGrade}.`; continue; }
           const r = byCrew(s, x => { const t = takeFrom(x, b, kg); const n = recipe ? runRecipe(t.state, t.id, recipe) : grindBatch(t.state, t.id, 'sealed'); return n.batches.some(m => m.product === c.product && m.id >= t.state.nextId) ? n : { ...x, toast: n.toast }; });
           if (r.why) { problem = r.why; break; }
@@ -152,9 +153,9 @@ export const planFactory = (s: GameState, workers = Math.max(1, factoryHands(s))
 export function factoryBacklog(s: GameState): number {
   return s.contracts.filter(c => c.status === 'active' && c.product !== 'soybean').reduce((sum, c: Contract) => {
     const short = Math.max(0, c.kg - exportReadiness(s, c).readyKg);
-    const spec = (Object.values(RECIPES) as Recipe[]).find(r => r.makes[c.product]);
+    const recipe = (Object.keys(RECIPES) as RecipeId[]).find(id => (RECIPES[id] as Recipe).makes[c.product]);
     if (c.product === 'dried' || c.product === 'powder') return sum + short * (c.product === 'powder' ? 2 : 1);
-    return sum + (spec ? short / spec.makes[c.product]! : 0);
+    return sum + (recipe ? short / recipeMakes(s, recipe)[c.product]! : 0);
   }, 0);
 }
 

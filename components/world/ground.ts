@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three';
 import { useGameStore } from '../../stores/gameStore';
-import { COLLIDERS, ESTATE_COLLIDERS, FENCE_COLLIDERS, PORT_BOUNDS, PORT_COLLIDERS, VILLAGE_COLLIDERS, WORLD_BOUNDS } from './layout';
+import { COLLIDERS, ESTATE_COLLIDERS, FENCE_COLLIDERS, PORT_BOUNDS, PORT_COLLIDERS, STATUE_COLLIDER, rackColliders, VILLAGE_COLLIDERS, WORLD_BOUNDS } from './layout';
 import { findPath } from './path';
 import { player } from './playerState';
 
@@ -9,12 +9,12 @@ export const WALK_SPEED = 4.2, SPRINT_SPEED = 7, RIDE_SPEED = 13.5, BODY_RADIUS 
 /** Everything solid where the player is standing, rebuilt only when that changes. */
 let solidKey = '', solids: [number, number, number, number][] = [];
 export function currentSolids() {
-  const { place, site, estate } = useGameStore.getState(), key = `${place}:${site ?? ''}:${estate.owned.join()}`;
+  const { place, site, estate, shop, upgrades } = useGameStore.getState(), racks = Math.min(6, upgrades.rackLevel ?? 0), statue = shop.decor.includes('decor-statue'), key = `${place}:${site ?? ''}:${estate.owned.join()}:${statue}:${racks}`;
   if (key === solidKey) return solids;
   solidKey = key;
   // Bought compounds have no office, village or homestead to walk around.
   solids = place === 'port' ? PORT_COLLIDERS : site ? FENCE_COLLIDERS
-    : [...FENCE_COLLIDERS, ...COLLIDERS, ...VILLAGE_COLLIDERS, ...estate.owned.flatMap(id => { const box = ESTATE_COLLIDERS[id]; return box ? [box] : []; })];
+    : [...FENCE_COLLIDERS, ...COLLIDERS, ...VILLAGE_COLLIDERS, ...estate.owned.flatMap(id => { const box = ESTATE_COLLIDERS[id]; return box ? [box] : []; }), ...(statue ? [STATUE_COLLIDER] : []), ...rackColliders(racks)];
   return solids;
 }
 

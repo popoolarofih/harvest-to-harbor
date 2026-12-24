@@ -1,4 +1,5 @@
 // The farm manager: hired once, runs the daily round. manageMorning() decides; automation.ts does the work.
+import { factoryPace } from './machines';
 import { FACTORY_KG_PER_WORKER, HARVEST_BEDS_PER_WORKER, PLOTS_PER_FIELD_WORKER } from './config';
 import { recordLedgerEntry } from './ledger';
 import { availableWorkers, blocked, fail, log, money, spend } from './state';
@@ -46,7 +47,7 @@ export function postStaff(s: GameState, factoryKg: number): { field: number; fac
   const count = (status: string) => s.plots.filter(p => p.status === status).length;
   const beds = s.plots.length - (s.manager?.plant ? 0 : count('empty'));
   const field = beds ? Math.max(1, Math.ceil(count('ready') / HARVEST_BEDS_PER_WORKER), s.manager?.plant ? Math.ceil(count('empty') / PLOTS_PER_FIELD_WORKER) : 0) : 0;
-  const factory = factoryKg > 0 ? Math.ceil(factoryKg / FACTORY_KG_PER_WORKER) : s.dryingJobs.length ? 1 : 0;
+  const factory = factoryKg > 0 ? Math.ceil(factoryKg / (FACTORY_KG_PER_WORKER * factoryPace(s))) : s.dryingJobs.length ? 1 : 0;
   if (all === 1) {
     // One pair of hands: ripe beds spoil, so they come first; then orders.
     const toFactory = factory > 0 && !count('ready');

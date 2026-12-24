@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import {
+  RACK_UPGRADE_KG, recipeMakes, sunDrying, upgradeCost,
   BUYERS, CUT, DEFAULT_PREP, GRIND_MAX_MOISTURE, GRIND_YIELD, PACKAGING, PRODUCTS, RECIPES, SAFE_MOISTURE, SORT, UPGRADES, WASH, WEATHER_INFO,
   checkSale, dryKgOf, formatKg, recipePlan, getInputPriceTrend, getInputUnitPrice, gradeForBatch, gradeLabel, grindCost, isExportReady, money, packagingCost, prepPlan, previewPurchase, rackCapacity, rackLoadKg, rackSpaceKg,
   storedKg, valueOptions, warehouseCapacity, buyerOf, isReservedNow, upgradeBlocked, type InputItem, type RecipeId,
@@ -93,7 +94,7 @@ function ProcessForm({ batch, onDone }: { batch: Batch; onDone: () => void }) {
   const kg = Math.min(batch.kg, rackSpaceKg(s));
   const plan = prepPlan(batch, c, kg);
   const dryKg = plan.dryMatterKg / 0.9;
-  const days = Math.ceil((80 - SAFE_MOISTURE) / (13 * plan.rate * (s.upgrades.solarDryer ? 1.3 : 1)));
+  const days = Math.ceil((80 - SAFE_MOISTURE) / (13 * plan.rate * sunDrying(s)));
   const problem = kg < 50 ? 'The drying racks are full.' : plan.litres > s.water ? `Needs ${plan.litres.toLocaleString()} L of water; the tank has ${s.water.toLocaleString()} L.` : s.cash < plan.cost ? 'Not enough cash.' : null;
   return (
     <div className="process-form">
@@ -197,7 +198,7 @@ function SoyaStation({ id, name, icon }: { id: 'soyFlour' | 'soyOil'; name: stri
   const s = useGameStore();
   const recipe = RECIPES[id], machine = UPGRADES[recipe.needs], owned = s.upgrades[recipe.needs];
   const beans = s.batches.filter(b => b.product === 'soybean' && !isReservedNow(s, b));
-  const outs = Object.entries(recipe.makes) as [Product, number][];
+  const outs = Object.entries(recipeMakes(s, id)) as [Product, number][];
   const buyers = BUYERS.filter(b => outs.some(([p]) => p === b.product)).map(b => b.name);
   const lock = upgradeBlocked(s, recipe.needs);
   return (
@@ -259,12 +260,13 @@ export default function StoragePanel() {
 
     <h4>Drying racks <small className="muted">({Math.round(rackLoadKg(s)).toLocaleString()} / {rackCapacity(s).toLocaleString()} kg{s.upgrades.solarDryer ? ', solar tunnel' : ', open air'})</small></h4>
     {!s.dryingJobs.length && <p className="muted">Racks are empty.</p>}
+    <div className="row"><div><b>{UPGRADES.racks.label}</b><small>Room for another {RACK_UPGRADE_KG.toLocaleString()} kg.</small></div><button className={`buy ${rackSpaceKg(s) < 50 ? '' : 'quiet'}`} onClick={() => s.upgrade('racks')} disabled={s.cash < upgradeCost(s, 'racks')}>Add racks<small>{money(upgradeCost(s, 'racks'))}</small></button></div>
     {s.dryingJobs.map(j => {
       const kg = dryKgOf(j), safe = j.moisture <= SAFE_MOISTURE;
       return (
         <div key={j.id} className="batch">
           <Pipeline current={safe ? 'QC' : 'Dry'} skipGrind />
-          <div className="batch-head"><b>Rack #{j.id} · {Math.round(j.freshKg).toLocaleString()} kg sliced</b><span>{j.days} days{j.covered ? ' · covered' : ''}</span></div>
+          <div className="batch-head"><b>Rack #{j.id} · {Math.round(j.freshKg).toLocaleString()} kg sliced</b><span>{j.days} {j.days === 1 ? "day" : "days"}{j.covered ? ' · covered' : ''}</span></div>
           <div className="bar-label"><span>Moisture (target ≤ {SAFE_MOISTURE}%) <Tip text={`Buyers reject dried ginger above ${SAFE_MOISTURE}% moisture, and damp bags go mouldy. Cover the racks when rain is forecast and bag only at ${SAFE_MOISTURE}% or below.`} align="left" /></span><b className={safe ? '' : 'warn'}>{j.moisture.toFixed(1)}%</b></div>
           <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, ((80 - j.moisture) / (80 - SAFE_MOISTURE)) * 100))}%` }} /></div>
           <small className="muted">Quality {Math.round(j.quality)}/100{j.soiled ? ' · soil left from rinsing' : ''} · ≈{Math.round(kg)} kg if bagged now · tomorrow looks {WEATHER_INFO[s.forecast[0].weather].label.toLowerCase()}.</small>

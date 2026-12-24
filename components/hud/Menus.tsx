@@ -61,8 +61,10 @@ function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-export function ConfirmDialog({ title, children, confirm, onConfirm, onCancel, danger }: {
+export function ConfirmDialog({ title, children, confirm, onConfirm, onCancel, danger, ready = true }: {
   title: string; children: ReactNode; confirm: string; onConfirm: () => void; onCancel: () => void; danger?: boolean;
+  /** Whether the answer can be given yet, when something must be ticked first. */
+  ready?: boolean;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => { cancel.current?.focus(); }, []);
@@ -74,7 +76,7 @@ export function ConfirmDialog({ title, children, confirm, onConfirm, onCancel, d
         <div className="confirm-body">{children}</div>
         <div className="confirm-actions">
           <button ref={cancel} className="action" onClick={onCancel}><strong>Cancel</strong></button>
-          <button className={`action ${danger ? 'danger' : 'primary'}`} onClick={onConfirm}><strong>{confirm}</strong></button>
+          <button className={`action ${danger ? 'danger' : 'primary'}`} disabled={!ready} onClick={onConfirm}><strong>{confirm}</strong></button>
         </div>
       </div>
     </div>
@@ -182,6 +184,7 @@ export function GameMenu({ onClose, onOpenProfile }: { onClose: () => void; onOp
           <button className="action" onClick={() => { onClose(); toTitle(); }}><strong>Save &amp; main menu</strong></button>
         </div>
         <a className="menu-legal" href="/privacy" target="_blank" rel="noopener"><Glyph e="🔒" /> Privacy policy</a>
+        <a className="menu-legal" href="/terms" target="_blank" rel="noopener"><Glyph e="💰" /> Buying and refunds</a>
       </div>
     </div>
   );

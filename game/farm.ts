@@ -1,3 +1,4 @@
+import { diggerYield, tractorPrepCost } from './machines';
 import {
   CONSECUTIVE_GINGER_ROT_PENALTY, CONSECUTIVE_GINGER_YIELD_PENALTY, DIGGER_YIELD_BONUS, EARLY_HARVEST_GROWTH, ENERGY, TRACTOR_PREP_DISCOUNT,
   FERTILIZER_COST, FERTILIZER_GAIN, FRESH_MOISTURE, PREP, SEEDS, SOYBEAN_BASE_YIELD_KG, SOYBEAN_MOISTURE, SOYBEAN_NITROGEN_GAIN,
@@ -15,7 +16,7 @@ import { recordLedgerEntry } from './ledger';
 const findPlot = (s: GameState, id: number) => s.plots.find(p => p.id === id);
 
 /** Land preparation cost after equipment: a tractor does the heavy work for less. */
-export const prepCost = (s: GameState, method: PrepMethod) => Math.round(PREP[method].cost * (s.upgrades.tractor ? 1 - TRACTOR_PREP_DISCOUNT : 1));
+export const prepCost = (s: GameState, method: PrepMethod) => Math.round(PREP[method].cost * tractorPrepCost(s));
 /** Energy one harvest takes: a mechanical digger halves it. */
 export const harvestEnergy = (s: GameState) => (s.upgrades.digger ? Math.ceil(ENERGY.harvest / 2) : ENERGY.harvest);
 
@@ -293,7 +294,7 @@ export function harvestPlot(s: GameState, id: number): GameState {
   // Ginger harvest
   const consecutive = getConsecutiveGingerCount(p);
   const penalty = consecutive > 0 && (p.organicMatter ?? 35) < 30 ? (1 - CONSECUTIVE_GINGER_YIELD_PENALTY) : 1;
-  const kg = Math.round(expectedYieldKg(p) * penalty * (s.upgrades.digger ? 1 + DIGGER_YIELD_BONUS : 1));
+  const kg = Math.round(expectedYieldKg(p) * penalty * diggerYield(s));
   const quality = expectedQuality(p), early = p.status !== 'ready';
   const moisture = FRESH_MOISTURE + (early ? 4 : 0);
 

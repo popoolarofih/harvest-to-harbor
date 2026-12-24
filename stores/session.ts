@@ -1,17 +1,21 @@
 'use client';
 import { create } from 'zustand';
-import { useGameStore } from './gameStore';
+import type { SaveMeta } from '../game/save';
+import { visitFarm, type FriendCard, type GameState } from '../game/simulation';
+import { gameOf, metaOf, useGameStore } from './gameStore';
 import { deleteSave, installAutosave, readSave, saveNow, setAutosave, writeRawSave, type ReadResult } from './persistence';
 
 /**
  * boot: server render and first client render, before storage has been read (keeps hydration stable).
  * title: main menu over the farm. intro: story cards for a new season. playing: the game and its HUD.
+ * visiting: walking round a friend's farm, with your own put safely aside.
  */
-export type Phase = 'boot' | 'title' | 'intro' | 'playing';
+export type Phase = 'boot' | 'title' | 'intro' | 'playing' | 'visiting';
 interface Session { phase: Phase; save: ReadResult | null }
 
 export const useSession = create<Session>(() => ({ phase: 'boot', save: null }));
-export const isPlaying = () => useSession.getState().phase === 'playing';
+/** Whether the player is walking about, on their own farm or a friend's. */
+export const isPlaying = () => { const p = useSession.getState().phase; return p === 'playing' || p === 'visiting'; };
 
 /** Client-only, once: read the save slot before anything is allowed to write to it. */
 export function boot() {
@@ -47,7 +51,34 @@ export function finishIntro(withTutorial: boolean) {
   useSession.setState({ phase: 'playing' });
 }
 
+/** The player's own farm while they are away, kept in memory so nothing on a friend's farm can touch it. */
+let away: { game: GameState; meta: SaveMeta } | null = null;
+/** Shows a friend's farm. Saving is off until the player is home again. */
+export function startVisit(friend: FriendCard): boolean {
+  const farm = visitFarm(friend), s = useGameStore.getState();
+  if (!farm || useSession.getState().phase !== 'playing') return false;
+  saveNow();
+  setAutosave(false);
+  away = { game: gameOf(s), meta: metaOf(s) };
+  const { hat, ride, tag } = s.shop, me = { profile: s.profile, hat, ride, tag };
+  s.closeOverlays();
+  useGameStore.setState({ ...farm, tutorial: { ...s.tutorial, status: 'skipped' }, site: undefined, place: 'farm', riding: false, nearby: null, fx: null, visiting: { friend, me } });
+  useSession.setState({ phase: 'visiting' });
+  return true;
+}
+/** Back to the player's own farm, exactly as they left it. `change` adds anything the visit earned. */
+export function endVisit(change: (s: GameState) => GameState = s => s) {
+  if (!away) return;
+  const { game, meta } = away;
+  away = null;
+  useGameStore.setState({ ...change(game), ...meta, visiting: null, site: undefined, place: 'farm', riding: false, nearby: null, fx: null });
+  useSession.setState({ phase: 'playing' });
+  setAutosave(true);
+  saveNow();
+}
+
 export function toTitle() {
+  endVisit();
   setAutosave(false); // flushes anything pending first
   useGameStore.getState().closeOverlays();
   useSession.setState({ phase: 'title', save: readSave() });

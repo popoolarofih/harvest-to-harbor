@@ -1,6 +1,9 @@
 {
-  "indexes": [],
+  "indexes": [
+    { "collectionGroup": "ranks", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "week", "order": "ASCENDING" }, { "fieldPath": "sales", "order": "DESCENDING" }] }
+  ],
   "fieldOverrides": [
-    { "collectionGroup": "saves", "fieldPath": "data", "indexes": [] }
+    { "collectionGroup": "saves", "fieldPath": "data", "indexes": [] },
+    { "collectionGroup": "players", "fieldPath": "snapshot", "indexes": [] }
   ]
 }

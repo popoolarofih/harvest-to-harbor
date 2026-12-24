@@ -22,8 +22,10 @@ export default function PrivacyPage() {
         <section className="legal-summary">
           <h2>The short version</h2>
           <ul>
-            <li>You can play everything <b>without an account</b>. There are no real-money purchases.</li>
+            <li>You can play the whole farm <b>without an account</b>. Friends, rankings and the shop need a Google sign-in.</li>
             <li>Your farm is saved <b>in your own browser</b>. We receive a copy only if you choose to sign in and turn on cloud save.</li>
+            <li><b>Friends see your farm only if you both agree.</b> Everyone else sees an invented farm name in the weekly ranking, never yours.</li>
+            <li>The shop is optional. Payments are handled by <b>Paystack</b>, and we never see your card or bank details.</li>
             <li>There are <b>no ads, no analytics and no tracking cookies</b>.</li>
             <li>The game loads its typefaces from Google Fonts, which means Google sees your IP address when the page loads.</li>
           </ul>
@@ -68,7 +70,21 @@ export default function PrivacyPage() {
           <p>
             <b>Cloud save (optional).</b> If you sign in with Google, we store your account ID, email address, and the name and profile picture address
             that Google shares when you sign in, together with a copy of your farm save. We use them only to give your farm back to you on your other
-            devices. Other players cannot see any of it. You can delete it at any time (section 6).
+            devices. Other players cannot see your email address, your Google name or picture, or your save. You can delete it at any time (section 6).
+          </p>
+          <p>
+            <b>Friends (optional).</b> If you choose <i>Get my friend code</i>, we store a card for you: your code, the farmer and farm names you typed, how your
+            farmer looks, your level, day and farm value, and a drawing of your farm. Only players who have your code and whom you have accepted, or whom you
+            asked yourself, can see it. We also store who your friends are, the presents and help you send, and goods you put up for sale to friends.
+            There is no chat: players cannot send each other messages.
+          </p>
+          <p>
+            <b>Weekly ranking.</b> When you use Friends, we also store your sales for the week, your level and how your farmer looks. Every signed-in player can see these,
+            under an invented farm name. Your friends see your farm&apos;s own name.
+          </p>
+          <p>
+            <b>Buying something.</b> When you buy from the shop, we send Paystack your email address, your account ID and what you are buying. You type your
+            payment details on Paystack&apos;s page, not in the game. To hand over what you bought, the game asks Paystack which payments your account has completed.
           </p>
           <p>
             We do not run analytics, advertising, fingerprinting or tracking cookies,
@@ -86,7 +102,12 @@ export default function PrivacyPage() {
           </p>
           <p>
             <b>Google Firebase.</b> Cloud save uses Firebase Authentication and Cloud Firestore, run by Google, to sign you in and store your farm.
-            Firebase is contacted only once you open the cloud save option.
+            The same database holds what is described above for friends and the ranking. Firebase is contacted only once you open an option that needs a sign-in.
+          </p>
+          <p>
+            <b>Paystack.</b> Paystack Payments Limited takes payments for the shop and keeps its own record of them, as the law requires of it. Its handling of your
+            data is described in the{' '}
+            <a href="https://paystack.com/privacy/merchant" target="_blank" rel="noopener noreferrer">Paystack privacy policy</a>. If you never buy anything, Paystack is never contacted about you.
           </p>
           <p>
             <b>Hosting.</b> The company that hosts this website may keep standard server logs (such as IP address, time and page requested) for a short
@@ -98,7 +119,7 @@ export default function PrivacyPage() {
           <h2>5. Children and schools</h2>
           <p>
             Harvest to Harbor is suitable for students and is designed so that no personal information is needed to play. Cloud save is optional and
-            is meant for players old enough to manage their own Google account, or with a parent&apos;s or school&apos;s permission. Teachers and parents who have questions can contact us using the details below.
+            is meant for players old enough to manage their own Google account, or with a parent&apos;s or school&apos;s permission. The same goes for Friends. Purchases must be made by an adult, or with the agreement of the adult who is paying. Teachers and parents who have questions can contact us using the details below.
           </p>
         </section>
 
@@ -107,7 +128,8 @@ export default function PrivacyPage() {
           <ul>
             <li><b>Start over:</b> choose <i>Start New Season</i> to replace your saved farm.</li>
             <li><b>Delete everything:</b> clear this site&apos;s data in your browser settings (often under <i>Privacy</i> → <i>Site data</i> or <i>Cookies and site data</i>). This removes the save and settings permanently.</li>
-            <li><b>Delete your cloud save:</b> open <i>Settings</i> → <i>Cloud save</i> → <i>Delete my cloud save and account</i>. This removes the online farm and your sign-in record.</li>
+            <li><b>Delete your cloud save:</b> open <i>Settings</i> → <i>Cloud save</i> → <i>Delete my cloud save and account</i>. This removes the online farm, your friends, presents, goods for sale and ranking, and your sign-in record. Paystack keeps its own record of any payments.</li>
+            <li><b>Leave friends and rankings only:</b> open <i>Friends</i> and choose <i>Leave friends and rankings</i>. Your farm and cloud save stay.</li>
             <li><b>Play without saving:</b> in a private or incognito window, nothing is kept after you close it.</li>
           </ul>
         </section>
@@ -123,7 +145,7 @@ export default function PrivacyPage() {
         <section>
           <h2>8. Changes to this policy</h2>
           <p>
-            If the game ever starts collecting anything else (for example, public leaderboards), we will update this page and the effective
+            If the game ever starts collecting anything else, we will update this page and the effective
             date before that change goes live, and explain it in plain language.
           </p>
         </section>
@@ -133,6 +155,7 @@ export default function PrivacyPage() {
           <p>Questions about this policy can be sent to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
         </section>
 
+        <p className="legal-back"><Link href="/terms">Buying and refunds</Link></p>
         <p className="legal-back"><Link href="/">← Back to the game</Link></p>
       </article>
     </main>

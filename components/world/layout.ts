@@ -132,6 +132,12 @@ export const ESTATE_COLLIDERS: Partial<Record<string, Box>> = {
   statue: boxAt(ESTATE_SPOTS.statue, 1.8), stall: boxAt(ESTATE_SPOTS.stall, 2.2, 1.6), kitchen: boxAt(ESTATE_SPOTS.kitchen, 3.4, 2.4), guesthouse: boxAt(ESTATE_SPOTS.guesthouse, 6, 4.2),
   villageWell: boxAt(ESTATE_SPOTS.villageWell, 1.6), school: boxAt(ESTATE_SPOTS.school, 6.6, 3.8), clinic: boxAt(ESTATE_SPOTS.clinic, 5, 3.8),
 };
+/** Bought drying racks stand along the east road, one by one from the north. Any more go up as shelves in the shed. */
+export const ROADSIDE_RACKS: [number, number][] = [-9, -6.6, -4.2, -1.8, 0.6, 3].map(z => [16.35, z]);
+export const rackColliders = (n: number): Box[] => (n > 0 ? [boxAt([16.35, (ROADSIDE_RACKS[0][1] + ROADSIDE_RACKS[Math.min(n, ROADSIDE_RACKS.length) - 1][1]) / 2], 1.4, Math.min(n, ROADSIDE_RACKS.length) * 2.4 - 0.4)] : []);
+/** The golden ginger statue in the yard, once it is up. */
+export const STATUE_POS: [number, number] = [2.5, -7.5];
+export const STATUE_COLLIDER: Box = boxAt(STATUE_POS, 1.2);
 export const PORT_COLLIDERS: Box[] = [boxAt([-15.5, -1], 5.4, 5.4), boxAt([15.5, -2], 5.4, 5.4), boxAt([14, 7.4], 5, 3)];
 
 /** Axis-aligned blockers on the ground plane: [minX, minZ, maxX, maxZ]. */

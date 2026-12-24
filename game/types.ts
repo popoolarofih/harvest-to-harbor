@@ -206,6 +206,10 @@ export interface Upgrades {
   companyTruck?: boolean;
   /** Export office & freight forwarder: half the export paperwork fees and automatic shipping. */
   exportOffice?: boolean;
+  /** Extra sets of drying racks. */
+  rackLevel?: number;
+  /** Levels added to a machine after it was first bought. */
+  marks?: Partial<Record<string, number>>;
 }
 
 export interface Finance { revenue: number; expenses: number; wages: number; insurancePremiums: number; insurancePayouts: number; interest: number; maintenance: number; logistics: number; }
@@ -481,12 +485,41 @@ export interface ManagerState {
 }
 export interface EstateState { owned: string[] }
 
+/** Looks the player has, what they are wearing, and paid help already given to this farm. */
+export interface ShopState {
+  looks: string[];
+  hat: string | null; ride: string | null; tag: string | null;
+  /** Decorations standing on the farm. */
+  decor: string[];
+  /** Payment references whose supplies have already been handed over, so they are only given once. */
+  claimed: string[];
+  /** Nights of faster growth left. */
+  growthNights: number;
+  /** The week paid help was last used: that farm is left out of the week's ranking. */
+  boostedWeek: number;
+}
+export interface SeasonState {
+  /** The real month it runs in, such as 2026-12. Empty until the calendar has been looked at. */
+  id: string;
+  points: number;
+  /** XP already turned into points. */
+  xp: number;
+  /** Rewards collected: f1 to f10 for everyone, p1 to p10 with the pass. */
+  got: string[];
+  pass: boolean;
+}
+/** Sales in the current real week, for the ranking. */
+export interface WeekState { id: number; base: number; best: number }
+
 export interface GameState {
   adventure: AdventureState;
   estate: EstateState;
   /** Runs the farm each morning, if you have hired one. */
   manager: ManagerState | null;
   owner: OwnerState;
+  shop: ShopState;
+  season: SeasonState;
+  week: WeekState;
   day: number; cash: number; energy: number; xp: number; reputation: number; level: number;
   /** Seeded RNG state. All randomness flows through it so a run is reproducible. */
   rng: number;

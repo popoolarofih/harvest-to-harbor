@@ -36,3 +36,7 @@ export * from './estate';
 export * from './estateData';
 export * from './ownerData';
 export * from './owner';
+export * from './shopData';
+export * from './machines';
+export * from './shop';
+export * from './friends';

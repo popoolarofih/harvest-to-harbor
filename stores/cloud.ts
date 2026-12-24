@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { parseSave, type SaveFile } from '../game/save';
 import { cloudConfigured, loadFirebase, type Firebase } from '../lib/firebase';
+import { eraseFriends } from './friends';
 import { readRawSave, useSaveStatus } from './persistence';
 import { adoptSave, useSession } from './session';
 
@@ -153,6 +154,7 @@ export async function deleteCloudData(): Promise<boolean> {
     await running;
     // Google wants a recent sign-in before an account can be deleted, so ask first: a refusal then leaves everything intact.
     if (Date.now() - Date.parse(user.metadata.lastSignInTime ?? '') > 4 * 60_000) await fb.authSdk.reauthenticateWithPopup(user, new fb.authSdk.GoogleAuthProvider());
+    await eraseFriends(); // the card friends see, presents, goods for sale and the ranking
     await fb.dbSdk.deleteDoc(saveDoc(fb, user.uid));
     useCloud.setState({ user: null }); // stop autosave from copying it straight back
     await fb.authSdk.deleteUser(user);

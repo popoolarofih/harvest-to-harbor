@@ -1,3 +1,4 @@
+import { paperworkCost, truckRates } from './machines';
 import { investorPerk } from './ownerData';
 import {
   BRAND_PREMIUM, BYPASS_DAMAGE, BYPASS_TROUBLE_CHANCE, CARGO_INSURANCE_RATE, LOKOJA_TOLL, COMPANY_TRUCK, DEMURRAGE_PER_DAY, ENERGY, EXPORT, EXPORT_FEES, EXPORT_OFFICE_FEE_DISCOUNT, GRADE_MULT, HAULAGE, PACKAGING,
@@ -221,16 +222,17 @@ export interface DispatchCosts { haulage: number; exportFees: number; insurance:
 export function haulageInfo(s: Pick<GameState, 'upgrades'>, haulage: Haulage) {
   const h = HAULAGE[haulage];
   if (haulage !== 'standard' || !s.upgrades.companyTruck) return { label: h.label as string, base: h.base, perKg: h.perKg, breakdownChance: h.breakdownChance, blurb: h.blurb as string };
+  const truck = truckRates(s);
   return {
-    label: 'Company truck', base: Math.round(h.base * COMPANY_TRUCK.baseMult), perKg: Math.round(h.perKg * COMPANY_TRUCK.perKgMult),
-    breakdownChance: h.breakdownChance * COMPANY_TRUCK.breakdownMult, blurb: 'Your own lorry and driver: cheaper and well maintained.',
+    label: 'Company truck', base: Math.round(h.base * truck.base), perKg: Math.round(h.perKg * truck.perKg * 10) / 10,
+    breakdownChance: h.breakdownChance * truck.breakdown, blurb: 'Your own lorry and driver: cheaper and well maintained.',
   };
 }
 
 export function dispatchCosts(s: GameState, c: Contract, haulage: Haulage, insured: boolean): DispatchCosts {
   const h = haulageInfo(s, haulage);
   const road = Math.round((h.base + h.perKg * c.kg) * (investorPerk(s, 'haulage') ? 0.85 : 1));
-  const exportFees = isExport(c) ? Math.round(EXPORT_FEES * (s.upgrades.exportOffice ? 1 - EXPORT_OFFICE_FEE_DISCOUNT : 1)) : 0;
+  const exportFees = isExport(c) ? Math.round(EXPORT_FEES * paperworkCost(s)) : 0;
   const insurance = insured ? Math.round(contractValue(s, c) * CARGO_INSURANCE_RATE) : 0;
   return { haulage: road, exportFees, insurance, total: road + exportFees + insurance };
 }

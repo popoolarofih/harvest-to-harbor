@@ -9,6 +9,7 @@ import { CAMPAIGN } from './missions';
 import type { AdventureState, CompoundSiteId, GameState, LogLine, PlayerProfile, Plot } from './types';
 import { estateEnergy } from './estateData';
 import { initialOwner, ownerEnergy } from './ownerData';
+import { initialShop } from './shopData';
 import { buildForecast, initialWeatherQueue } from './weather';
 import { calculateCrewPerks, generateInitialCandidates } from './workers';
 
@@ -118,7 +119,7 @@ export function initialState(seed = 20261010): GameState {
     sandboxMode: false,
     difficulty: 'normal',
     upgrades: {
-      irrigation: false, warehouseLevel: 0, tankLevel: 0, insurance: false, mill: false, solarDryer: false, factory: false, landLeased: 0,
+      irrigation: false, warehouseLevel: 0, tankLevel: 0, insurance: false, mill: false, solarDryer: false, factory: false, landLeased: 0, rackLevel: 0,
       oilPress: false, still: false, solarPump: false, tractor: false, digger: false, companyTruck: false, exportOffice: false,
     },
     weather: 'sunny', weatherQueue, forecast,
@@ -135,6 +136,7 @@ export function initialState(seed = 20261010): GameState {
     toast: 'Welcome to your first ginger season.',
     profile: { ...DEFAULT_PROFILE },
     adventure: initialAdventure(), estate: { owned: [] }, manager: null, owner: initialOwner(),
+    shop: initialShop(), season: { id: '', points: 0, xp: 0, got: [], pass: false }, week: { id: 0, base: 0, best: 0 },
   };
 }
 

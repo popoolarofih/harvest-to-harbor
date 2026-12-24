@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon, UserRound } from 'lucide-react';
+import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, ShoppingBag, Users, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { WEATHER_INFO, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
 import { currentStep } from '../game/tutorial';
@@ -8,6 +8,8 @@ import { useGameStore, type Panel } from '../stores/gameStore';
 import { boot, setMusic, startNewSeason, useScreenTurn, useSession } from '../stores/session';
 import TitleScreen from './TitleScreen';
 import { installCloud } from '../stores/cloud';
+import { installFriends } from '../stores/friends';
+import { installShop } from '../stores/shop';
 import { CloudConflict } from './hud/CloudSave';
 import { CraneGame, ExpeditionModal, RaceHud } from './hud/Adventures';
 import BusinessPanel from './hud/BusinessPanel';
@@ -17,6 +19,9 @@ import EstatePanel from './hud/EstatePanel';
 import LifePanel from './hud/LifePanel';
 import ExplorePanel from './hud/ExplorePanel';
 import MapOverview, { openMap } from './hud/MapOverview';
+import FriendsPanel from './hud/FriendsPanel';
+import ShopPanel from './hud/ShopPanel';
+import VisitHud from './hud/VisitHud';
 import MarketPanel from './hud/MarketPanel';
 import { ConfirmDialog, GameMenu, SaveErrorBanner, SaveIndicator, Tip } from './hud/Menus';
 import { Welcome, TutorialCard } from './hud/Onboarding';
@@ -44,10 +49,12 @@ const SECTIONS: Record<Exclude<Panel, 'farm'>, { label: string; title: string; i
   business: { label: 'Business', title: 'Run the business', icon: Building2 },
   estate: { label: 'Estate', title: 'Your estate', icon: Home },
   life: { label: 'My life', title: 'Life outside the farm', icon: UserRound },
+  friends: { label: 'Friends', title: 'Friends & rankings', icon: Users },
+  shop: { label: 'Shop', title: 'Shop & season', icon: ShoppingBag },
   explore: { label: 'Explore', title: 'People & adventures', icon: Compass },
   journal: { label: 'Journal', title: 'Farmer’s journal', icon: BookOpen },
 };
-const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'life', 'estate', 'explore', 'journal'] as const;
+const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'friends', 'shop', 'life', 'estate', 'explore', 'journal'] as const;
 const EVENT_LABEL = { priceCrash: 'Price crash', fuelSpike: 'Fuel spike', workerShortage: 'Worker shortage' } as const;
 
 const TIPS = {
@@ -70,7 +77,7 @@ export default function Game() {
   // When the orientation setting disagrees with how the device is held, the whole game is turned with CSS.
   const turn = useScreenTurn(s => s.turn);
   // Storage is only read on the client, after hydration, so the server and first client render match.
-  useEffect(() => { boot(); installCloud(); }, []);
+  useEffect(() => { boot(); installCloud(); installFriends(); installShop(); }, []);
   useEffect(() => {
     setAudioPreferences(music, effects, musicVolume, effectsVolume, ambience, voices);
   }, [music, effects, musicVolume, effectsVolume, ambience, voices]);
@@ -92,6 +99,7 @@ export default function Game() {
     <div className={`game-shell ${turnClass} ${phase === 'playing' && control ? `tut-${control}` : ''}`} data-theme={theme}>
       <div className="canvas-wrap"><FarmScene /></div>
       {phase === 'playing' && <Hud />}
+      {phase === 'visiting' && <VisitHud />}
       {(phase === 'boot' || phase === 'title') && <TitleScreen />}
       <CloudConflict />
       {phase === 'intro' && <Welcome />}
@@ -282,6 +290,8 @@ function Hud() {
               {panel === 'business' && <BusinessPanel />}
               {panel === 'estate' && <EstatePanel />}
               {panel === 'life' && <LifePanel />}
+              {panel === 'friends' && <FriendsPanel />}
+              {panel === 'shop' && <ShopPanel />}
               {panel === 'explore' && <ExplorePanel />}
               {panel === 'journal' && <JournalPanel onNewSeason={() => setConfirmNew(true)} />}
             </div>

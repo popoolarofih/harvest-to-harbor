@@ -1,6 +1,7 @@
 import { BANK_LOANS, DEFAULT_PENALTY, EQUIPMENT_FINANCE, INSURANCE_PREMIUM, MAINTENANCE, UPGRADES, WAGE_PER_DAY, type UpgradeId } from './config';
 import { buyerOf, contractValue } from './contracts';
-import { applyUpgrade, compoundUpkeep, ownsUpgrade, upgradeBlocked, upgradeCost } from './economy';
+import { equipmentLevel } from './machines';
+import { applyUpgrade, compoundUpkeep, ownsUpgrade, upgradeBlocked, upgradeCost, upgradeName } from './economy';
 import { estateIncome } from './estateData';
 import { managerWage } from './manager';
 import { ownerPay } from './ownerData';
@@ -49,14 +50,14 @@ export function financeUpgrade(s: GameState, id: UpgradeId): GameState {
   if (s.creditBlocked) return fail(s, 'No financing while you have a defaulted loan.');
   const no = upgradeBlocked(s, id);
   if (no) return fail(s, no);
-  const u = { label: UPGRADES[id].label, cost: upgradeCost(s, id) };
+  const u = { label: upgradeName(s, id), cost: upgradeCost(s, id) };
   const down = Math.round(u.cost * EQUIPMENT_FINANCE.downPayment), financed = u.cost - down;
   if (s.cash < down) return fail(s, `You need ${money(down)} for the down payment.`);
   if (totalDebt(s) + financed > creditLimit(s)) return fail(s, `That would take you over your ${money(creditLimit(s))} credit limit.`);
   const loan = { id: s.nextId, kind: 'equipment' as const, label: `${u.label} financing`, principal: financed, balance: financed, dailyRate: EQUIPMENT_FINANCE.annualRate / 365, dueDay: s.day + EQUIPMENT_FINANCE.days, defaulted: false };
   let installed = applyUpgrade({ ...spend(s, down), nextId: s.nextId + 1, loans: [...s.loans, loan] }, id);
   installed = recordLedgerEntry(installed, {
-    id: `finance-upgrade-down-${id}-${s.day}`,
+    id: `finance-upgrade-down-${id}-${s.day}-${loan.id}`,
     day: s.day,
     category: 'capitalExpenditure',
     amount: down,
@@ -146,7 +147,7 @@ export function tickLoans(s: GameState, lines: LogLine[]): GameState {
 
 /** Daily running costs of equipment, plus upkeep of any farm compounds you have bought. */
 export function maintenanceCost(s: GameState) {
-  return (Object.keys(MAINTENANCE) as UpgradeId[]).reduce((sum, id) => sum + (ownsUpgrade(s, id) ? MAINTENANCE[id]! : 0), 0) + compoundUpkeep(s);
+  return (Object.keys(MAINTENANCE) as UpgradeId[]).reduce((sum, id) => sum + (ownsUpgrade(s, id) ? Math.round(MAINTENANCE[id]! * (1 + 0.2 * (equipmentLevel(s, id) - 1))) : 0), 0) + compoundUpkeep(s);
 }
 export const totalWages = (s: GameState) => managerWage(s) + (s.crew && s.crew.length > 0 ? s.crew.reduce((sum, w) => sum + w.dailyWage, 0) : s.workers * WAGE_PER_DAY);
 export const dailyFixedCosts = (s: GameState) => totalWages(s) + ownerPay(s) + (s.upgrades.insurance ? INSURANCE_PREMIUM : 0) + maintenanceCost(s);

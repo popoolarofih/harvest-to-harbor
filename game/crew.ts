@@ -1,3 +1,4 @@
+import { diggerPace } from './machines';
 import { CASUAL_HARVEST_COST, HARVEST_BEDS_PER_WORKER } from './config';
 import { estatePerk } from './estateData';
 import { managerOf } from './manager';
@@ -10,7 +11,7 @@ import type { GameState } from './types';
 export const crewPace = (s: GameState) => (estatePerk(s, 'kitchen') ? 1.2 : 1) * (managerOf(s)?.strength === 'field' ? 1.25 : 1);
 
 /** Beds a crew of this size can lift in one day. */
-export const harvestCapacity = (s: GameState, workers: number) => Math.floor(workers * HARVEST_BEDS_PER_WORKER * (s.upgrades.digger ? 3 : 1) * crewPace(s));
+export const harvestCapacity = (s: GameState, workers: number) => Math.floor(workers * HARVEST_BEDS_PER_WORKER * diggerPace(s) * crewPace(s));
 
 /** What one bed costs when day labourers lift it. Neighbours with clean water come for less. */
 export const dayLabourCost = (s: GameState) => (estatePerk(s, 'villageWell') ? 1_000 : CASUAL_HARVEST_COST) * (managerOf(s)?.strength === 'savings' ? 0.5 : 1);

@@ -1,3 +1,4 @@
+import { equipmentLevel, isMachine, levelsWorth } from './machines';
 import { COMPOST_COST, FERTILIZER_COST, SEEDS, SOYBEAN_SEED_COST, UPGRADES, type UpgradeId } from './config';
 import { totalDebt } from './finance';
 import type { GameState, LedgerCategory, LedgerEntry, LedgerEntryType } from './types';
@@ -138,15 +139,10 @@ export function calculateInventoryValuation(s: GameState): number {
  * Capital valuation of installed fixed assets (upgrades and equipment).
  */
 export function calculateEquipmentValuation(s: GameState): number {
-  let val = 0;
-  for (const [id, installed] of Object.entries(s.upgrades ?? {})) {
-    if (typeof installed === 'boolean' && installed) {
-      val += UPGRADES[id as UpgradeId]?.cost ?? 0;
-    } else if (typeof installed === 'number' && installed > 0) {
-      val += (UPGRADES[id as UpgradeId]?.cost ?? 0) * installed;
-    }
-  }
-  return val;
+  return Math.round((Object.keys(UPGRADES) as UpgradeId[]).reduce((sum, id) => {
+    const level = equipmentLevel(s, id);
+    return sum + UPGRADES[id].cost * (isMachine(id) ? levelsWorth(level) : level);
+  }, 0));
 }
 
 /**
