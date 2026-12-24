@@ -11,6 +11,7 @@ import { BODY_RADIUS, RIDE_SPEED, SPRINT_SPEED, WALK_SPEED, currentSolids, resol
 import { HEADGEAR } from './Accessories';
 import { CompanyTruck, FarmTruck, Vehicle, WorkingTractor } from './Fleet';
 import { Routine, heldTool, useNear, type Step, type Tool } from './People';
+import { Family, VisitingInvestor } from './Family';
 import { FactoryAir, FarmManager, Workers } from './Team';
 import { MAP_FRAME, RACE_CHECKPOINTS, STATIONS, TANK_POS, WORLD_BOUNDS, personPlace, personSpot, targetPosition, targetRadius } from './layout';
 import Text from './Label';
@@ -411,10 +412,10 @@ function RaceGates() {
 
 /** Invisible click targets for buildings, so the player can click a building to walk over and use it. */
 function StationHitboxes() {
-  return <>{(['office', 'warehouse', 'shed', 'tank', 'signboard', 'bus'] as StationId[]).map(id => {
+  return <>{(['office', 'warehouse', 'shed', 'tank', 'signboard', 'home', 'bus'] as StationId[]).map(id => {
     const s = STATIONS[id];
     return (
-      <mesh key={id} position={id === 'bus' ? [-16.8, 1.4, 4.2] : id === 'signboard' ? [-9.2, 1.4, -6.8] : id === 'tank' ? [TANK_POS[0], 2.5, TANK_POS[2]] : [s.pos[0], 1.5, s.pos[2] - (id === 'office' || id === 'warehouse' ? 2.4 : 0)]}
+      <mesh key={id} position={id === 'bus' ? [-16.8, 1.4, 4.2] : id === 'signboard' ? [-9.2, 1.4, -6.8] : id === 'tank' ? [TANK_POS[0], 2.5, TANK_POS[2]] : [s.pos[0], 1.5, s.pos[2] - (id === 'office' || id === 'warehouse' ? 2.4 : id === 'home' ? 3.4 : 0)]}
         onClick={e => { e.stopPropagation(); walkTo(new Vector3(...s.pos), { kind: 'station', id }); }}
         onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
         <boxGeometry args={id === 'signboard' ? [2.4, 1.8, 1.2] : id === 'shed' ? [5, 3, 4.4] : id === 'tank' ? [3.4, 5, 3] : id === 'bus' ? [2.6, 2.8, 4.6] : [5.6, 3.4, 4.6]} />
@@ -434,7 +435,7 @@ export default function Actors() {
       {home && folk.map(id => <Npc key={id} id={id} />)}
       <RaceGates />
       <Workers />
-      {home && <FarmManager />}
+      {home && <><FarmManager /><Family /><VisitingInvestor /></>}
       {home && <FactoryAir />}
       {home && <FarmTruck />}
       {home && truck && <CompanyTruck />}

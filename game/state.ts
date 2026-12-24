@@ -8,6 +8,7 @@ import { describeLevelUp, levelFromXp } from './levels';
 import { CAMPAIGN } from './missions';
 import type { AdventureState, CompoundSiteId, GameState, LogLine, PlayerProfile, Plot } from './types';
 import { estateEnergy } from './estateData';
+import { initialOwner, ownerEnergy } from './ownerData';
 import { buildForecast, initialWeatherQueue } from './weather';
 import { calculateCrewPerks, generateInitialCandidates } from './workers';
 
@@ -133,7 +134,7 @@ export function initialState(seed = 20261010): GameState {
     contracts: [], shipments: [], loans: [], compounds: [], creditBlocked: false, levelUp: null,
     toast: 'Welcome to your first ginger season.',
     profile: { ...DEFAULT_PROFILE },
-    adventure: initialAdventure(), estate: { owned: [] }, manager: null,
+    adventure: initialAdventure(), estate: { owned: [] }, manager: null, owner: initialOwner(),
   };
 }
 
@@ -178,7 +179,7 @@ export const pumpCost = (s: GameState, litres: number) => (s.upgrades.solarPump 
 export const fuelPrice = (s: GameState) => FUEL_PRICE * (hasEvent(s, 'fuelSpike')?.magnitude ?? 1);
 export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 export const availableWorkers = (s: GameState) => Math.floor(s.workers * (hasEvent(s, 'workerShortage')?.magnitude ?? 1));
-export const maxEnergy = (s: GameState) => BASE_ENERGY + availableWorkers(s) * WORKER_ENERGY + calculateCrewPerks(s.crew ?? []).extraEnergy + estateEnergy(s.estate?.owned ?? []);
+export const maxEnergy = (s: GameState) => BASE_ENERGY + availableWorkers(s) * WORKER_ENERGY + calculateCrewPerks(s.crew ?? []).extraEnergy + estateEnergy(s.estate?.owned ?? []) + ownerEnergy(s);
 
 /** Returns a reason the action can't happen, or null. */
 export function blocked(s: GameState, need: { energy?: number; cash?: number }): string | null {

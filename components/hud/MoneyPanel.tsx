@@ -32,7 +32,7 @@ function Statement({ rows }: { rows: Row[] }) {
   return <table className="statement"><tbody>{rows.filter(([, v, k]) => v !== 0 || k === 'sum' || k === 'total').map(([label, v, k]) => <tr key={label} className={k}><th scope="row">{label}</th><td className={k === 'total' ? (v >= 0 ? 'good' : 'warn') : ''}>{k === 'less' ? `−${money(v)}` : money(v)}</td></tr>)}</tbody></table>;
 }
 
-const KINDS = [['all', 'Everything'], ['revenue', 'Sales'], ['cogs', 'Inputs'], ['opex', 'Running costs'], ['financing', 'Loans'], ['capex', 'Equipment']] as const;
+const KINDS = [['all', 'Everything'], ['revenue', 'Sales'], ['cogs', 'Inputs'], ['opex', 'Running costs'], ['financing', 'Loans and owners'], ['capex', 'Equipment']] as const;
 
 export default function MoneyPanel() {
   const s = useGameStore(), f = s.finance, loanNo = loanBlocked(s);
@@ -50,7 +50,7 @@ export default function MoneyPanel() {
   return <>
     <h4>The next 30 days</h4>
     <CashChart points={cashForecast(s, 30)} />
-    <p className="muted">Every night: {money(totalWages(s))} wages{managerWage(s) ? `, ${money(managerWage(s))} for your manager` : ''}, {money(maintenanceCost(s))} upkeep{s.upgrades.insurance ? `, ${money(INSURANCE_PREMIUM)} insurance` : ''}.</p>
+    <p className="muted">Every night: {money(totalWages(s))} wages{managerWage(s) ? `, ${money(managerWage(s))} for your manager` : ''}${s.owner.pay ? `, ${money(s.owner.pay)} for you` : ''}, {money(maintenanceCost(s))} upkeep{s.upgrades.insurance ? `, ${money(INSURANCE_PREMIUM)} insurance` : ''}.</p>
 
     <h4>Loans and insurance</h4>
     <div className="rows">
@@ -72,14 +72,14 @@ export default function MoneyPanel() {
     {view === 'profit' && <Statement rows={[
       ['Sales in Nigeria', inc.domesticSales], ['Export contracts', inc.exportSales], ['Processing for others', inc.processingRevenue], ['Total sales', inc.totalRevenue, 'sum'],
       ['Seed, fertilizer and compost', inc.inputCosts, 'less'], ['Bags and milling', inc.processingPackaging, 'less'], ['Left after direct costs', inc.grossMargin, 'sum'],
-      ['Wages', inc.wages, 'less'], ['Diesel and water', inc.fuelUtilities, 'less'], ['Machine upkeep', inc.equipmentMaintenance, 'less'], ['Haulage and port', inc.logistics, 'less'], ['Insurance', inc.insurancePremiums, 'less'],
+      ['Wages', inc.wages, 'less'], ['Your own wage', inc.ownerPay, 'less'], ['Diesel and water', inc.fuelUtilities, 'less'], ['Machine upkeep', inc.equipmentMaintenance, 'less'], ['Haulage and port', inc.logistics, 'less'], ['Insurance', inc.insurancePremiums, 'less'],
       ['Loan interest', inc.loanInterest, 'less'], ['Late loan penalties', inc.loanPenalties, 'less'], ['Insurance claims paid to you', inc.insurancePayouts], ['Profit', inc.netProfit, 'total'],
     ]} />}
     {view === 'worth' && <Statement rows={[
       ['Cash', bal.cash], ['Money buyers owe you', bal.accountsReceivable], ['Goods in store', bal.inventoryValuation], ['Machines and buildings', bal.equipmentValuation], ['What you own', bal.totalAssets, 'sum'],
       ['Loans', bal.outstandingDebt, 'less'], ['Advances still to deliver on', bal.contractLiabilities, 'less'], ['Net worth', bal.equity, 'total'],
     ]} />}
-    {view === 'moves' && <Statement rows={[['From running the farm', cf.operatingCashFlow], ['Into machines and land', cf.investingCashFlow], ['Loans in and out', cf.financingCashFlow], ['Change in cash', cf.netCashFlow, 'total']]} />}
+    {view === 'moves' && <Statement rows={[['From running the farm', cf.operatingCashFlow], ['Into machines and land', cf.investingCashFlow], ['Loans in and out', cf.financingCashFlow - cf.ownersCashFlow], ['You and your investors', cf.ownersCashFlow], ['Change in cash', cf.netCashFlow, 'total']]} />}
     {view === 'ledger' && <>
       <div className="between wrap"><select aria-label="Kind of entry" value={kind} onChange={e => setKind(e.target.value as typeof kind)}>{KINDS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select><button className="link" onClick={download}>Download as a spreadsheet</button></div>
       {ledger.length ? <div className="ledger"><table className="statement"><tbody>{ledger.map((t, i) => <tr key={i}><th scope="row"><small>Day {t.day}</small> {t.description}</th><td className={t.direction === 'inflow' ? 'good' : ''}>{t.direction === 'inflow' ? '+' : '−'}{money(t.amount)}</td></tr>)}</tbody></table></div> : <p className="muted">No entries for this period.</p>}

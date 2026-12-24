@@ -101,6 +101,7 @@ export const STATIONS: Record<StationId, { pos: [number, number, number]; radius
   tank: { pos: [11.6, 0, 2.2], radius: 2, label: 'Use the water tank & borehole' },
   truck: { pos: [-7.2, 0, -4.5], radius: 2.5, label: 'Load the truck (buyers & market)' },
   signboard: { pos: [-9.2, 0, -6.8], radius: 2.2, label: 'Farm signboard (identity & branding)' },
+  home: { pos: [27.5, 0, -10.9], radius: 1.9, label: 'Go home (your own life and money)' },
   bus: { pos: [-15.4, 0, 3.2], radius: 1.9, label: 'Take the bus to Lagos port' },
   portBus: { pos: [-17, 0, 7.6], radius: 2.2, label: 'Take the bus home', place: 'port' },
   portOffice: { pos: [14, 0, 4.4], radius: 2.2, label: 'Shipping office (contracts & shipments)', place: 'port' },
@@ -124,7 +125,7 @@ export const FENCE_COLLIDERS: Box[] = [
   [1, STREAM_Z - 0.7, EAST_ROAD_X - 1.5, STREAM_Z + 0.7], [EAST_ROAD_X + 1.5, STREAM_Z - 0.7, 90, STREAM_Z + 0.7],
 ];
 /** The village, the pool and the big tree: only near the home farm. */
-export const VILLAGE_COLLIDERS: Box[] = [...HOUSES.map(h => boxAt(h.pos, 3.6)), boxAt(BAOBAB, 1.8), boxAt([-16.8, 4.2], 1.9, 4.2), boxAt([POOL.x, POOL.z - 1], 7.4, 7)];
+export const VILLAGE_COLLIDERS: Box[] = [boxAt(ESTATE_SPOTS.villa, 5.6, 4), ...HOUSES.map(h => boxAt(h.pos, 3.6)), boxAt(BAOBAB, 1.8), boxAt([-16.8, 4.2], 1.9, 4.2), boxAt([POOL.x, POOL.z - 1], 7.4, 7)];
 /** Solid once built. */
 export const ESTATE_COLLIDERS: Partial<Record<string, Box>> = {
   villa: boxAt(ESTATE_SPOTS.villa, 6.4, 5), fountain: boxAt(ESTATE_SPOTS.fountain, 2.6), hens: boxAt(ESTATE_SPOTS.hens, 2.4, 2), fishpond: boxAt(ESTATE_SPOTS.fishpond, 4.4),

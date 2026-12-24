@@ -34,3 +34,5 @@ export * from './expeditions';
 export * from './adventure';
 export * from './estate';
 export * from './estateData';
+export * from './ownerData';
+export * from './owner';

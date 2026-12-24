@@ -15,7 +15,7 @@ import { player, walkTo } from './playerState';
 // The people on your payroll, as themselves: the same faces you hire in the Business section.
 
 /** Shown over someone's head once the player is close enough to read it. */
-function NameTag({ name, role, y = 2.05, far = 4.6 }: { name: string; role: string; y?: number; far?: number }) {
+export function NameTag({ name, role, y = 2.05, far = 4.6 }: { name: string; role: string; y?: number; far?: number }) {
   const ref = useRef<Group>(null), at = useMemo(() => new Vector3(), []);
   useFrame(() => { const g = ref.current; if (g?.parent) g.visible = g.parent.getWorldPosition(at).distanceTo(player.pos) < far; });
   return <group ref={ref} position={[0, y, 0]}><Billboard>

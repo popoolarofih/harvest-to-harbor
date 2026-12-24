@@ -6,6 +6,7 @@ import {
 import { useGameStore } from '../../stores/gameStore';
 import ExpansionPanel from './ExpansionPanel';
 import MoneyPanel from './MoneyPanel';
+import OwnersPanel from './OwnersPanel';
 import { Stepper, Switch, Tabs } from './Section';
 import TeamPanel from './TeamPanel';
 import { Glyph } from './icons';
@@ -62,7 +63,7 @@ function Community() {
   </>;
 }
 
-const TABS = [['team', 'Team'], ['equipment', 'Equipment'], ['money', 'Money'], ['farms', 'Farms'], ['community', 'Community']] as const;
+const TABS = [['team', 'Team'], ['equipment', 'Equipment'], ['money', 'Money'], ['owners', 'Owners'], ['farms', 'Farms'], ['community', 'Community']] as const;
 export default function BusinessPanel() {
   const asked = useGameStore(s => s.tab);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>(TABS.find(([id]) => id === asked)?.[0] ?? 'team');
@@ -71,6 +72,7 @@ export default function BusinessPanel() {
     {tab === 'team' && <TeamPanel />}
     {tab === 'equipment' && <Equipment />}
     {tab === 'money' && <MoneyPanel />}
+    {tab === 'owners' && <OwnersPanel />}
     {tab === 'farms' && <ExpansionPanel />}
     {tab === 'community' && <Community />}
   </>;

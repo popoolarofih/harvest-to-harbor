@@ -6,8 +6,8 @@ import { TUTORIAL, TUTORIAL_START, currentLessons, signalsBetween, skipStep, ste
 import type { AutomationSettings, CompoundSiteId, CropType, FerryChoice, GameState, Haulage, Packaging, PrepChoices, PrepMethod, SeedTier } from '../game/types';
 import { playAction, playReward, speak } from '../lib/audio';
 
-export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'explore' | 'estate' | 'journal';
-export type StationId = 'tank' | 'shed' | 'warehouse' | 'office' | 'truck' | 'signboard' | 'bus' | 'portBus' | 'portOffice';
+export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'explore' | 'estate' | 'life' | 'journal';
+export type StationId = 'tank' | 'shed' | 'warehouse' | 'office' | 'truck' | 'signboard' | 'home' | 'bus' | 'portBus' | 'portOffice';
 /** Which 3D scene the player is standing in: any farm, or the harbour in Lagos. */
 export type Place = 'farm' | 'port';
 /** Something in the world the player can walk up to and use. */
@@ -121,6 +121,18 @@ interface Actions {
   finishCrane: (score: number) => void;
   setCraneGame: (open: boolean) => void;
   buyEstate: (id: sim.EstateId) => void;
+  /** Money between the farm and its owners. */
+  shareProfit: (amount: number) => void;
+  setOwnerPay: (pay: number) => void;
+  setShareOut: (part: number) => void;
+  putMoneyIn: (amount: number) => void;
+  acceptInvestor: (id: sim.InvestorId) => void;
+  buyBackShares: (id: sim.InvestorId) => void;
+  /** The farmer's own life, paid for from their own purse. */
+  setJob: (id: sim.JobId | null) => void;
+  buyOwnThing: (id: sim.OwnThingId) => void;
+  setLiving: (id: sim.LivingId) => void;
+  giveTreat: (id: sim.TreatId) => void;
   toggleRide: () => void;
   /** Ride the bus between Kafanchan Junction and Lagos port. */
   goTo: (place: Place) => void;
@@ -233,6 +245,16 @@ export const useGameStore = create<Store>((set, get) => {
     finishCrane: score => apply(s => sim.finishCrane(s, score)),
     setCraneGame: craneGame => set({ craneGame }),
     buyEstate: id => { const before = get().estate; apply(s => sim.buyEstate(s, id)); if (get().estate !== before) playReward(); },
+    shareProfit: amount => { const before = get().owner; apply(s => sim.shareProfit(s, amount)); if (get().owner !== before) playReward(); },
+    setOwnerPay: pay => apply(s => sim.setOwnerPay(s, pay)),
+    setShareOut: part => apply(s => sim.setShareOut(s, part)),
+    putMoneyIn: amount => apply(s => sim.putMoneyIn(s, amount)),
+    acceptInvestor: id => { const before = get().owner; apply(s => sim.acceptInvestor(s, id)); if (get().owner !== before) playReward(); },
+    buyBackShares: id => apply(s => sim.buyBackShares(s, id)),
+    setJob: id => apply(s => sim.setJob(s, id)),
+    buyOwnThing: id => { const before = get().owner; apply(s => sim.buyOwnThing(s, id)); if (get().owner !== before) playReward(); },
+    setLiving: id => apply(s => sim.setLiving(s, id)),
+    giveTreat: id => { const before = get().owner; apply(s => sim.giveTreat(s, id)); if (get().owner !== before) playReward(); },
     toggleRide: () => set(s => (!s.estate.owned.includes('okada') ? { toast: 'Buy an okada in the Estate tab to ride.' } : s.place === 'port' ? { toast: 'No okadas on the quay.' } : { riding: !s.riding })),
     goTo: place => set({ place, site: undefined, riding: false, selectedPlot: null, talkingTo: null, tankOpen: false, nearby: null, panel: 'farm', toast: place === 'port' ? 'Welcome to Apapa Port, Lagos.' : 'Back at Kafanchan Junction.' }),
     travel: site => set(s => {
@@ -255,7 +277,7 @@ export const useGameStore = create<Store>((set, get) => {
         queueMicrotask(() => get().goTo(place));
         return closed;
       }
-      const panel: Record<Exclude<StationId, 'tank' | 'signboard' | 'bus' | 'portBus'>, Panel> = { shed: 'storage', warehouse: 'storage', office: 'business', truck: 'trade', portOffice: 'trade' };
+      const panel: Record<Exclude<StationId, 'tank' | 'signboard' | 'bus' | 'portBus'>, Panel> = { shed: 'storage', warehouse: 'storage', office: 'business', truck: 'trade', home: 'life', portOffice: 'trade' };
       return { ...closed, panel: panel[t.id] };
     }),
     closeOverlays: () => set({ selectedPlot: null, talkingTo: null, tankOpen: false, panel: 'farm', lastInspection: null, story: null, customizingProfile: false, craneGame: false }),

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   ESTATE_ITEMS, PEOPLE, chattedToday, RELICS, currentMission, dailyFixedCosts, estateEnergy, estateIncome, expeditionBlocked, EXPEDITIONS, factoryHands, formatKg, managerOf, money, plural, rackLoadKg, storedKg, titleFor, totalDebt, warehouseCapacity, heartsOf,
+  jobById, livingOf, moodWord, ownIncome,
   type GameState,
 } from '../../game/simulation';
 import { useGameStore, type Panel } from '../../stores/gameStore';
@@ -19,6 +20,7 @@ function facts(s: GameState, id: SectionId): Fact[] {
     case 'trade': { const t = live(s); return [['Signed contracts', String(t.open)], ['On the move', String(t.moving)], ['New offers', String(t.offers)], ['Factory hands', String(factoryHands(s))]]; }
     case 'business': return [['Cash', money(s.cash)], ['Paid each night', money(dailyFixedCosts(s))], ['Staff', String(s.workers)], ['Debt', money(totalDebt(s))]];
     case 'estate': return [['Built', `${s.estate.owned.length} of ${ESTATE_ITEMS.length}`], ['Earns each night', money(estateIncome(s.estate.owned))], ['Energy each day', `+${estateEnergy(s.estate.owned)}`]];
+    case 'life': return [['Your own money', money(s.owner.purse)], ['Yours each night', money(ownIncome(s) + s.owner.pay * 0.9 - livingOf(s).cost)], ['Home', moodWord(s.owner.mood)], ['Work', jobById(s.owner.job)?.label ?? 'The farm only']];
     case 'explore': return [['Friends', `${PEOPLE.filter(p => heartsOf(s, p) > 0).length} of ${PEOPLE.length}`], ['Trips open', String(EXPEDITIONS.filter(e => !expeditionBlocked(s, e.id)).length)], ['Relics', `${s.adventure.relics.length} of ${RELICS.length}`]];
     case 'journal': return [['Day', String(s.day)], ['Level', String(s.level)], ['Missions done', `${s.missions.filter(m => m.complete).length} of ${s.missions.length}`]];
   }
@@ -29,6 +31,7 @@ export function sectionNote(s: GameState, id: SectionId): string {
   switch (id) {
     case 'business': { const m = managerOf(s); return `${plural(s.workers, 'worker')}, ${m ? `${m.name} manages` : 'no manager yet'}`; }
     case 'estate': return s.estate.owned.length ? `${money(estateIncome(s.estate.owned))} a night from ${plural(s.estate.owned.length, 'project')}` : 'Animals, shops and village projects';
+    case 'life': return `${money(s.owner.purse)} of your own, ${jobById(s.owner.job)?.label.toLowerCase() ?? 'no work outside the farm'}`;
     case 'explore': { const n = PEOPLE.filter(p => !chattedToday(s, p)).length; return n ? `${n} ${n === 1 ? 'person' : 'people'} to talk to today` : 'You have talked to everyone today'; }
     case 'journal': { const m = currentMission(s); return m ? m.title : titleFor(s.level); }
     default: return '';

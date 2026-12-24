@@ -17,6 +17,7 @@ import { recordLedgerEntry } from './ledger';
 import { tickEstate } from './estate';
 import { estatePerk } from './estateData';
 import { managerOf, managerWage } from './manager';
+import { tickOwner } from './owner';
 import { tickEndgame } from './endgame';
 
 const ISSUE_GROWTH: Record<IssueKind, number> = { pest: 4, leafSpot: 4, rot: 5 };
@@ -47,6 +48,7 @@ export function advanceDay(s: GameState): GameState {
   st = tickLoans(st, lines);
   st = tickContracts(st, rng, lines);
   st = tickShipments(st, rng, lines);
+  st = tickOwner(st, lines);
   st = tickEndgame(st, rng, lines);
 
   const report = { day: st.day, weather, lines, wages: paid.wages, insurance: paid.premium, payouts: paid.payout, automation: grown.automation };
