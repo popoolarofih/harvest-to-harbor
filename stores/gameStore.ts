@@ -189,7 +189,7 @@ export const useGameStore = create<Store>((set, get) => {
     financeUpgrade: id => apply(s => sim.financeUpgrade(s, id)),
     dismissLevelUp: () => set({ levelUp: null }),
     dismissStory: () => set({ story: null }),
-    inspectBatch: batchId => apply(s => sim.inspectBatch(s, batchId)),
+    inspectBatch: batchId => apply(s => ({ ...sim.inspectBatch(s, batchId), toast: '' })),
     pump: () => act('pump', sim.pumpWater),
     hire: () => apply(sim.hireWorker),
     hireCandidate: candidateId => apply(s => sim.hireCandidate(s, candidateId)),

@@ -315,3 +315,40 @@
   .screen.title .title-actions { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
   .screen.title .title-mark h1 { font-size: 56px; }
 }
+
+/* One thing at a time: a story, a game or a menu takes the screen, so the dock steps aside. */
+.hud:has(.modal-backdrop:not(.sheet-shade)) .dock-area { display: none; }
+.hud:has(.more-grid) .panel-modal { visibility: hidden; }
+.hud .notice { background: #fff; }
+.hud:has(.panel-modal):not(:has(.notice)) .toast { top: auto; bottom: calc(86px + env(safe-area-inset-bottom)); }
+.map-hint { animation: hint-away .6s ease 6s forwards; }
+@keyframes hint-away { to { opacity: 0; visibility: hidden; } }
+
+/* Expeditions open on a picture of where you are, with your guide beside it. */
+.expedition-art { position: relative; height: 176px; margin: 0 -28px 20px; }
+.expedition-art img:first-child { width: 100%; height: 100%; object-fit: cover; }
+.modal.expedition .expedition-art .face { position: absolute; left: 28px; bottom: -14px; width: 64px; height: 64px; border: 3px solid #fff; border-radius: 14px; }
+
+/* Where a rack is on its way from wash to bag */
+.pipeline { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; margin: 0 0 14px; }
+.pipeline span, .pipeline span.done, .pipeline span.now { padding: 6px 0 0; border: 0; border-top: 3px solid #dfe5ee; border-radius: 0; background: none; box-shadow: none; color: var(--soft); font-size: 12.5px; text-align: left; }
+.pipeline span.done { border-top-color: var(--leaf, #2f7d4f); }
+.pipeline span.now { border-top-color: var(--gold); color: var(--ink); font-weight: 700; }
+
+@media (max-width: 768px) {
+  .modal.expedition { max-height: 94dvh; overflow-y: auto; }
+  .expedition-art { height: 150px; margin: 0 -16px 20px; }
+  .modal.expedition .expedition-art .face { left: 16px; }
+}
+@media (max-width: 560px) {
+  .hud .keep { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; align-items: stretch; }
+  .hud .keep .seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; max-width: none; justify-self: stretch; box-sizing: border-box; }
+  .hud .keep .seg button { min-width: 0; width: 100%; padding: 0 2px; font-size: 13px; }
+}
+@media (max-height: 520px) {
+  .expedition-art { height: 84px; }
+  .modal.expedition { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 16px); overflow-y: auto; }
+  .modal.expedition .expedition-art .face { width: 48px; height: 48px; }
+  .modal.expedition .choices { grid-template-columns: 1fr 1fr; }
+  .hud:has(.panel-modal):not(:has(.notice)) .toast { bottom: calc(66px + env(safe-area-inset-bottom)); }
+}

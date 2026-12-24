@@ -14,13 +14,13 @@ import { Glyph } from './icons';
 
 const STAGES = ['Wash', 'Sort', 'Slice', 'Dry', 'Grind', 'QC', 'Pack'] as const;
 
-/** FRESH → WASH → SORT → SLICE → DRY → GRIND → QC → PACK, with done/current/skipped states. */
+/** FRESH → WASH → SORT → SLICE → DRY → GRIND → QC → PACK, with done and current states. Milling is left out where it isn't part of the plan. */
 function Pipeline({ current, skipGrind }: { current: (typeof STAGES)[number]; skipGrind?: boolean }) {
   const at = STAGES.indexOf(current);
   return (
     <div className="pipeline">
-      {STAGES.map((st, i) => (
-        <span key={st} className={i < at ? 'done' : i === at ? 'now' : st === 'Grind' && skipGrind ? 'skip' : ''}>{st}</span>
+      {STAGES.map((st, i) => (st === 'Grind' && skipGrind ? null
+        : <span key={st} className={i < at ? 'done' : i === at ? 'now' : ''}>{st}</span>
       ))}
     </div>
   );
@@ -132,12 +132,12 @@ function FreshBatch({ b }: { b: Batch }) {
   );
 }
 
-function PackButtons({ kg, onPick, verb }: { kg: number; onPick: (p: Packaging) => void; verb: string }) {
+function PackButtons({ kg, onPick, verb, quiet }: { kg: number; onPick: (p: Packaging) => void; verb: string; /** Not the thing to do yet: don't point at either button. */ quiet?: boolean }) {
   const s = useGameStore();
   return (
     <div className="action-grid">
       {(Object.keys(PACKAGING) as Packaging[]).map(p => (
-        <button key={p} className={`action ${p === 'sealed' ? 'primary' : ''}`} onClick={() => onPick(p)} title={PACKAGING[p].blurb}>
+        <button key={p} className={`action ${p === 'sealed' && !quiet ? 'primary' : ''}`} onClick={() => onPick(p)} title={PACKAGING[p].blurb}>
           <strong>{verb}: {PACKAGING[p].label}</strong><small>{money(packagingCost(s, kg, p))}</small>
         </button>
       ))}
@@ -263,7 +263,7 @@ export default function StoragePanel() {
           <small className="muted">Quality {Math.round(j.quality)}/100{j.soiled ? ' · soil left from rinsing' : ''} · ≈{Math.round(kg)} kg if bagged now · tomorrow looks {WEATHER_INFO[s.forecast[0].weather].label.toLowerCase()}.</small>
           {!s.upgrades.solarDryer && <button className="action wide" onClick={() => s.cover(j.id)}><strong>{j.covered ? 'Uncover racks' : 'Cover with tarpaulin'}</strong><small>{j.covered ? 'Resume drying' : 'Protect from rain; pauses drying'}</small></button>}
           {!safe && <div className="alert">Still too damp to store safely. Bagging now risks mould and rejection.</div>}
-          <PackButtons kg={kg} verb="QC & bag" onPick={p => s.bag(j.id, p)} />
+          <PackButtons kg={kg} verb={safe ? 'QC & bag' : 'Bag anyway'} quiet={!safe} onPick={p => s.bag(j.id, p)} />
         </div>
       );
     })}

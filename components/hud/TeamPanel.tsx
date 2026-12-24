@@ -23,7 +23,7 @@ function Manager() {
           <Switch label="Bring in day labourers" note="When more beds are ripe than your crew can lift" on={run.dayLabour} onChange={dayLabour => s.configureManager({ dayLabour })} />
           <Switch label="Send finished orders" on={run.ship} onChange={ship => s.configureManager({ ship })} />
         </div>
-        <div className="keep"><span id="keep-cash">Always leave me</span><div className="seg" role="group" aria-labelledby="keep-cash">{KEEP_CASH_CHOICES.map(n => <button key={n} className={run.keepCash === n ? 'on' : ''} aria-pressed={run.keepCash === n} onClick={() => s.configureManager({ keepCash: n })}>{n ? money(n) : 'Nothing'}</button>)}</div></div>
+        <div className="keep"><span id="keep-cash">Always leave me</span><div className="seg" role="group" aria-labelledby="keep-cash">{KEEP_CASH_CHOICES.map(n => <button key={n} className={run.keepCash === n ? 'on' : ''} aria-pressed={run.keepCash === n} aria-label={n ? money(n) : 'None'} onClick={() => s.configureManager({ keepCash: n })}>{!n ? 'None' : n >= 1e6 ? `₦${n / 1e6}m` : `₦${n / 1e3}k`}</button>)}</div></div>
         <button className="link" onClick={s.dismissManager}>Let {m.name} go</button>
       </div>
     </section>
