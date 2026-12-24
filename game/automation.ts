@@ -1,3 +1,4 @@
+import { dripLitres, factoryPace, millCare, tractorPace } from './machines';
 import {
   FERTILIZER_COST, FERTILIZER_GAIN, GRIND_MAX_MOISTURE, GRIND_YIELD,
   MILL_KG_PER_WORKER, PLOTS_PER_FIELD_WORKER,
@@ -26,7 +27,7 @@ export const emptyAutomationSummary = (): AutomationSummary => ({
 });
 
 /** Empty beds the field crew can prepare and plant in one morning. */
-export const plantingCapacity = (s: GameState, fieldWorkers: number) => Math.floor(fieldWorkers * PLOTS_PER_FIELD_WORKER * (s.upgrades.tractor ? 2 : 1) * crewPace(s));
+export const plantingCapacity = (s: GameState, fieldWorkers: number) => Math.floor(fieldWorkers * PLOTS_PER_FIELD_WORKER * tractorPace(s) * crewPace(s));
 
 /**
  * Field crew lifts ready beds exactly as the player would (same yield, soil and crop-history effects),
@@ -101,7 +102,7 @@ function morningJobs(s: GameState, weather: Weather, rng: Rng) {
   let next = s;
 
   // 1. Drip irrigation controller & borehole pump
-  if (next.automation.autoPump && next.upgrades.irrigation && next.water < WATER_PER_PLOT) {
+  if (next.automation.autoPump && next.upgrades.irrigation && next.water < dripLitres(next)) {
     const litres = tankCapacity(next) - next.water;
     const cost = pumpCost(next, litres);
     if (litres > 0) {
@@ -248,7 +249,7 @@ function morningJobs(s: GameState, weather: Weather, rng: Rng) {
     } else if (activeProcessing <= 0) {
       blockedReasons.add('Auto-milling paused: no processing workers assigned.');
     } else {
-      let millCapacity = Math.min(factoryKgLeft, activeProcessing * MILL_KG_PER_WORKER);
+      let millCapacity = Math.min(factoryKgLeft, Math.floor(activeProcessing * MILL_KG_PER_WORKER * factoryPace(next)));
       const millPkg = next.automation.millPackaging ?? 'sealed';
       const driedBatches = next.batches.filter(b => b.product === 'dried' && !b.reservedFor);
 
@@ -266,7 +267,7 @@ function morningJobs(s: GameState, weather: Weather, rng: Rng) {
           break;
         }
         const powderKg = takeKg * GRIND_YIELD;
-        const powderQuality = clamp(b.quality - 2, 5, 100);
+        const powderQuality = clamp(b.quality - 2 + millCare(next), 5, 100);
         const powder: Batch = {
           id: next.nextId++,
           product: 'powder',

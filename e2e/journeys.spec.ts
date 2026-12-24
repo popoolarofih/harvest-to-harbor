@@ -95,7 +95,7 @@ test('skipping the tutorial leaves the full game available', async ({ page }) =>
 });
 
 // Several tests, because a machine without a graphics card needs several seconds per section.
-for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 'Estate'], ['Explore', 'Journal']]) {
+for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 'Estate'], ['Explore', 'Journal'], ['Friends', 'Shop']]) {
   test(`every section opens and closes: ${sections.join(', ')}`, async ({ page }) => {
     await continueReadyFarm(page);
     for (const section of sections) {
@@ -325,7 +325,7 @@ test('the map shows the whole world, and a pin walks the farmer there', async ({
 
 for (const [name, width, height] of [['small phone', 360, 640], ['phone on its side', 844, 390], ['tablet', 820, 1180]] as const) {
   test(`every control stays on screen: ${name}`, async ({ browser }) => {
-    test.setTimeout(150_000); // five sections and the map, drawn without a graphics card
+    test.setTimeout(150_000); // seven sections and the map, drawn without a graphics card
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await continueReadyFarm(page);
@@ -335,7 +335,7 @@ for (const [name, width, height] of [['small phone', 360, 640], ['phone on its s
     }));
     await expect(button(page, 'End day')).toBeVisible();
     expect(await offScreen()).toEqual([]);
-    for (const section of ['Storage', 'Business', 'My life', 'Trade', 'Estate']) {
+    for (const section of ['Storage', 'Business', 'My life', 'Trade', 'Estate', 'Friends', 'Shop']) {
       await openSection(page, section);
       await expect(page.locator('.panel-modal')).toBeVisible();
       await expect.poll(offScreen).toEqual([]);
@@ -432,4 +432,23 @@ test('a shared link shows a picture and says what the game is', async ({ page, r
   expect((await res.body()).length).toBeLessThan(300_000); // WhatsApp ignores heavy previews
   await page.goto('/privacy');
   await expect(page.getByRole('link', { name: /@/ })).toHaveAttribute('href', /^mailto:/);
+});
+
+test('equipment has no top level: more racks, and better machines every time', async ({ page }) => {
+  await continueReadyFarm(page, { cash: 50_000_000, level: 40 });
+  await openSection(page, 'Business');
+  await page.getByRole('button', { name: 'Equipment', exact: true }).click();
+  const racks = page.locator('.row', { hasText: 'More drying racks' }).getByRole('button', { name: /Buy/ });
+  for (let i = 0; i < 4; i++) await racks.click();
+  await page.locator('.row', { hasText: 'Hammer mill' }).getByRole('button', { name: /Buy/ }).click();
+  const mill = page.locator('.row.machine', { hasText: 'Hammer mill' });
+  for (let level = 1; level < 4; level++) {
+    await expect(mill).toContainText(`Level ${level}`);
+    await mill.getByRole('button', { name: /Improve/ }).click();
+  }
+  await expect(mill.locator('.level')).toHaveText('Level 4');
+  await expect.poll(async () => { const { upgrades } = (await savedGame(page)).game; return [upgrades.rackLevel, upgrades.marks]; }).toEqual([4, { mill: 3 }]);
+  await button(page, 'Close panel').click();
+  await openSection(page, 'Storage');
+  await expect(page.getByText(/\/ 5,500 kg/)).toBeVisible();
 });

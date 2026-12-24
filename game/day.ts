@@ -1,3 +1,4 @@
+import { nightPumping, sunDrying, wetDayDrying } from './machines';
 import {
   BASE_PRICES, BASE_YIELD_KG, FX_BASE, DRY_FLOOR_MOISTURE, INSURANCE_COVER, INSURANCE_PREMIUM, PRODUCTS, SAFE_MOISTURE, SEEDS, TREATMENTS,
   WAGE_PER_DAY, WATER_PER_PLOT, WEATHER_INFO,
@@ -19,6 +20,8 @@ import { estatePerk } from './estateData';
 import { managerOf, managerWage } from './manager';
 import { tickOwner } from './owner';
 import { tickEndgame } from './endgame';
+import { tickSeason } from './shop';
+import { GROWTH_BOOST } from './shopData';
 
 const ISSUE_GROWTH: Record<IssueKind, number> = { pest: 4, leafSpot: 4, rot: 5 };
 const PRICE_HISTORY_DAYS = 30;
@@ -49,7 +52,7 @@ export function advanceDay(s: GameState): GameState {
   st = tickContracts(st, rng, lines);
   st = tickShipments(st, rng, lines);
   st = tickOwner(st, lines);
-  st = tickEndgame(st, rng, lines);
+  st = tickSeason(tickEndgame(st, rng, lines));
 
   const report = { day: st.day, weather, lines, wages: paid.wages, insurance: paid.premium, payouts: paid.payout, automation: grown.automation };
   st = { ...st, forecast: buildForecast(rng, weatherQueue, st.day), rng: rng.state(), lastReport: report };
@@ -112,6 +115,8 @@ function updateMarket(s: GameState, rng: Rng, weather: Weather): GameState {
 
 function collectRainwater(s: GameState, weather: Weather, lines: LogLine[]): GameState {
   const caught = weather === 'rain' ? 600 : weather === 'heavyRain' || weather === 'storm' ? 1_000 : 0;
+  const pumped = Math.min(nightPumping(s), Math.max(0, tankCapacity(s) - s.water));
+  if (pumped) s = { ...s, water: s.water + pumped };
   if (!caught || s.water >= tankCapacity(s)) return s;
   const water = Math.min(tankCapacity(s), s.water + caught);
   lines.push({ text: `Rainwater harvesting added ${(water - s.water).toLocaleString()} L to the tank.`, severity: 'info' });
@@ -144,7 +149,7 @@ function growPlots(s: GameState, rng: Rng, weather: Weather, lines: LogLine[]) {
       const moistF = p.moisture >= 35 && p.moisture <= 80 ? 1 : p.moisture >= 25 && p.moisture <= 90 ? 0.6 : 0.3;
       const fertF = clamp(0.6 + 0.8 * p.fertility / 100, 0.6, 1.3);
       const healthF = 0.4 + 0.6 * p.health / 100;
-      const growthMult = isSoy ? 1.35 : 1;
+      const growthMult = (isSoy ? 1.35 : 1) * (s.shop.growthNights > 0 ? GROWTH_BOOST : 1);
       p.growth = Math.min(100, p.growth + 5 * moistF * fertF * healthF * info.growth * growthMult);
 
       if (isSoy) {
@@ -289,9 +294,9 @@ function dryRacks(s: GameState, weather: Weather, lines: LogLine[]): GameState {
     if (j.covered) return { ...j, days: j.days + 1, quality: j.quality - 0.3 };
     // The solar tunnel keeps rain off and traps heat, so it keeps drying slowly even on wet days.
     const change = info.dryingMoisture < 0
-      ? info.dryingMoisture * j.rate * (solar ? 1.3 : 1) * perks.dryingSpeedMult
+      ? info.dryingMoisture * j.rate * sunDrying(s) * perks.dryingSpeedMult
       : solar
-        ? -4 * j.rate * perks.dryingSpeedMult
+        ? -wetDayDrying(s) * j.rate * perks.dryingSpeedMult
         : info.dryingMoisture;
     const moisture = clamp(j.moisture + change, DRY_FLOOR_MOISTURE, 90);
     const quality = clamp(j.quality + (solar ? 0 : info.dryingQuality), 5, 100);

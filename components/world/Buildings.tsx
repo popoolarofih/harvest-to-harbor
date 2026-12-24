@@ -2,9 +2,9 @@
 import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, CanvasTexture, Color, Object3D, RepeatWrapping, SRGBColorSpace, Shape, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial } from 'three';
-import { SAFE_MOISTURE, compoundSite, plotsAt, storedKg, warehouseCapacity, type CompoundSiteId } from '../../game/simulation';
+import { RACK_UPGRADE_KG, SAFE_MOISTURE, equipmentLevel, rackCapacity, compoundSite, plotsAt, storedKg, warehouseCapacity, type CompoundSiteId } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
-import { BOREHOLE_POS, BUILDINGS, PLOT_SPACING, SIGNBOARD_POS, TANK_POS, plotPosition } from './layout';
+import { BOREHOLE_POS, BUILDINGS, PLOT_SPACING, SIGNBOARD_POS, TANK_POS, plotPosition, ROADSIDE_RACKS } from './layout';
 import Text from './Label';
 import { lampGlow, night, windowGlow } from './glow';
 import { hatFor } from './Accessories';
@@ -306,12 +306,17 @@ function RackSlices({ moisture, quality }: { moisture: number; quality: number }
   );
 }
 
-function DryingRack({ x, job }: { x: number; job?: { moisture: number; covered: boolean; quality: number } }) {
+/** Bought racks stack up as extra shelves, as far as a person can reach. */
+function DryingRack({ x, job, shelves }: { x: number; shelves: number; job?: { moisture: number; covered: boolean; quality: number } }) {
   const isExportReady = job && job.moisture <= SAFE_MOISTURE && job.quality >= 75;
   return (
     <group position={[x, 0, 0]}>
       {[[-0.6, -0.9], [0.6, -0.9], [-0.6, 0.9], [0.6, 0.9]].map(([lx, lz]) => <mesh key={`${lx}${lz}`} position={[lx, 0.4, lz]}><boxGeometry args={[0.06, 0.8, 0.06]} /><meshStandardMaterial color="#6b4c2e" /></mesh>)}
       <mesh position={[0, 0.82, 0]} receiveShadow><boxGeometry args={[1.35, 0.04, 2]} /><meshStandardMaterial color="#77736a" wireframe /></mesh>
+      {Array.from({ length: shelves }, (_, i) => <group key={i} position={[0, 0.82 + (i + 1) * 0.42, 0]}>
+        {[[-0.62, -0.95], [0.62, -0.95], [-0.62, 0.95], [0.62, 0.95]].map(([lx, lz]) => <mesh key={`${lx}${lz}`} position={[lx, -0.21, lz]}><boxGeometry args={[0.05, 0.42, 0.05]} /><meshStandardMaterial color="#6b4c2e" /></mesh>)}
+        <mesh castShadow><boxGeometry args={[1.35, 0.04, 2]} /><meshStandardMaterial color={job ? '#d9b873' : '#a08b64'} roughness={0.95} /></mesh>
+      </group>)}
       {job && <RackSlices moisture={job.moisture} quality={job.quality} />}
       {/* Export ready stamp indicator on rack when safe moisture <= 12% and quality >= 75 */}
       {isExportReady && !job?.covered && (
@@ -322,7 +327,7 @@ function DryingRack({ x, job }: { x: number; job?: { moisture: number; covered: 
       )}
       {/* Realistic blue tarpaulin cover with draped ridge */}
       {job?.covered && (
-        <group position={[0, 1.05, 0]}>
+        <group position={[0, 1.05 + shelves * 0.42, 0]}>
           <mesh><boxGeometry args={[1.45, 0.4, 2.1]} /><meshStandardMaterial color="#1f538d" roughness={0.5} /></mesh>
           <mesh position={[0, 0.22, 0]}><boxGeometry args={[1.4, 0.05, 2.05]} /><meshStandardMaterial color="#163e6b" roughness={0.6} /></mesh>
         </group>
@@ -331,10 +336,19 @@ function DryingRack({ x, job }: { x: number; job?: { moisture: number; covered: 
   );
 }
 
+/** Extra racks in the open, where the whole yard can see them. They fill once the shed is full. */
+function RoadsideRacks() {
+  const racks = useGameStore(s => s.upgrades.rackLevel ?? 0), jobs = useGameStore(s => s.dryingJobs);
+  const inShed = useGameStore(s => rackCapacity(s) - racks * RACK_UPGRADE_KG), load = jobs.reduce((t, j) => t + j.freshKg, 0);
+  return <>{ROADSIDE_RACKS.slice(0, racks).map(([x, z], i) => <group key={z} position={[x, 0, z]}><DryingRack x={0} shelves={0} job={load > inShed + i * RACK_UPGRADE_KG ? jobs[i % jobs.length] : undefined} /></group>)}</>;
+}
+
+const plate = (name: string, level: number) => (level > 1 ? `${name} ${level}` : name);
 export function ProcessingShed() {
   const b = BUILDINGS.shed;
   const jobs = useGameStore(s => s.dryingJobs);
   const mill = useGameStore(s => s.upgrades.mill), solar = useGameStore(s => s.upgrades.solarDryer);
+  const racks = useGameStore(s => s.upgrades.rackLevel ?? 0), millLevel = useGameStore(s => equipmentLevel(s, 'mill')), pressLevel = useGameStore(s => equipmentLevel(s, 'oilPress')), stillLevel = useGameStore(s => equipmentLevel(s, 'still'));
   const press = useGameStore(s => s.upgrades.oilPress), still = useGameStore(s => s.upgrades.still);
   const fx = useGameStore(s => s.fx);
   const zinc = useZincTexture();
@@ -357,6 +371,7 @@ export function ProcessingShed() {
   });
   const [w, d] = b.size;
   return (
+    <><RoadsideRacks />
     <group position={[b.pos[0], 0, b.pos[2]]}>
       <mesh position={[0, 0.05, 0]} receiveShadow><boxGeometry args={[w, 0.1, d]} /><meshStandardMaterial color="#a9a398" /></mesh>
       {[-1, 0, 1].flatMap(i => [-1, 1].map(j => <mesh key={`${i}${j}`} position={[i * (w / 2 - 0.15), 1.4, j * (d / 2 - 0.15)]} castShadow><boxGeometry args={[0.14, 2.8, 0.14]} /><meshStandardMaterial color="#5a4330" /></mesh>))}
@@ -367,7 +382,7 @@ export function ProcessingShed() {
       </> : <mesh position={[0, 2.95, 0]} rotation={[0.12, 0, 0]} castShadow receiveShadow><boxGeometry args={[w + 0.6, 0.06, d + 0.8]} /><meshStandardMaterial map={zinc} metalness={0.55} roughness={0.45} /></mesh>}
       {/* Wind-driven roof ventilators. */}
       <group ref={fans}>{[-1.4, 1.4].map(x => <group key={x} position={[x, 3.22, -0.4]}><mesh castShadow><sphereGeometry args={[0.24, 12, 8]} /><meshStandardMaterial color="#c9d0d4" metalness={0.8} roughness={0.3} flatShading /></mesh>{[0, 1, 2, 3].map(i => <mesh key={i} rotation={[0, i * Math.PI / 4, 0]}><boxGeometry args={[0.52, 0.28, 0.015]} /><meshStandardMaterial color="#9aa3a8" metalness={0.8} roughness={0.35} /></mesh>)}</group>)}</group>
-      {[-1.6, 0, 1.6].map((x, i) => <DryingRack key={x} x={x} job={jobs[i]} />)}
+      {[-1.6, 0, 1.6].map((x, i) => <DryingRack key={x} x={x} job={jobs[i]} shelves={Math.max(0, Math.min(3, Math.floor((racks - ROADSIDE_RACKS.length + 2 - i) / 3)))} />)}
       <Text position={[0, 2.55, d / 2 + 0.35]} fontSize={0.26} color="#f3ead2">{solar ? 'SOLAR DRYER' : 'PROCESSING'}</Text>
       {/* Hammer mill beside the shed, once bought: the belt pulley spins and dust flies while grinding. */}
       {mill && <group position={[w / 2 + 0.9, 0, 0.6]}>
@@ -375,7 +390,7 @@ export function ProcessingShed() {
         <mesh position={[0, 0.5, 0]} castShadow><boxGeometry args={[0.8, 1, 0.7]} /><meshStandardMaterial color="#b23b2b" metalness={0.3} /></mesh>
         <mesh position={[0, 1.15, 0]}><cylinderGeometry args={[0.18, 0.3, 0.35, 8]} /><meshStandardMaterial color="#8d8d8d" metalness={0.6} /></mesh>
         <mesh ref={pulley} position={[0.45, 0.6, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.28, 0.28, 0.08, 12]} /><meshStandardMaterial color="#333" metalness={0.7} /></mesh>
-        <Text position={[0, 1.6, 0.4]} fontSize={0.16} color="#fff">MILL</Text>
+        <Text position={[0, 1.6, 0.4]} fontSize={0.16} color="#fff">{plate('MILL', millLevel)}</Text>
       </group>}
       {/* Screw press for soybeans: hopper, turning wheel and an oil drum under the spout. */}
       {press && <group position={[w / 2 + 0.9, 0, -0.9]}>
@@ -386,7 +401,7 @@ export function ProcessingShed() {
           {[0, Math.PI / 2].map(r => <mesh key={r} rotation={[0, r, 0]}><boxGeometry args={[0.62, 0.04, 0.05]} /><meshStandardMaterial color="#b23b2b" metalness={0.4} /></mesh>)}
         </group>
         <mesh position={[0.65, 0.2, 0]} castShadow><cylinderGeometry args={[0.17, 0.17, 0.4, 12]} /><meshStandardMaterial color="#d8b23a" metalness={0.5} roughness={0.4} /></mesh>
-        <Text position={[0, 2, 0]} fontSize={0.16} color="#fff">OIL PRESS</Text>
+        <Text position={[0, 2, 0]} fontSize={0.16} color="#fff">{plate('OIL PRESS', pressLevel)}</Text>
       </group>}
       {/* Copper pot still for ginger oil: boiler, swan neck and condenser. */}
       {still && <group position={[-w / 2 - 1.9, 0, -0.4]}>
@@ -396,12 +411,12 @@ export function ProcessingShed() {
         <mesh position={[0.4, 1.55, 0.35]} rotation={[0, -Math.PI / 4, -1.1]}><cylinderGeometry args={[0.05, 0.06, 1.05, 10]} /><meshStandardMaterial color="#c9733a" metalness={0.8} roughness={0.28} /></mesh>
         <mesh position={[0.75, 0.6, 0.7]} castShadow><cylinderGeometry args={[0.24, 0.24, 1.2, 14]} /><meshStandardMaterial color="#8d9aa0" metalness={0.7} roughness={0.35} /></mesh>
         <group ref={steam} position={[0, 1.75, 0]}>{[0, 1, 2].map(i => <mesh key={i}><sphereGeometry args={[0.2, 8, 8]} /><meshStandardMaterial color="#ffffff" transparent opacity={0} depthWrite={false} /></mesh>)}</group>
-        <Text position={[0, 2.35, 0]} fontSize={0.16} color="#fff">GINGER OIL</Text>
+        <Text position={[0, 2.35, 0]} fontSize={0.16} color="#fff">{plate('GINGER OIL', stillLevel)}</Text>
       </group>}
       <Model model="grinder" position={[-w / 2 - 0.7, 0, 1]} scale={3} />
       <Model model="barrel" position={[-w / 2 - 0.6, 0, -0.6]} scale={3} />
       <Model model="bucket" position={[-w / 2 - 1.1, 0, 0.1]} scale={3} />
-    </group>
+    </group></>
   );
 }
 

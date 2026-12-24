@@ -124,6 +124,7 @@ export const GRIND_MAX_MOISTURE = 10;
 export const PREMIUM_MIN_QUALITY = 90;
 export const PREMIUM_MAX_MOISTURE = 10;
 export const DRYING_RACK_KG = 1_500;
+export const RACK_UPGRADE_KG = 1_000;
 export const SAFE_MOISTURE = 12;
 export const DRY_FLOOR_MOISTURE = 7;
 
@@ -134,6 +135,7 @@ export const UPGRADES = {
   irrigation: { label: 'Drip irrigation', cost: 180_000, blurb: 'Automatically waters any plot below 45% moisture each morning, using tank water.' },
   warehouse: { label: 'Warehouse extension', cost: 150_000, blurb: `+${WAREHOUSE_UPGRADE_KG.toLocaleString()} kg dry, covered storage. Stock over capacity spoils fast.` },
   tank: { label: 'Bigger water tank', cost: 90_000, blurb: `+${TANK_UPGRADE_LITRES.toLocaleString()} L. Fewer borehole runs and more rainwater caught.` },
+  racks: { label: 'More drying racks', cost: 110_000, blurb: `Room to dry another ${RACK_UPGRADE_KG.toLocaleString()} kg of fresh ginger at once. Add as many as you like.` },
   mill: { label: 'Hammer mill', cost: 200_000, blurb: 'Grinds dried ginger into powder, the highest-value product. Runs on diesel.' },
   oilPress: { label: 'Oil press', cost: 220_000, blurb: 'Presses soybeans into cooking oil, and leaves protein-rich cake that feed mills buy.' },
   still: { label: 'Steam distillery', cost: 750_000, blurb: 'Distils dried ginger into essential oil. A tonne makes only about 22 kg, but perfumers pay more for it than for anything else you make.' },

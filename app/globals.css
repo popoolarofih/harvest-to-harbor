@@ -3055,3 +3055,10 @@ details.dispatch[open] > summary { margin-bottom: 8px; }
 .plot-panel .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 10px 0 8px; }
 .plot-panel .bar { margin: 0; min-width: 0; }
 .plot-panel .bar-label { font-size: 12px; align-items: center; }
+/* On a phone the stored-items table reads as a list, so nothing runs off the side. */
+@media (max-width: 600px) {
+  .legal-table tr, .legal-table td { display: block; }
+  .legal-table tr:has(th) { display: none; }
+  .legal-table td { border: 0; padding: 2px 0; }
+  .legal-table tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+}

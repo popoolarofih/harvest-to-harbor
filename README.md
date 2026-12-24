@@ -88,6 +88,7 @@ Weather is visible in the world: rain and storm intensity, drifting clouds, ligh
 - `stores/gameStore.ts` wraps engine functions as Zustand actions and holds UI-only state (selected plot, dismissed report).
   - `advice.ts`: what the NPCs say, derived from game state
   - `contracts.ts`: offers, signing, dispatch and the daily shipment journey with its risks and payment
+  - `machines.ts`: equipment levels, which have no top: what each level costs and does
   - `finance.ts`: loans, equipment financing, maintenance and the cash-flow forecast
   - `levels.ts`: XP curve, titles and unlocks
   - `missions.ts` / `campaign.ts`: the campaign's mission data, and the logic that measures progress, starts missions (e.g. schedules the storm) and pays rewards. The store runs `checkCampaign` after every action; `advanceDay` runs it at the end of each day.
@@ -118,6 +119,20 @@ Without configuration the game saves to the browser only. With a Firebase projec
 4. Publish the security rules: `npx firebase-tools login`, then `npx firebase-tools deploy --only firestore --project <project-id>`. **Until this is done, cloud saves are refused.**
 
 `npm run test:rules` checks the rules against the local Firestore emulator (needs Java 25 or newer).
+
+## Friends and rankings
+
+Needs the Firebase setup above, with `firestore.rules` and `firestore.indexes.json` published. Players join by asking for a code (`stores/friends.ts`); friends can walk round each other's farms, carry water, send one present a day, and trade batches. The ranking counts each farm's sales for the real week, shown to strangers under an invented name. There is no chat and nobody needs to be online at the same time. `game/friends.ts` rebuilds everything that arrives from another player before it touches the farm. Scores come from the player's device, so the rules limit what can be written but cannot prove a score.
+
+## Shop and season (Paystack, optional)
+
+Season points come from a day's experience, at night, and turn into rewards on a free row and a pass row (`game/shopData.ts` has every look, price, season and reward). The shop opens once `PAYSTACK_SECRET_KEY` is set on the server; until then prices show with buying switched off.
+
+- `app/api/shop/*` checks the player's sign-in with Google, sets the price from the game's own list, and sends them to Paystack's page. Paystack is the only record of purchases: the game asks it what this account has paid for and hands over anything missing (`applyPurchases`). There is no webhook to set up.
+- To refund, refund the payment in the Paystack dashboard. The look stays on a farm that already has it, but no longer comes back on a new one.
+- Try it with a `sk_test_` key first. The shop then says it is in test mode.
+- One account can spend at most `MONTHLY_LIMIT` a month. Farms that use a paid boost are not ranked that week.
+- Vercel's free Hobby plan does not allow sites that make money, so move to a paid plan before using a live key.
 
 ## Run
 

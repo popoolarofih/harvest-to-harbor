@@ -6,7 +6,7 @@ import { TUTORIAL, TUTORIAL_START, currentLessons, signalsBetween, skipStep, ste
 import type { AutomationSettings, CompoundSiteId, CropType, FerryChoice, GameState, Haulage, Packaging, PrepChoices, PrepMethod, SeedTier } from '../game/types';
 import { playAction, playReward, speak } from '../lib/audio';
 
-export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'explore' | 'estate' | 'life' | 'journal';
+export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'explore' | 'estate' | 'life' | 'friends' | 'shop' | 'journal';
 export type StationId = 'tank' | 'shed' | 'warehouse' | 'office' | 'truck' | 'signboard' | 'home' | 'bus' | 'portBus' | 'portOffice';
 /** Which 3D scene the player is standing in: any farm, or the harbour in Lagos. */
 export type Place = 'farm' | 'port';
@@ -35,7 +35,10 @@ interface UiState {
   place: Place;
   riding: boolean;
   craneGame: boolean;
+  /** Set while the scene shows a friend's farm: who they are, and how the visitor looks. Nothing done there is kept. */
+  visiting: Visit | null;
 }
+export interface Visit { friend: sim.FriendCard; me: { profile: sim.PlayerProfile; hat: string | null; ride: string | null; tag: string | null } }
 
 interface Actions {
   select: (id: number | null) => void;
@@ -133,6 +136,13 @@ interface Actions {
   buyOwnThing: (id: sim.OwnThingId) => void;
   setLiving: (id: sim.LivingId) => void;
   giveTreat: (id: sim.TreatId) => void;
+  /** Wear a look, put up a decoration, or take it off again. */
+  wear: (id: string) => void;
+  collectReward: (step: number, track: sim.Track) => void;
+  /** Bring the season and the ranking week up to the real date. */
+  checkCalendar: () => void;
+  /** Run a change that comes from the online side: gifts, trades and purchases. */
+  online: (fn: (s: GameState) => GameState) => void;
   toggleRide: () => void;
   /** Ride the bus between Kafanchan Junction and Lagos port. */
   goTo: (place: Place) => void;
@@ -148,7 +158,7 @@ export const gameOf = (s: Store): GameState => Object.fromEntries(GAME_KEYS.map(
 export const metaOf = (s: Store): SaveMeta => ({ reportSeenDay: s.reportSeenDay, tutorial: s.tutorial });
 
 /** UI state for a game that is just starting or resuming: nothing open, nothing selected. */
-const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, tab: null, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false });
+const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, tab: null, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false, visiting: null });
 
 const sameTarget = (a: Target | null, b: Target | null) => a?.kind === b?.kind && a?.id === b?.id;
 
@@ -184,8 +194,8 @@ export const useGameStore = create<Store>((set, get) => {
       return { ...next, fx: { kind: 'crew', plots: plan.ids, at: performance.now() } };
     }),
     harvest: id => act('harvest', s => sim.harvestPlot(s, id), id),
-    advance: () => apply(sim.advanceDay),
-    rest: () => apply(sim.restUntilNeeded),
+    advance: () => apply(s => sim.advanceDay(sim.tickCalendar(s, Date.now()))),
+    rest: () => apply(s => sim.restUntilNeeded(sim.tickCalendar(s, Date.now()))),
     sell: (batchId, buyerId) => apply(s => sim.sellBatch(s, batchId, buyerId)),
     process: (batchId, choices) => act('process', s => sim.startProcessing(s, batchId, choices)),
     cover: jobId => apply(s => sim.toggleCover(s, jobId)),
@@ -217,8 +227,8 @@ export const useGameStore = create<Store>((set, get) => {
     dismissReport: () => set(s => ({ reportSeenDay: s.day })),
     clearInspection: () => set({ lastInspection: null }),
     clearToast: () => set({ toast: '' }),
-    reset: () => set({ ...sim.newSeason(Date.now() >>> 0), ...freshUi(), reportSeenDay: 1, tutorial: { ...TUTORIAL_START } }),
-    loadGame: save => set({ ...restoreGame(save), ...freshUi(), ...save.meta, tutorial: currentLessons(save.meta.tutorial), toast: `Welcome back. Day ${save.game.day}.` }),
+    reset: () => set(s => ({ ...sim.tickCalendar(sim.carryOver(s, sim.newSeason(Date.now() >>> 0)), Date.now()), ...freshUi(), reportSeenDay: 1, tutorial: { ...TUTORIAL_START } })),
+    loadGame: save => set({ ...sim.tickCalendar(restoreGame(save), Date.now()), ...freshUi(), ...save.meta, tutorial: currentLessons(save.meta.tutorial), toast: `Welcome back. Day ${save.game.day}.` }),
     skipTutorial: () => set(s => (s.tutorial.status === 'active' ? { tutorial: { ...s.tutorial, status: 'skipped' } } : {})),
     skipTutorialStep: () => set(s => ({ tutorial: skipStep(s.tutorial, s) })),
     replayTutorial: () => set(s => ({ tutorial: stepTutorial({ ...TUTORIAL_START }, [], s), panel: 'farm' })),
@@ -255,6 +265,10 @@ export const useGameStore = create<Store>((set, get) => {
     buyOwnThing: id => { const before = get().owner; apply(s => sim.buyOwnThing(s, id)); if (get().owner !== before) playReward(); },
     setLiving: id => apply(s => sim.setLiving(s, id)),
     giveTreat: id => { const before = get().owner; apply(s => sim.giveTreat(s, id)); if (get().owner !== before) playReward(); },
+    wear: id => apply(s => sim.wear(s, id)),
+    collectReward: (step, track) => { const before = get().season; apply(s => sim.collectReward(s, step, track)); if (get().season !== before) playReward(); },
+    checkCalendar: () => { const s = get(), next = sim.tickCalendar(s, Date.now()); if (next !== s) set(next); },
+    online: fn => apply(fn),
     toggleRide: () => set(s => (!s.estate.owned.includes('okada') ? { toast: 'Buy an okada in the Estate tab to ride.' } : s.place === 'port' ? { toast: 'No okadas on the quay.' } : { riding: !s.riding })),
     goTo: place => set({ place, site: undefined, riding: false, selectedPlot: null, talkingTo: null, tankOpen: false, nearby: null, panel: 'farm', toast: place === 'port' ? 'Welcome to Apapa Port, Lagos.' : 'Back at Kafanchan Junction.' }),
     travel: site => set(s => {
@@ -264,8 +278,9 @@ export const useGameStore = create<Store>((set, get) => {
     }),
     // Called every frame by the player: only touch the store when the target actually changes,
     // otherwise every subscriber (the whole HUD) would re-render at 60 fps.
-    setNearby: t => { if (!sameTarget(get().nearby, t)) set({ nearby: t }); },
+    setNearby: t => { if (get().visiting) return; if (!sameTarget(get().nearby, t)) set({ nearby: t }); },
     interact: t => set(s0 => {
+      if (s0.visiting) return {}; // looking, not touching
       if (t.kind === 'npc' && s0.talkingTo !== t.id) speak(t.id, sim.isNpc(t.id) ? sim.NPC_QUIPS[t.id] : sim.person(t.id).quip);
       const closed = { selectedPlot: null, talkingTo: null, tankOpen: false, customizingProfile: false };
       if (t.kind === 'plot') return { ...closed, selectedPlot: t.id };

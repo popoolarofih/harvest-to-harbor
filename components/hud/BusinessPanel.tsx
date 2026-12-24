@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import {
-  EQUIPMENT_FINANCE, IRRIGATION_REPAIR_COST, PRESTIGE_DEFINITIONS, UPGRADES, lockedReason, money, ownsUpgrade, plotsAt, tankCapacity, upgradeBlocked, upgradeCost, warehouseCapacity, type UpgradeId,
+  EQUIPMENT_FINANCE, IRRIGATION_REPAIR_COST, PRESTIGE_DEFINITIONS, UPGRADES, equipmentLevel, isMachine, levelText, lockedReason, rackCapacity, money, ownsUpgrade, plotsAt, tankCapacity, upgradeBlocked, upgradeCost, warehouseCapacity, type UpgradeId,
 } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import ExpansionPanel from './ExpansionPanel';
@@ -14,15 +14,23 @@ import { Glyph } from './icons';
 function Equipment() {
   const s = useGameStore(), a = s.automation, finance = !lockedReason(s, 'equipmentFinance');
   const all = (Object.keys(UPGRADES) as UpgradeId[]).map(id => ({ id, owned: ownsUpgrade(s, id), why: upgradeBlocked(s, id), cost: upgradeCost(s, id) }));
-  const size = (id: UpgradeId) => (id === 'warehouse' ? `Holds ${warehouseCapacity(s).toLocaleString()} kg now. ` : id === 'tank' ? `Holds ${tankCapacity(s).toLocaleString()} L now. ` : id === 'land' ? `You have ${plotsAt(s.plots).length} beds now. ` : '');
+  const size = (id: UpgradeId) => (id === 'warehouse' ? `Holds ${warehouseCapacity(s).toLocaleString()} kg now. ` : id === 'tank' ? `Holds ${tankCapacity(s).toLocaleString()} L now. ` : id === 'racks' ? `Room for ${rackCapacity(s).toLocaleString()} kg now. ` : id === 'land' ? `You have ${plotsAt(s.plots).length} beds now. ` : '');
+  const pay = (id: UpgradeId, cost: number) => finance && cost >= 200_000 && s.cash < cost && <button className="buy quiet" onClick={() => s.financeUpgrade(id)}>Pay over {EQUIPMENT_FINANCE.days} days<small>{money(cost * EQUIPMENT_FINANCE.downPayment)} now</small></button>;
   const sale = all.filter(u => !u.owned && !u.why?.startsWith('Unlocks')), later = all.filter(u => !u.owned && u.why?.startsWith('Unlocks')), have = all.filter(u => u.owned);
   return <>
+    {have.length > 0 && <>
+      <h4>Working on your farm</h4>
+      <p className="muted">Every machine can be made better, as many times as you like.</p>
+      <div className="rows">{have.map(({ id, cost }) => (isMachine(id) ? <div key={id} className="row machine"><div><b>{UPGRADES[id].label} <span className="level">Level {equipmentLevel(s, id)}</span></b><small>Now: {levelText(s, id).now}.</small><small>Level {equipmentLevel(s, id) + 1}: {levelText(s, id).next}.</small></div>
+        <div className="btns">{pay(id, cost)}<button className="buy" onClick={() => s.upgrade(id)} disabled={s.cash < cost} aria-label={`Improve ${UPGRADES[id].label} to level ${equipmentLevel(s, id) + 1}`}>{s.cash < cost ? `Need ${money(cost - s.cash)} more` : 'Improve'}<small>{money(cost)}</small></button></div></div>
+        : <div key={id} className="row"><div><b>{UPGRADES[id].label}</b><small>All the land beside your farm is yours. Look under Farms for more.</small></div></div>))}</div>
+    </>}
     <h4>For sale</h4>
     <p className="muted">Each machine has a small daily running cost, so buy what you will use.</p>
     <div className="rows">{sale.map(({ id, cost }) => (
       <div key={id} className="row"><div><b>{UPGRADES[id].label}</b><small>{size(id)}{UPGRADES[id].blurb}</small></div>
         <div className="btns">
-          {finance && cost >= 200_000 && s.cash < cost && <button className="buy quiet" onClick={() => s.financeUpgrade(id)}>Pay over {EQUIPMENT_FINANCE.days} days<small>{money(cost * EQUIPMENT_FINANCE.downPayment)} now</small></button>}
+          {pay(id, cost)}
           <button className="buy" onClick={() => s.upgrade(id)} disabled={s.cash < cost}>{s.cash < cost ? `Need ${money(cost - s.cash)} more` : 'Buy'}<small>{money(cost)}</small></button>
         </div></div>
     ))}</div>
@@ -35,7 +43,7 @@ function Equipment() {
       <Switch label="Feed tired beds" on={a.autoFertilize} onChange={autoFertilize => s.configureAutomation({ autoFertilize })}><Stepper label="Beds to feed a day" value={a.fertilizerDailyLimit} min={1} max={6} onChange={fertilizerDailyLimit => s.configureAutomation({ fertilizerDailyLimit })} /></Switch>
       <Switch label="Cover the racks when it rains" on={a.autoCoverRacks} onChange={autoCoverRacks => s.configureAutomation({ autoCoverRacks })} />
     </>}
-    {have.length > 0 && <><h4>Working on your farm</h4><ul className="owned">{have.map(({ id }) => <li key={id} title={UPGRADES[id].blurb}><Glyph e="✓" size={14} /> {UPGRADES[id].label}</li>)}</ul></>}
+
     {later.length > 0 && <><h4>Coming up</h4><div className="rows compact">{later.map(({ id, why, cost }) => <div key={id} className="row"><div><b>{UPGRADES[id].label}</b><small>{UPGRADES[id].blurb}</small></div><span className="muted">{why}<br />{money(cost)}</span></div>)}</div></>}
   </>;
 }

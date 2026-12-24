@@ -4,6 +4,7 @@ import { money } from '../../game/simulation';
 import type { SaveFile } from '../../game/save';
 import { readSave } from '../../stores/persistence';
 import { connectCloud, deleteCloudData, resolveConflict, signIn, signOutCloud, sync, useCloud } from '../../stores/cloud';
+import { cloudConfigured } from '../../lib/firebase';
 import { ConfirmDialog, savedLabel } from './Menus';
 
 /** Turn cloud saves on or off. Only rendered when the game has a Firebase project behind it. */
@@ -28,10 +29,21 @@ export function CloudSave() {
       </div>
       <button className="link" onClick={() => setDeleting(true)}>Delete my cloud save and account</button>
       {deleting && <ConfirmDialog title="Delete your cloud save?" confirm="Delete cloud save" danger onCancel={() => setDeleting(false)} onConfirm={() => { setDeleting(false); void deleteCloudData(); }}>
-        <p>The online copy and your sign-in record are removed for good. The farm in this browser stays.</p>
+        <p>The online copy, your friends, your ranking and your sign-in record are removed for good. The farm in this browser stays. Things you bought are tied to this account, so they can&apos;t be brought back to another farm afterwards.</p>
       </ConfirmDialog>}
     </div>
   );
+}
+
+/** The way in for sections that need an account, with a sentence on why. */
+export function SignIn({ why }: { why: string }) {
+  const { user, state, error } = useCloud(), [ready, setReady] = useState(false);
+  useEffect(() => { void connectCloud().then(() => setReady(true)); }, []);
+  if (user) return null;
+  if (!cloudConfigured) return <p className="muted">Signing in is not switched on for this copy of the game.</p>;
+  return <div className="sign-in"><p>{why}</p>
+    <button className="buy" onClick={signIn} disabled={!ready || state === 'loading'}>{ready ? 'Sign in with Google' : 'Getting ready…'}</button>
+    {error && <p className="alert small" role="alert">{error}</p>}</div>;
 }
 
 const Farm = ({ title, save, onPick, pick }: { title: string; save: SaveFile; onPick: () => void; pick: string }) => (
