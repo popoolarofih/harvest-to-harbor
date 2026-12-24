@@ -11,6 +11,7 @@ import Field from './world/Field';
 import { TutorialBeacon, WorldPrompt } from './world/Guides';
 import MapProjector from './world/MapProjector';
 import Nature from './world/Nature';
+import { PhotoBooth } from './world/photo';
 import Pieces from './world/Pieces';
 import Port from './world/Port';
 import Village from './world/Village';
@@ -77,6 +78,7 @@ export default function FarmScene() {
       <WorldPrompt />
       <MapProjector />
       <WalkPlane />
+      <PhotoBooth />
       <Effects />
     </Canvas>
   );

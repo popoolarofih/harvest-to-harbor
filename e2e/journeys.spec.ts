@@ -11,14 +11,12 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 const tutorialCard = (page: Page) => page.getByTestId('tutorial-card');
 const savedGame = (page: Page) => page.evaluate(k => { const raw = localStorage.getItem(k); return raw ? JSON.parse(raw) : null; }, SAVE_KEY);
 
-/** Title → New Season → intro → tutorial choice → dismiss Baba's opening story. */
+/** Title → New Season → welcome card → the farm, with or without the lessons. */
 async function startSeason(page: Page, tutorial: boolean) {
   await page.goto('/');
   await button(page, /Start New Season/).click();
-  await expect(page.getByRole('dialog', { name: 'Story introduction' })).toBeVisible();
-  await button(page, 'Skip intro').click();
-  await button(page, tutorial ? /Start with a short tutorial/ : /Skip the tutorial/).click();
-  await button(page, 'Got it').click();
+  await expect(page.getByRole('dialog', { name: 'Welcome to your farm' })).toBeVisible();
+  await button(page, tutorial ? 'Start farming' : /Skip the lessons/).click();
 }
 
 /** Opens a section from the dock; the less used ones are under More. */
@@ -37,57 +35,57 @@ async function endDay(page: Page) {
   if (await report.isVisible()) await report.click();
 }
 
-test('first-time player: title, story intro, tutorial, autosave', async ({ page }) => {
+test('first-time player: title, welcome, the whole first day, autosave', async ({ page }) => {
+  test.setTimeout(180_000); // a full day of play, on machines that draw 3D without a graphics card
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Nigeria' })).toBeVisible();
   await expect(page.getByText('Start with two hectares of ginger farmland.')).toBeVisible();
   await expect(button(page, /Continue Farming/)).toHaveCount(0);
 
   await button(page, /Start New Season/).click();
-  // Short story cards, one at a time.
-  await expect(page.getByRole('heading', { name: 'Two hectares of your own' })).toBeVisible();
-  await button(page, 'Next').click();
-  await expect(page.getByRole('heading', { name: /₦500,000/ })).toBeVisible();
-  await button(page, 'Next').click();
-  await expect(page.getByText('Baba Musa', { exact: true })).toBeVisible();
-  await button(page, 'Skip intro').click();
-  await button(page, /Start with a short tutorial/).click();
-  await button(page, 'Got it').click();
-
-  await expect(tutorialCard(page)).toContainText('1 of 9');
-  await expect(tutorialCard(page)).toContainText('Meet Baba Musa');
+  await button(page, 'Start farming').click();
+  await expect(tutorialCard(page)).toContainText('1 of 6');
   await expect(page.getByTestId('save-status')).toHaveText(/Saved/);
   expect((await savedGame(page)).game.day).toBe(1);
 
-  // Experienced players can skip ahead; a step only advances when its real action succeeds.
-  // Nothing is planted, so after skipping "Plant ginger" the inspect and water steps don't apply and are passed over.
-  for (let i = 0; i < 4; i++) await button(page, 'Skip step').click();
+  // Dig, sell, prepare, plant, water, sleep: each lesson moves on only when the thing is really done.
+  await button(page, 'Take me there').click();
+  await button(page, /^Harvest 4 energy/).click();
+  await expect(tutorialCard(page)).toContainText('Sell your ginger');
+  await button(page, 'Open Storage').click();
+  await expect(tutorialCard(page)).toContainText('Sell your ginger'); // looking is not selling
+  await button(page, 'Sell now').click();
+  await expect(tutorialCard(page)).toContainText('Prepare a new bed');
+  await expect(page.getByRole('dialog', { name: 'Storage & processing' })).toHaveCount(0);
+  await button(page, 'Take me there').click();
+  await button(page, /Raised ridges/).click();
+  await button(page, /Improved variety/).click();
+  await button(page, /Water 400 L/).click();
   await expect(tutorialCard(page)).toContainText('End the day');
   await expect(page.locator('[data-tut=end-day]')).toHaveCSS('box-shadow', /22, 163, 74/);
-  await openSection(page, 'Storage'); // not the requested action
-  await page.getByRole('button', { name: 'Close' }).click();
-  await expect(tutorialCard(page)).toContainText('End the day');
   await endDay(page);
-  await expect(tutorialCard(page)).toContainText('Harvest when ready');
+  await expect(tutorialCard(page)).toHaveCount(0);
+  await expect(page.locator('.mission.campaign')).toContainText('The land');
+  await expect.poll(async () => (await savedGame(page)).game.cash).toBeGreaterThan(500_000);
 });
 
 test('an unfinished tutorial resumes after a reload, and can be replayed from the Journal', async ({ page }) => {
   await startSeason(page, true);
+  // Nothing has been dug, so skipping that lesson passes over selling it too.
   await button(page, 'Skip step').click();
-  await button(page, 'Skip step').click();
-  await expect(tutorialCard(page)).toContainText('3 of 9');
+  await expect(tutorialCard(page)).toContainText('3 of 6');
   await expect(page.getByTestId('save-status')).toHaveText(/Saved/);
 
   await page.reload();
   await button(page, /Continue Farming/).click();
-  await expect(tutorialCard(page)).toContainText('3 of 9');
-  await expect(tutorialCard(page)).toContainText('Prepare a plot');
+  await expect(tutorialCard(page)).toContainText('3 of 6');
+  await expect(tutorialCard(page)).toContainText('Prepare a new bed');
 
-  await button(page, 'End tutorial').click();
+  await button(page, 'End lessons').click();
   await expect(tutorialCard(page)).toHaveCount(0);
   await openSection(page, 'Journal');
   await button(page, /Replay tutorial/).click();
-  await expect(tutorialCard(page)).toContainText('1 of 9');
+  await expect(tutorialCard(page)).toContainText('1 of 6');
 });
 
 test('skipping the tutorial leaves the full game available', async ({ page }) => {
@@ -152,7 +150,7 @@ test('starting a new season over a save asks first, and cancelling keeps the far
 
   await button(page, /Start New Season/).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Start new season' }).click();
-  await expect(page.getByRole('dialog', { name: 'Story introduction' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Welcome to your farm' })).toBeVisible();
   expect((await savedGame(page)).game.day).toBe(1);
 });
 
@@ -273,7 +271,9 @@ test('factory hands work on a signed contract, and a hired manager runs the roun
   await endDay(page);
   // The morning news is a card in the corner: the farm stays usable behind it, and the detail is one tap away.
   await expect(page.locator('.notice.morning')).toBeVisible();
-  await button(page, 'See everything from last night').click();
+  const more = button(page, 'See everything from last night');
+  await more.focus(); // the card stays while it is being read
+  await more.click();
   await expect(page.locator('.last-night .said')).toContainText('in the factory today');
 });
 
@@ -373,4 +373,44 @@ test('mobile: touch hints, tutorial and HUD fit a phone screen', async ({ browse
   await page.locator('[data-tut=end-day]').tap();
   await expect(page.locator('.stat', { hasText: 'Day' }).locator('b')).toHaveText('2');
   await context.close();
+});
+
+test('share my farm: a picture of this farm, handed to the phone or saved', async ({ page }) => {
+  // Stand in for a phone's share sheet and keep what it was given.
+  await page.addInitScript(() => {
+    const got: { type: string; size: number; text: string }[] = [];
+    Object.assign(window, { shared: got });
+    Object.assign(navigator, {
+      canShare: (d: ShareData) => !!d.files?.length,
+      share: async (d: ShareData) => { got.push({ type: d.files![0].type, size: d.files![0].size, text: d.text! }); },
+    });
+  });
+  await startSeason(page, false);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'More' }).click();
+  await button(page, /Share my farm/).click();
+  const sheet = page.getByRole('dialog', { name: 'Share my farm' });
+  await expect(sheet.locator('.share-picture img')).toHaveAttribute('alt', /Kafanchan Green Acres, day 1/);
+  await sheet.getByRole('button', { name: 'Share picture' }).click();
+  const [sent] = await page.evaluate(() => (window as unknown as { shared: { type: string; size: number; text: string }[] }).shared);
+  expect(sent.type).toBe('image/jpeg');
+  expect(sent.size).toBeGreaterThan(60_000); // a real picture, not a blank card
+  expect(sent.text).toContain('https://harvest-to-harbor-oumv.vercel.app');
+  await expect(sheet.getByRole('link', { name: 'Save picture' })).toHaveAttribute('download', 'my-ginger-farm.jpg');
+  await expect(sheet.getByRole('link', { name: 'Send link on WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=Kafanchan/);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+});
+
+test('a shared link shows a picture and says what the game is', async ({ page, request }) => {
+  await page.goto('/');
+  const meta = (p: string) => page.locator(`meta[property="${p}"]`).first().getAttribute('content');
+  expect(await meta('og:title')).toContain('Nigerian ginger farm');
+  expect(await meta('og:description')).toContain('no account needed');
+  const image = new URL((await meta('og:image'))!);
+  expect(image.protocol).toBe('https:');
+  const res = await request.get(image.pathname + image.search);
+  expect(res.headers()['content-type']).toBe('image/jpeg');
+  expect((await res.body()).length).toBeLessThan(300_000); // WhatsApp ignores heavy previews
+  await page.goto('/privacy');
+  await expect(page.getByRole('link', { name: /@/ })).toHaveAttribute('href', /^mailto:/);
 });

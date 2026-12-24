@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon } from 'lucide-react';
+import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { WEATHER_INFO, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
 import { currentStep } from '../game/tutorial';
@@ -18,10 +18,11 @@ import ExplorePanel from './hud/ExplorePanel';
 import MapOverview, { openMap } from './hud/MapOverview';
 import MarketPanel from './hud/MarketPanel';
 import { ConfirmDialog, GameMenu, SaveErrorBanner, SaveIndicator, Tip } from './hud/Menus';
-import { IntroStory, TutorialCard } from './hud/Onboarding';
+import { Welcome, TutorialCard } from './hud/Onboarding';
 import PlotPanel from './hud/PlotPanel';
 import Notices, { LastNight } from './hud/Notices';
 import { SectionHead, Tabs, sectionNote } from './hud/Section';
+import { ShareFarm, openShareFarm } from './hud/ShareFarm';
 import StoragePanel from './hud/StoragePanel';
 import TradePanel from './hud/TradePanel';
 import ProfileModal from './hud/ProfileModal';
@@ -90,7 +91,7 @@ export default function Game() {
       {phase === 'playing' && <Hud />}
       {(phase === 'boot' || phase === 'title') && <TitleScreen />}
       <CloudConflict />
-      {phase === 'intro' && <IntroStory />}
+      {phase === 'intro' && <Welcome />}
     </div>
   );
 }
@@ -261,6 +262,7 @@ function Hud() {
               <img src={`/sections/${id}.webp`} alt="" width={320} height={140} /><b>{SECTIONS[id].label}</b><small id={`note-${id}`}>{sectionNote(s, id)}</small>
             </button>
           ))}
+          <button className="share-row" onClick={run(openShareFarm)}><Share2 size={19} aria-hidden /><span><b>Share my farm</b><small>Make a picture of it to send or post</small></span></button>
         </Popover>
       )}
 
@@ -286,6 +288,7 @@ function Hud() {
       <ExpeditionModal />
       <CraneGame />
       {!s.adventure.expedition && !s.craneGame && <Notices onDetails={() => setPop('details')} />}
+      <ShareFarm />
       {bulkModal && <BulkActionsModal onClose={() => setBulkModal(false)} />}
       {menu && <GameMenu onClose={() => setMenu(false)} onOpenProfile={s.openProfile} />}
       {s.customizingProfile && <ProfileModal onClose={s.closeProfile} />}

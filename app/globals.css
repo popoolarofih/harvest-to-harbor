@@ -1819,43 +1819,6 @@ kbd {
   background: #065f46;
 }
 
-.dots {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin: 8px 0 20px;
-}
-
-.dots i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #c9d3e1;
-}
-
-.dots i.on {
-  background: var(--green);
-  width: 20px;
-  border-radius: 99px;
-}
-
-.intro-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-
-.intro-actions span {
-  display: flex;
-  gap: 10px;
-}
-
-.intro-actions .action {
-  min-width: 90px;
-  text-align: center;
-}
-
 .intro-choice {
   display: grid;
   gap: 10px;
@@ -1895,27 +1858,6 @@ kbd {
   color: var(--text);
 }
 
-.tut-progress {
-  display: flex;
-  gap: 4px;
-  margin: 8px 0;
-}
-
-.tut-progress i {
-  flex: 1;
-  height: 5px;
-  border-radius: 3px;
-  background: #e2e7ef;
-}
-
-.tut-progress i.done {
-  background: var(--green);
-}
-
-.tut-progress i.on {
-  background: var(--green-bright);
-}
-
 .tut-actions {
   display: flex;
   justify-content: space-between;
@@ -1938,7 +1880,6 @@ kbd {
 
 .tut-end-day [data-tut=end-day],
 .tut-storage-tab [data-tut=storage-tab],
-.tut-prompt [data-tut=prompt],
 .tut-plot-panel .plot-panel {
   box-shadow: 0 0 0 2px var(--green);
   animation: tutPulse 1.6s ease-in-out infinite;

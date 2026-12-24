@@ -8,6 +8,7 @@ import { useSaveStatus } from '../../stores/persistence';
 import { resetSave, rotateScreen, setAmbienceOn, setEffects, setEffectsVolume, setGraphics, setVoices, setMotion, setMusic, setMusicVolume, setOrientation, toTitle, useSession, useSettings, type GraphicsPref, type MotionPref, type OrientationPref } from '../../stores/session';
 import { X } from 'lucide-react';
 import { Glyph } from './icons';
+import { openShareFarm } from './ShareFarm';
 
 /** "Saved just now" / "Saved at 14:05" / "Saved 3 Oct, 14:05". */
 export function savedLabel(at: number | null, now = Date.now()) {
@@ -174,6 +175,7 @@ export function GameMenu({ onClose, onOpenProfile }: { onClose: () => void; onOp
               <strong><Glyph e="🎨" /> Personalize Farm &amp; Farmer</strong>
             </button>
           )}
+          <button className="action" onClick={() => { onClose(); openShareFarm(); }}><strong>Share my farm</strong></button>
           <button className="action" onClick={() => setView('help')}><strong>How to play</strong></button>
           <button className="action" onClick={() => setView('settings')}><strong>Settings</strong></button>
           <button id="menu-rotate-screen" className="action" onClick={rotateScreen}><strong><Glyph e="📱" /> Rotate screen</strong></button>
