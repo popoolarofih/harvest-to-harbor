@@ -352,3 +352,59 @@
   .modal.expedition .choices { grid-template-columns: 1fr 1fr; }
   .hud:has(.panel-modal):not(:has(.notice)) .toast { bottom: calc(66px + env(safe-area-inset-bottom)); }
 }
+
+/* The first minute: one welcome, then lessons that can take you there */
+.intro-card.welcome { width: min(480px, 100%); }
+.welcome .speaker { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; padding: 0; border: 0; background: none; }
+.welcome .speaker :is(b, small) { display: block; line-height: 1.35; }
+.welcome .speaker b { font-size: 17px; }
+.welcome .speaker small { color: var(--soft); font-size: 14px; }
+.welcome h2 { margin: 0; font-size: 26px; line-height: 1.2; color: var(--ink); text-wrap: balance; }
+.welcome p { margin: 10px 0 20px; font-size: 16px; line-height: 1.55; color: #33415f; }
+.welcome .intro-choice { gap: 6px; justify-items: stretch; text-align: center; }
+.welcome .action.primary { text-align: center; }
+.welcome .link { min-height: 44px; }
+.hud .lesson-go { margin: 12px 0 2px; background: var(--brand); color: #fff; }
+.hud .lesson-go:hover:not(:disabled) { background: #1c3164; }
+.objective.folded .mission.tutorial > .lesson-go { display: inline-flex; margin: 0 0 0 auto; min-height: 32px; padding: 0 12px; font-size: 13.5px; }
+@media (max-width: 560px) { .objective.folded .mission.tutorial > .mission-step { display: none; } }
+
+/* Share my farm */
+.hud .pop.more-grid .share-row { grid-column: 1 / -1; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; height: auto; min-height: 54px; padding: 8px 14px; background: var(--tint); color: var(--ink); }
+.more-grid .share-row::after { content: none; }
+.more-grid .share-row span { display: grid; }
+.more-grid .share-row b { font-size: 15px; }
+.more-grid .share-row small { color: var(--soft); }
+.modal.share-farm { width: min(700px, calc(100vw - 24px)); padding: 18px 20px 20px; }
+.share-farm .round-btn { border: 0; background: #edf1f7; color: var(--ink); cursor: pointer; }
+.share-farm h2 { margin: 0; font-size: 22px; color: var(--ink); }
+.share-body { display: grid; grid-template-columns: 300px 1fr; gap: 22px; align-items: center; margin-top: 12px; }
+.share-picture { display: grid; place-items: center; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; background: var(--tint); color: var(--soft); text-align: center; }
+.share-picture img { display: block; width: 100%; height: 100%; }
+.share-picture span { padding: 20px; }
+.share-actions { display: grid; gap: 8px; }
+.share-actions .buy { width: 100%; text-decoration: none; }
+.share-actions button.buy { font-weight: 700; }
+.share-actions .buy > span { display: inline-flex; align-items: center; gap: 8px; }
+.share-actions small { margin-top: 6px; font-size: 13px; line-height: 1.45; }
+@media (max-width: 620px) {
+  .share-body { grid-template-columns: 1fr; gap: 14px; }
+  .share-picture { width: min(100%, 40dvh); margin: 0 auto; }
+}
+@media (max-height: 480px) { .share-body { grid-template-columns: auto 1fr; } .share-picture { height: calc(100dvh - 120px); } }
+.screen.intro { background: rgba(14, 24, 50, .58); align-items: end; }
+@media (min-width: 769px) { .screen.intro { align-items: center; } }
+.decision > div > .buy { margin-top: 10px; justify-self: start; min-height: 40px; }
+.hud:not(.has-card):has(.mission.tutorial) > .toast { top: calc(114px + env(safe-area-inset-top)); }
+/* An open lesson card fills the top of the screen, so messages go to the bottom instead. */
+.hud:not(.has-card):has(.objective:not(.folded) .mission.tutorial) > .toast { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
+@media (max-height: 480px) { .hud:not(.has-card):has(.objective:not(.folded) .mission.tutorial) > .toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media (max-height: 480px) {
+  .screen.intro { padding-block: 10px; }
+  .intro-card.welcome { width: min(660px, 100%); padding: 16px 22px 8px; }
+  .welcome .speaker { margin-bottom: 8px; }
+  .welcome .speaker .face { width: 52px; height: 52px; }
+  .welcome h2 { font-size: 22px; }
+  .welcome p { margin: 6px 0 12px; font-size: 15px; line-height: 1.45; }
+  .welcome .action.primary { min-height: 48px; padding-block: 8px; }
+}

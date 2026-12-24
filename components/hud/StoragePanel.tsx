@@ -6,6 +6,7 @@ import {
   storedKg, valueOptions, warehouseCapacity, buyerOf, isReservedNow, upgradeBlocked, type InputItem, type RecipeId,
 } from '../../game/simulation';
 import type { Batch, CutStyle, Packaging, PrepChoices, Product, SortLevel, WashMethod } from '../../game/types';
+import { currentStep } from '../../game/tutorial';
 import { useGameStore } from '../../stores/gameStore';
 import { Tip } from './Menus';
 import { Tabs } from './Section';
@@ -115,6 +116,10 @@ function ProcessForm({ batch, onDone }: { batch: Batch; onDone: () => void }) {
 function FreshBatch({ b }: { b: Batch }) {
   const s = useGameStore();
   const room = rackSpaceKg(s), kg = Math.min(b.kg, room), plan = prepPlan(b, DEFAULT_PREP, kg);
+  const offers = isReservedNow(s, b) ? [] : BUYERS.flatMap(x => { const sale = x.product === 'fresh' ? checkSale(s, b, x) : null; return sale?.ok ? [{ id: x.id, pays: sale.revenue }] : []; });
+  const best = offers.sort((p, q) => q.pays - p.pays)[0];
+  // The first sale is a lesson of its own: nothing else on the page should look like the next thing to press.
+  const lesson = currentStep(s.tutorial)?.id === 'sell';
   const why = room < 50 ? 'The drying racks are full' : plan.litres > s.water ? 'Not enough water in the tank' : s.cash < plan.cost ? `Need ${money(plan.cost - s.cash)} more` : null;
   return (
     <div className="batch">
@@ -122,10 +127,12 @@ function FreshBatch({ b }: { b: Batch }) {
       <small className="muted">Quality {Math.round(b.quality)} of 100, {s.day - b.createdDay} days in store</small>
       <div className="decision three">
         {valueOptions(s, b).map(o => (
-          <div key={o.id} className={o.locked ? 'locked' : ''}><span>{o.label}</span><b>{money(o.net)}</b><small>{o.locked ?? `${o.detail} Risk: ${o.risk.toLowerCase()}.`}</small></div>
+          <div key={o.id} className={o.locked ? 'locked' : ''}><span>{o.label}</span><b>{money(o.net)}</b><small>{o.locked ?? `${o.detail} Risk: ${o.risk.toLowerCase()}.`}</small>
+            {o.id === 'sellFresh' && best && <button className={`buy ${lesson ? '' : 'quiet'}`} onClick={() => s.sell(b.id, best.id)}>Sell now</button>}
+          </div>
         ))}
       </div>
-      <button className="action primary wide" disabled={!!why} onClick={() => s.process(b.id, DEFAULT_PREP)}><strong>Wash, slice and dry</strong><small>{why ?? `${Math.round(plan.keptKg).toLocaleString()} kg onto the racks for ${money(plan.cost)}`}</small></button>
+      <button className={`action wide ${lesson ? '' : 'primary'}`} disabled={!!why} onClick={() => s.process(b.id, DEFAULT_PREP)}><strong>Wash, slice and dry</strong><small>{why ?? `${Math.round(plan.keptKg).toLocaleString()} kg onto the racks for ${money(plan.cost)}`}</small></button>
       <details className="dispatch"><summary>Choose how it is prepared</summary><ProcessForm batch={b} onDone={() => {}} /></details>
       <BuyerButtons batch={b} />
     </div>

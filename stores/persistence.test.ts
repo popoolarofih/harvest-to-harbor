@@ -63,16 +63,15 @@ describe('startup and restore', () => {
     let app = await freshApp(mem);
     app.boot(); app.startNewSeason(); app.finishIntro(true);
     const g = app.game();
-    g.setNearby({ kind: 'npc', id: 'baba' });
     g.interact({ kind: 'npc', id: 'baba' });
-    g.prepare(4, 'ridge');
-    g.plant(4, 'improved');
+    g.prepare(5, 'ridge');
+    g.plant(5, 'improved');
     g.advance(); g.advance();
     app.game().dismissReport();
     vi.runAllTimers();
     const played = app.gameOf(app.game());
     const tutorial = app.game().tutorial;
-    expect(tutorial.step).toBeGreaterThan(3);
+    expect([tutorial.status, tutorial.step]).toEqual(['active', 4]);
 
     app = await freshApp(mem);
     app.boot();
@@ -139,7 +138,8 @@ describe('autosave', () => {
 
   it('constant activity still saves within the max wait', async () => {
     const { mem, app } = await playing();
-    for (let i = 0; i < 12; i++) { app.game().prepare(i, 'clear'); vi.advanceTimersByTime(app.SAVE_DEBOUNCE_MS / 2); }
+    const empty = app.game().plots.filter(p => p.status === 'empty').slice(0, 12);
+    for (const { id } of empty) { app.game().prepare(id, 'clear'); vi.advanceTimersByTime(app.SAVE_DEBOUNCE_MS / 2); }
     expect(app.game().plots.filter(p => p.status === 'prepared')).toHaveLength(12);
     // 12 actions 400 ms apart never leave a quiet 800 ms gap, but the 4 s cap forces a write.
     expect(mem.writes).toBeGreaterThanOrEqual(1);

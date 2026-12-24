@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { restoreGame, type SaveFile, type SaveMeta } from '../game/save';
 import * as sim from '../game/simulation';
-import { TUTORIAL_START, signalsBetween, skipStep, stepTutorial, type TutorialProgress } from '../game/tutorial';
+import { TUTORIAL, TUTORIAL_START, currentLessons, signalsBetween, skipStep, stepTutorial, type TutorialProgress } from '../game/tutorial';
 import type { AutomationSettings, CompoundSiteId, CropType, FerryChoice, GameState, Haulage, Packaging, PrepChoices, PrepMethod, SeedTier } from '../game/types';
 import { playAction, playReward, speak } from '../lib/audio';
 
@@ -205,11 +205,11 @@ export const useGameStore = create<Store>((set, get) => {
     dismissReport: () => set(s => ({ reportSeenDay: s.day })),
     clearInspection: () => set({ lastInspection: null }),
     clearToast: () => set({ toast: '' }),
-    reset: () => set({ ...sim.initialState(Date.now() >>> 0), ...freshUi(), reportSeenDay: 1, tutorial: { ...TUTORIAL_START } }),
-    loadGame: save => set({ ...restoreGame(save), ...freshUi(), ...save.meta, toast: `Welcome back. Day ${save.game.day}.` }),
+    reset: () => set({ ...sim.newSeason(Date.now() >>> 0), ...freshUi(), reportSeenDay: 1, tutorial: { ...TUTORIAL_START } }),
+    loadGame: save => set({ ...restoreGame(save), ...freshUi(), ...save.meta, tutorial: currentLessons(save.meta.tutorial), toast: `Welcome back. Day ${save.game.day}.` }),
     skipTutorial: () => set(s => (s.tutorial.status === 'active' ? { tutorial: { ...s.tutorial, status: 'skipped' } } : {})),
-    skipTutorialStep: () => set(s => ({ tutorial: skipStep(s.tutorial, s.plots) })),
-    replayTutorial: () => set(s => ({ tutorial: stepTutorial(TUTORIAL_START, [], s.plots), panel: 'farm' })),
+    skipTutorialStep: () => set(s => ({ tutorial: skipStep(s.tutorial, s) })),
+    replayTutorial: () => set(s => ({ tutorial: stepTutorial({ ...TUTORIAL_START }, [], s), panel: 'farm' })),
     openPanel: (panel, tab) => set({ panel, tab: tab ?? null }),
     openProfile: () => set({ customizingProfile: true }),
     closeProfile: () => set({ customizingProfile: false }),
@@ -266,9 +266,12 @@ export const useGameStore = create<Store>((set, get) => {
 useGameStore.subscribe((s, prev) => {
   // Loading, resetting or replaying replaces the tutorial object: that jump (e.g. day 1 → day 30) isn't a player action.
   if (s.tutorial.status !== 'active' || s.tutorial !== prev.tutorial) return;
-  const next = stepTutorial(s.tutorial, signalsBetween(prev, s), s.plots);
+  const next = stepTutorial(s.tutorial, signalsBetween(prev, s), s);
   if (next === s.tutorial) return;
-  useGameStore.setState(next.status === 'done' ? { tutorial: next, toast: 'Tutorial complete. Replay it any time from the Journal.' } : { tutorial: next });
+  // When a lesson ends, whatever it had open is put away unless the next one uses it, so the next instruction is in view.
+  const target = next.status === 'active' ? TUTORIAL[next.step]?.world?.(s.plots) : null, bed = target?.kind === 'plot' ? target.id : null;
+  const tidy = next.step > s.tutorial.step ? { panel: 'farm' as const, selectedPlot: s.selectedPlot === bed ? bed : null } : {};
+  useGameStore.setState(next.status === 'done' ? { ...tidy, tutorial: next, toast: 'You have been once round the farm. Baba Musa is waiting by the office.' } : { ...tidy, tutorial: next });
 });
 
 // Dev-only handle for debugging and scripted playtests in the browser console.

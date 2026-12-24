@@ -137,6 +137,19 @@ export function initialState(seed = 20261010): GameState {
   };
 }
 
+/** The bed your uncle left ready to dig. */
+export const FIRST_RIPE_BED = 4;
+/** What a new player starts with: the opening farm, plus one ripe bed so the first harvest and sale take a minute, not weeks. */
+export function newSeason(seed?: number): GameState {
+  const s = initialState(seed);
+  return {
+    ...s,
+    plots: s.plots.map(p => (p.id === FIRST_RIPE_BED ? { ...p, status: 'ready', crop: 'ginger', seed: 'improved', growth: 100, germinated: true, stand: 0.88, ridged: true } : p)),
+    // The welcome card already says hello, so the first mission's message would be a second one to close.
+    story: null, toast: '',
+  };
+}
+
 export const plotName = (p: Pick<Plot, 'x' | 'z'> & { compound?: CompoundSiteId }) =>
   `${p.compound ? `${compoundSite(p.compound).code}-` : ''}${'ABCDEFGH'[p.z]}${p.x + 1}`;
 export const COMPOUND_IDS = COMPOUND_SITES.map(c => c.id);

@@ -10,7 +10,7 @@ import { describeTarget } from '../hud/WorldCards';
 import { NPC_SPOTS, STATIONS, personSpot, plotPosition } from './layout';
 import { view } from './playerState';
 
-/** "plot:5" / "npc:baba" / "station:warehouse": a string, so the selector only re-renders when the target moves. */
+/** "plot:5" / "station:warehouse": a string, so the selector only re-renders when the target moves. */
 function beaconKey(s: ReturnType<typeof useGameStore.getState>): string | null {
   const step = currentStep(s.tutorial);
   if (!step?.world || s.story || s.site || s.place === 'port') return null;
@@ -20,7 +20,6 @@ function beaconKey(s: ReturnType<typeof useGameStore.getState>): string | null {
 
 const BEACON = {
   plot: { radius: 1.45, arrow: 2.1 },
-  npc: { radius: 0.85, arrow: 3.45 },
   station: { radius: 1.5, arrow: 2.8 },
 } as const;
 
@@ -37,7 +36,7 @@ export function TutorialBeacon() {
   });
   if (!key || !playing) return null;
   const [kind, id] = key.split(':') as [keyof typeof BEACON, string];
-  const pos = kind === 'plot' ? plotPosition(plots[Number(id)].x, plots[Number(id)].z) : kind === 'npc' ? NPC_SPOTS[id as keyof typeof NPC_SPOTS].pos : STATIONS[id as keyof typeof STATIONS].pos;
+  const pos = kind === 'plot' ? plotPosition(plots[Number(id)].x, plots[Number(id)].z) : STATIONS[id as keyof typeof STATIONS].pos;
   const b = BEACON[kind];
   return (
     <group position={[pos[0], 0, pos[2]]}>
@@ -81,7 +80,7 @@ export function WorldPrompt() {
   return (
     <group ref={group} position={[x + Math.sin(view.yawNow) * o, y, z + Math.cos(view.yawNow) * o]}>
       <Html center zIndexRange={[5, 0]}>
-        <button className="interact-prompt world" data-tut="prompt" onClick={e => { e.stopPropagation(); useGameStore.getState().interact(nearby); }}>
+        <button className="interact-prompt world" onClick={e => { e.stopPropagation(); useGameStore.getState().interact(nearby); }}>
           <kbd className="hint-mouse">E</kbd><kbd className="hint-touch">Tap</kbd> {label}
         </button>
       </Html>

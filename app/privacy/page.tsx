@@ -6,9 +6,9 @@ export const metadata: Metadata = {
   description: 'How Harvest to Harbor, an educational farming and export game, handles your information.',
 };
 
-const EFFECTIVE = '23 December 2026';
-// TODO(owner): replace with the address players, parents and schools should write to.
-const CONTACT = 'the contact address published with this game';
+const EFFECTIVE = '24 December 2026';
+// Where players, parents and schools can write to.
+const CONTACT = 'popoolarofih@gmail.com';
 
 /** Plain-language privacy policy. Kept short and readable on purpose: many players are students. */
 export default function PrivacyPage() {
@@ -53,6 +53,10 @@ export default function PrivacyPage() {
           <p>
             The names in your farm profile are whatever you choose to type. We suggest players, especially children, use a made-up name rather
             than their real one. If you export your ledger as a CSV file, the file is created in your browser and saved straight to your device.
+          </p>
+          <p>
+            <b>Sharing your farm.</b> &ldquo;Share my farm&rdquo; makes a picture in your browser with the farm and farmer names you chose. We never
+            receive it: it goes only where you save or send it. The WhatsApp button opens WhatsApp with a message for you to check before sending.
           </p>
         </section>
 
@@ -126,7 +130,7 @@ export default function PrivacyPage() {
 
         <section>
           <h2>9. Contact</h2>
-          <p>Questions about this policy can be sent to {CONTACT}.</p>
+          <p>Questions about this policy can be sent to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
         </section>
 
         <p className="legal-back"><Link href="/">← Back to the game</Link></p>

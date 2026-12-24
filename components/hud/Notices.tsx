@@ -5,6 +5,7 @@ import { NPCS, WEATHER_INFO, gradeLabel, lessonForDay, money, plural, titleFor }
 import type { DayReport } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Face, Glyph, plain } from './icons';
+import { openShareFarm } from './ShareFarm';
 
 /** A small card in the corner. It never blocks the farm, and leaves by itself unless you are reading it. */
 function Notice({ kind, seconds, onDone, children }: { kind: string; seconds?: number; onDone: () => void; children: ReactNode }) {
@@ -75,10 +76,13 @@ export default function Notices({ onDetails }: { onDetails: () => void }) {
       </Notice>
     );
   }
+  // A level or the morning's news can wait until the bed you are working on is put away.
+  if (s.selectedPlot !== null) return null;
   if (up) return (
     <Notice key={up.level} kind="level" seconds={10} onDone={s.dismissLevelUp}>
       <div className="speaker"><span className="level-badge">{up.level}</span><div><b>{up.title ?? titleFor(up.level)}</b><small>You reached Level {up.level}</small></div></div>
       {up.unlocks.length > 0 && <ul>{up.unlocks.map(u => <li key={u}>{plain(u)}</li>)}</ul>}
+      {up.level >= 3 && <button className="link" onClick={() => { s.dismissLevelUp(); openShareFarm(); }}>Share my farm</button>}
     </Notice>
   );
   if (!r || s.reportSeenDay >= r.day) return null;
