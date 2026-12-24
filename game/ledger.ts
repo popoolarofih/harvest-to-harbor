@@ -43,6 +43,8 @@ export function recordLedgerEntry(
       direction = 'inflow';
       break;
     case 'loanProceeds':
+    case 'ownerCapital':
+    case 'investorCapital':
       type = 'financing';
       direction = 'inflow';
       break;
@@ -56,12 +58,16 @@ export function recordLedgerEntry(
     case 'equipmentMaintenance':
     case 'logistics':
     case 'insurancePremium':
+    case 'ownerPay':
       type = 'opex';
       direction = 'outflow';
       break;
     case 'loanInterest':
     case 'loanPenalty':
     case 'loanRepayment':
+    case 'ownerDrawings':
+    case 'dividends':
+    case 'shareBuyback':
       type = 'financing';
       direction = 'outflow';
       break;
@@ -88,6 +94,14 @@ export function recordLedgerEntry(
     ledger: [...ledger, newEntry],
   };
 }
+
+const PROFIT_SIGN: Partial<Record<LedgerCategory, 1 | -1>> = {
+  domesticSales: 1, exportSales: 1, processingRevenue: 1, insurancePayout: 1, inputCost: -1, processingPackaging: -1, fuelUtilities: -1, wages: -1, equipmentMaintenance: -1,
+  logistics: -1, insurancePremium: -1, ownerPay: -1, loanInterest: -1, loanPenalty: -1,
+};
+/** The profit line of the statement on its own, in one pass over the ledger. */
+export const netProfitBetween = (s: GameState, fromDay: number, toDay: number) =>
+  (s.ledger ?? []).reduce((sum, t) => (t.day >= fromDay && t.day <= toDay ? sum + (PROFIT_SIGN[t.category] ?? 0) * t.amount : sum), 0);
 
 /**
  * Consistent inventory valuation method:
@@ -169,6 +183,7 @@ export interface IncomeStatement {
   equipmentMaintenance: number;
   logistics: number;
   insurancePremiums: number;
+  ownerPay: number;
   totalOperatingExpenses: number;
 
   operatingProfit: number;
@@ -198,7 +213,10 @@ export interface BalanceSheet {
 export interface CashFlowStatement {
   operatingCashFlow: number;
   investingCashFlow: number;
+  /** Loans, owners and investors together. */
   financingCashFlow: number;
+  /** The part of it that is money in from, or out to, you and your investors. */
+  ownersCashFlow: number;
   netCashFlow: number;
   beginningCash: number;
   endingCash: number;
@@ -254,7 +272,8 @@ export function generateFinancialReport(
   const equipmentMaintenance = sumCat('equipmentMaintenance');
   const logistics = sumCat('logistics');
   const insurancePremiums = sumCat('insurancePremium');
-  const totalOperatingExpenses = fuelUtilities + wages + equipmentMaintenance + logistics + insurancePremiums;
+  const ownerPay = sumCat('ownerPay');
+  const totalOperatingExpenses = fuelUtilities + wages + equipmentMaintenance + logistics + insurancePremiums + ownerPay;
 
   const operatingProfit = grossMargin - totalOperatingExpenses;
 
@@ -279,6 +298,7 @@ export function generateFinancialReport(
     equipmentMaintenance,
     logistics,
     insurancePremiums,
+    ownerPay,
     totalOperatingExpenses,
     operatingProfit,
     loanInterest,
@@ -321,7 +341,8 @@ export function generateFinancialReport(
 
   const financingInflows = sumCat('loanProceeds');
   const financingOutflows = sumCat('loanRepayment') + sumCat('loanInterest') + sumCat('loanPenalty');
-  const financingCashFlow = financingInflows - financingOutflows;
+  const ownersCashFlow = sumCat('ownerCapital') + sumCat('investorCapital') - sumCat('ownerDrawings') - sumCat('dividends') - sumCat('shareBuyback');
+  const financingCashFlow = financingInflows - financingOutflows + ownersCashFlow;
 
   const netCashFlow = operatingCashFlow + investingCashFlow + financingCashFlow;
 
@@ -329,6 +350,7 @@ export function generateFinancialReport(
     operatingCashFlow,
     investingCashFlow,
     financingCashFlow,
+    ownersCashFlow,
     netCashFlow,
     beginningCash: s.cash - netCashFlow,
     endingCash: s.cash,

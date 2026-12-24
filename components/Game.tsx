@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon } from 'lucide-react';
+import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { WEATHER_INFO, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
 import { currentStep } from '../game/tutorial';
@@ -14,6 +14,7 @@ import BusinessPanel from './hud/BusinessPanel';
 import { CampaignJournal, MissionCard } from './hud/Campaign';
 import { CareerLadder, XpBar } from './hud/Career';
 import EstatePanel from './hud/EstatePanel';
+import LifePanel from './hud/LifePanel';
 import ExplorePanel from './hud/ExplorePanel';
 import MapOverview, { openMap } from './hud/MapOverview';
 import MarketPanel from './hud/MarketPanel';
@@ -42,14 +43,16 @@ const SECTIONS: Record<Exclude<Panel, 'farm'>, { label: string; title: string; i
   trade: { label: 'Trade', title: 'Trade & shipping', icon: Ship },
   business: { label: 'Business', title: 'Run the business', icon: Building2 },
   estate: { label: 'Estate', title: 'Your estate', icon: Home },
+  life: { label: 'My life', title: 'Life outside the farm', icon: UserRound },
   explore: { label: 'Explore', title: 'People & adventures', icon: Compass },
   journal: { label: 'Journal', title: 'Farmer’s journal', icon: BookOpen },
 };
-const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'estate', 'explore', 'journal'] as const;
+const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'life', 'estate', 'explore', 'journal'] as const;
 const EVENT_LABEL = { priceCrash: 'Price crash', fuelSpike: 'Fuel spike', workerShortage: 'Worker shortage' } as const;
 
 const TIPS = {
   cash: 'Cash on hand. Seed, fertiliser, diesel and fees come out of it, and wages and upkeep are paid every night.',
+  purse: 'Yours, not the farm’s. Wages and profit you take home land here, with anything you earn outside the farm. See More, My life.',
   day: 'Days only pass when you press End day. Each night runs the weather, crop growth, wages and market prices.',
   weather: 'Rain fills the tank and waters crops but washes fertiliser away. Storms flood flat beds in the low field. The 5-day outlook is just below.',
   energy: 'Every action uses energy. It refills when you end the day, and each worker you hire adds 30 more.',
@@ -147,7 +150,7 @@ function FarmDetails() {
   const weather = WEATHER_INFO[s.weather];
   const kg = (product: string) => Math.round(s.batches.filter(b => b.product === product).reduce((a, b) => a + b.kg, 0)).toLocaleString();
   const rows: [string, string, string?][] = [
-    ['Cash', money(s.cash), TIPS.cash], ['Energy', `${s.energy} of ${maxEnergy(s)}`, TIPS.energy], ['Water tank', `${s.water.toLocaleString()} L`, TIPS.tank],
+    ['Cash', money(s.cash), TIPS.cash], ['Your own money', money(s.owner.purse), TIPS.purse], ['Energy', `${s.energy} of ${maxEnergy(s)}`, TIPS.energy], ['Water tank', `${s.water.toLocaleString()} L`, TIPS.tank],
     ['Paid every night', money(dailyFixedCosts(s)), TIPS.day], ['Beds planted', `${s.plots.filter(p => p.status === 'growing' || p.status === 'ready').length} of ${s.plots.length}`],
     ['Workers', String(s.workers)], ['Ginger in store', `${kg('fresh')} kg fresh, ${kg('dried')} kg dried`], ['Racks drying', String(s.dryingJobs.length)],
     ['Fresh ginger price', `${money(s.market.fresh)}/kg`], ['Dried ginger price', `${money(s.market.dried)}/kg`],
@@ -278,6 +281,7 @@ function Hud() {
               {panel === 'trade' && <TradePanel />}
               {panel === 'business' && <BusinessPanel />}
               {panel === 'estate' && <EstatePanel />}
+              {panel === 'life' && <LifePanel />}
               {panel === 'explore' && <ExplorePanel />}
               {panel === 'journal' && <JournalPanel onNewSeason={() => setConfirmNew(true)} />}
             </div>

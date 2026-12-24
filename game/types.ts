@@ -362,7 +362,43 @@ export type LedgerCategory =
   | 'loanPenalty'
   | 'capitalExpenditure'
   | 'loanProceeds'
-  | 'loanRepayment';
+  | 'loanRepayment'
+  /** The farmer's regular wage: a running cost. */
+  | 'ownerPay'
+  /** Profit taken home by the farmer, and money they put in. */
+  | 'ownerDrawings'
+  | 'ownerCapital'
+  /** Money from selling part of the farm, profit paid to those investors, and buying their part back. */
+  | 'investorCapital'
+  | 'dividends'
+  | 'shareBuyback';
+
+export type InvestorId = 'danjuma' | 'nkechi' | 'effiong' | 'priya' | 'aicha';
+export type JobId = 'classes' | 'rides' | 'radio' | 'adviser' | 'lecturer' | 'board';
+export type OwnThingId = 'pos' | 'keke' | 'shop' | 'flats' | 'minibus';
+export type LivingId = 'simple' | 'comfortable' | 'well';
+export type TreatId = 'jollof' | 'wrapper' | 'fees' | 'trip';
+export interface HeldShare { id: InvestorId; /** Percent of the farm. */ stake: number; paid: number; sinceDay: number; lastPaidDay: number; received: number; /** Fed up of waiting for profit: no help until paid. */ waiting: boolean }
+/** The farmer's own money and life, kept apart from the farm's cash. */
+export interface OwnerState {
+  purse: number;
+  /** What the farm pays the farmer each night, before tax. */
+  pay: number;
+  /** Part of the profit shared out every two weeks without asking, 0 to 0.75. */
+  sharePct: number; lastShareDay: number;
+  /** Profit shared out so far, before tax. */
+  shared: number;
+  /** Money put in by the farmer and by today's investors. */
+  capital: number;
+  /** Wages and profit received from the farm so far, after tax. */
+  received: number;
+  investors: HeldShare[];
+  job: JobId | null; jobSince: number;
+  things: OwnThingId[];
+  living: LivingId;
+  /** How things are at home, 0 to 100. */
+  mood: number; lastTreatDay: number;
+}
 
 export type LedgerEntryType = 'revenue' | 'cogs' | 'opex' | 'financing' | 'capex';
 
@@ -450,6 +486,7 @@ export interface GameState {
   estate: EstateState;
   /** Runs the farm each morning, if you have hired one. */
   manager: ManagerState | null;
+  owner: OwnerState;
   day: number; cash: number; energy: number; xp: number; reputation: number; level: number;
   /** Seeded RNG state. All randomness flows through it so a run is reproducible. */
   rng: number;

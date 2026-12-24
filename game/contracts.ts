@@ -1,3 +1,4 @@
+import { investorPerk } from './ownerData';
 import {
   BRAND_PREMIUM, BYPASS_DAMAGE, BYPASS_TROUBLE_CHANCE, CARGO_INSURANCE_RATE, LOKOJA_TOLL, COMPANY_TRUCK, DEMURRAGE_PER_DAY, ENERGY, EXPORT, EXPORT_FEES, EXPORT_OFFICE_FEE_DISCOUNT, GRADE_MULT, HAULAGE, PACKAGING,
   PORT_DAYS, PRODUCTS, RECIPES, ROAD_DAYS, type Recipe,
@@ -150,7 +151,7 @@ function makeOffer(s: GameState, rng: Rng): Contract | null {
   const product = rng.pick(products);
   const wanted = rng.range(b.kg[0], b.kg[1]) * (1 + s.level / 60);
   const kg = b.kg[1] < 50 ? Math.round(wanted) : round50(wanted);
-  const naira = s.market[product] * b.premium * GRADE_MULT[b.minGrade] * rng.range(0.95, 1.08) * (estatePerk(s, 'guesthouse') ? 1.05 : 1);
+  const naira = s.market[product] * b.premium * GRADE_MULT[b.minGrade] * rng.range(0.95, 1.08) * (estatePerk(s, 'guesthouse') ? 1.05 : 1) * (!b.domestic && investorPerk(s, 'export') ? 1.04 : 1);
   const exportOrder = !b.domestic;
   return {
     id: s.nextId, buyerId: b.id, product, minGrade: b.minGrade, kg,
@@ -228,7 +229,7 @@ export function haulageInfo(s: Pick<GameState, 'upgrades'>, haulage: Haulage) {
 
 export function dispatchCosts(s: GameState, c: Contract, haulage: Haulage, insured: boolean): DispatchCosts {
   const h = haulageInfo(s, haulage);
-  const road = Math.round(h.base + h.perKg * c.kg);
+  const road = Math.round((h.base + h.perKg * c.kg) * (investorPerk(s, 'haulage') ? 0.85 : 1));
   const exportFees = isExport(c) ? Math.round(EXPORT_FEES * (s.upgrades.exportOffice ? 1 - EXPORT_OFFICE_FEE_DISCOUNT : 1)) : 0;
   const insurance = insured ? Math.round(contractValue(s, c) * CARGO_INSURANCE_RATE) : 0;
   return { haulage: road, exportFees, insurance, total: road + exportFees + insurance };

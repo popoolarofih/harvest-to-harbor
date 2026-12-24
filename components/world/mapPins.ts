@@ -58,6 +58,7 @@ export function mapPins(s: Store): MapPin[] {
     ...field('home-field', 'Home field', beds.filter(p => p.z < 4)),
     ...field('south-field', 'South Field', beds.filter(p => p.z >= 4)),
     ...people.filter(p => p.mission),
+    station('home', 'house', 'Family home', 'Across the east road', 'Your own money, work outside the farm, and Mama’s cooking.', 'life'),
     station('office', 'house', 'Farmhouse & office', 'Your farm', 'Staff, equipment, loans and new land.', 'business'),
     station('warehouse', 'warehouse', 'Warehouse', 'Your farm', 'Everything you have harvested, dried and bagged.', 'storage'),
     station('shed', 'shed', 'Processing shed', 'Your farm', 'Wash, slice and dry ginger; mill, press and distil.', 'storage'),

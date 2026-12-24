@@ -1,3 +1,4 @@
+import { investorPerk } from './ownerData';
 import {
   BULK_DISCOUNTS, COMPOST_COST, FERTILIZER_COST, INPUT_KG, SEASON_DAYS, SEASONAL_AMPLITUDE, SEEDS,
   SOYBEAN_SEED_COST,
@@ -45,7 +46,7 @@ export function getInputUnitPrice(s: GameState, item: InputItem): number {
       : SEASONAL_AMPLITUDE.seed;
   // Cosine wave: +amp at day 0/60, -amp at day 30
   const seasonalFactor = 1 + amp * Math.cos((2 * Math.PI * seasonDay) / SEASON_DAYS);
-  return Math.round(base * seasonalFactor);
+  return Math.round(base * seasonalFactor * (investorPerk(s, 'supplies') ? 0.92 : 1));
 }
 
 /** Check price trend: returns 'rising' | 'falling' | 'stable' */

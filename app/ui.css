@@ -342,7 +342,7 @@
 }
 @media (max-width: 560px) {
   .hud .keep { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; align-items: stretch; }
-  .hud .keep .seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; max-width: none; justify-self: stretch; box-sizing: border-box; }
+  .hud .keep .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; max-width: none; justify-self: stretch; box-sizing: border-box; }
   .hud .keep .seg button { min-width: 0; width: 100%; padding: 0 2px; font-size: 13px; }
 }
 @media (max-height: 520px) {
@@ -407,4 +407,46 @@
   .welcome h2 { font-size: 22px; }
   .welcome p { margin: 6px 0 12px; font-size: 15px; line-height: 1.45; }
   .welcome .action.primary { min-height: 48px; padding-block: 8px; }
+}
+
+/* Owners: who holds how much of the farm */
+.shares { display: flex; gap: 3px; height: 26px; margin: 10px 0 12px; }
+.shares i { flex-basis: 0; min-width: 6px; background: var(--brand); }
+.shares i:first-child { border-radius: 8px 0 0 8px; }
+.shares i:last-child { border-radius: 0 8px 8px 0; }
+.shares i:only-child { border-radius: 8px; }
+.shares .p0, .dot.p0 { background: var(--gold); }
+.shares .p1, .dot.p1 { background: #3f8f6a; }
+.shares .p2, .dot.p2 { background: #b4532f; }
+.shares .p3, .dot.p3 { background: #6f8fc4; }
+.shares .p4, .dot.p4 { background: #8a6aa8; }
+.dot { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 3px; }
+.buy.take { margin: 14px 0 6px; }
+.row.holder { align-items: flex-start; }
+
+/* My life */
+.purse-moves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: 10px; }
+.purse-moves .keep { margin: 0; }
+.hud .keep .seg button:disabled { opacity: .45; cursor: default; }
+.hud .lead-card .keep .seg button:not(.on):hover:not(:disabled) { background: #fff; }
+.row.work { justify-content: flex-start; }
+.row.work > :last-child { margin-left: auto; }
+.row.work.on > .glyph-tile { background: var(--leaf); color: #fff; }
+.family { display: flex; align-items: center; gap: 16px; margin: 6px 0 4px; }
+.family > span { display: flex; flex: none; }
+.family .face + .face { margin-left: -12px; }
+.family .face { border: 2px solid #fff; }
+.family > div { flex: 1; min-width: 0; }
+.family b { font-size: 16px; }
+.family small { display: block; color: var(--soft); font-size: 13.5px; line-height: 1.45; }
+.family .progress { margin: 7px 0 0; }
+.hud .pop.more-grid button:first-of-type { grid-column: 1 / -1; }
+@media (max-width: 560px) {
+  .row.holder, .row.work { flex-wrap: wrap; }
+  .row.holder > div, .row.work > div { flex: 1 1 45%; }
+  .row.holder .buy { margin-left: 68px; }
+}
+@media (max-height: 520px) {
+  .hud .pop.more-grid { grid-template-columns: repeat(5, 1fr); width: min(780px, calc(100vw - 20px)); }
+  .hud .pop.more-grid button:first-of-type { grid-column: auto; }
 }

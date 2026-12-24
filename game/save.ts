@@ -1,6 +1,7 @@
 // Versioned save format. Plain TypeScript (no browser APIs) so it can be unit-tested in node;
 // the browser storage adapter lives in stores/persistence.ts.
 import { managerById } from './manager';
+import { initialOwner, investorById, jobById, LIVINGS, ownThing } from './ownerData';
 import { BASE_PRICES } from './config';
 import { CAMPAIGN } from './missions';
 import { pruneReservations } from './contracts';
@@ -156,6 +157,7 @@ const ELEMENT_KEYS: Record<string, string[]> = {
   recurringGoals: ['id', 'title', 'targetKg'],
   cooperativeEvents: ['id', 'type', 'status'],
   compounds: ['site', 'boughtDay', 'leases'],
+  'owner.investors': ['id', 'stake', 'paid', 'lastPaidDay'],
 };
 const SKIP = new Set<string>(TRANSIENT_KEYS);
 
@@ -269,6 +271,12 @@ export function parseSave(raw: string | null, migrations: Record<number, Migrati
     g.opSeq = typeof g.opSeq === 'number' ? g.opSeq : 1;
     if (kindOf(g.crewShift) !== 'object') g.crewShift = { day: 0, beds: 0 };
     if (!managerById((g.manager as Json | null | undefined)?.id)) g.manager = null;
+    // Farms saved before the farmer had a purse of their own start with one; anything unknown is dropped, not fatal.
+    const o = { ...initialOwner(), ...(kindOf(g.owner) === 'object' ? (g.owner as object) : { lastShareDay: typeof g.day === 'number' ? g.day : 1 }) };
+    g.owner = {
+      ...o, job: jobById(o.job) ? o.job : null, living: LIVINGS.some(l => l.id === o.living) ? o.living : 'simple',
+      things: Array.isArray(o.things) ? o.things.filter(ownThing) : [], investors: Array.isArray(o.investors) ? o.investors.filter(i => i && investorById(i.id)) : [],
+    };
     if (!Array.isArray(g.crew)) g.crew = [];
     if (!Array.isArray(g.candidates)) g.candidates = [];
     if (!Array.isArray(g.ledger)) g.ledger = [];

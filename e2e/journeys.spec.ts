@@ -94,8 +94,8 @@ test('skipping the tutorial leaves the full game available', async ({ page }) =>
   await expect(page.locator('.mission.campaign')).toContainText('The land');
 });
 
-// Two tests, because a machine without a graphics card needs several seconds per section.
-for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'Estate', 'Explore', 'Journal']]) {
+// Several tests, because a machine without a graphics card needs several seconds per section.
+for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 'Estate'], ['Explore', 'Journal']]) {
   test(`every section opens and closes: ${sections.join(', ')}`, async ({ page }) => {
     await continueReadyFarm(page);
     for (const section of sections) {
@@ -214,9 +214,9 @@ test('reloading mid-contract, mid-shipment, mid-drying and mid-loan restores eve
 });
 
 /** A farm with three beds ready and no staff, so day labourers have to come. */
-async function continueReadyFarm(page: Page) {
+async function continueReadyFarm(page: Page, over: Partial<ReturnType<typeof initialState>> = {}) {
   const s = initialState(5);
-  const farm = { ...s, story: null, cash: 400_000, plots: s.plots.map(p => (p.id < 3 ? { ...p, status: 'ready' as const, seed: 'improved' as const, crop: 'ginger' as const, growth: 100, germinated: true, stand: 0.9, health: 95 } : p)) };
+  const farm = { ...s, story: null, cash: 400_000, plots: s.plots.map(p => (p.id < 3 ? { ...p, status: 'ready' as const, seed: 'improved' as const, crop: 'ginger' as const, growth: 100, germinated: true, stand: 0.9, health: 95 } : p)), ...over };
   const raw = serializeSave(farm, { reportSeenDay: farm.day, tutorial: { status: 'skipped', step: 0 } });
   await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [SAVE_KEY, raw]);
   await page.goto('/');
@@ -287,6 +287,24 @@ test('an estate purchase says what it does for the farm', async ({ page }) => {
   await expect.poll(async () => (await savedGame(page)).game.estate.owned).toContain('hens');
 });
 
+test('an investor buys in, the farm pays its farmer, and an evening job adds to their own purse', async ({ page }) => {
+  await continueReadyFarm(page, { level: 3 });
+  await openSection(page, 'Business');
+  await button(page, 'Owners').click();
+  await expect(page.locator('.panel-modal')).toContainText('You own 100%');
+  await page.locator('.person-card', { hasText: 'Alhaji Garba Danjuma' }).getByRole('button', { name: /^Take ₦/ }).click();
+  await expect(page.locator('.panel-modal')).toContainText('You own 90%');
+  await page.getByRole('group', { name: 'Pay me a wage each night' }).getByRole('button', { name: '₦15k' }).click();
+  await button(page, 'Close panel').click();
+  await openSection(page, 'My life');
+  await button(page, 'Start evening classes').click();
+  await expect(button(page, 'Stop')).toBeVisible();
+  await button(page, 'Close panel').click();
+  await endDay(page);
+  // 15,000 to start with, the wage less a tenth in tax, and one evening of teaching.
+  await expect.poll(async () => (await savedGame(page)).game.owner.purse).toBe(15_000 + 13_500 + 4_500);
+});
+
 test('the map shows the whole world, and a pin walks the farmer there', async ({ page }) => {
   await continueReadyFarm(page);
   await button(page, 'Map').click();
@@ -307,6 +325,7 @@ test('the map shows the whole world, and a pin walks the farmer there', async ({
 
 for (const [name, width, height] of [['small phone', 360, 640], ['phone on its side', 844, 390], ['tablet', 820, 1180]] as const) {
   test(`every control stays on screen: ${name}`, async ({ browser }) => {
+    test.setTimeout(150_000); // five sections and the map, drawn without a graphics card
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await continueReadyFarm(page);
@@ -316,7 +335,7 @@ for (const [name, width, height] of [['small phone', 360, 640], ['phone on its s
     }));
     await expect(button(page, 'End day')).toBeVisible();
     expect(await offScreen()).toEqual([]);
-    for (const section of ['Storage', 'Business', 'Trade', 'Estate']) {
+    for (const section of ['Storage', 'Business', 'My life', 'Trade', 'Estate']) {
       await openSection(page, section);
       await expect(page.locator('.panel-modal')).toBeVisible();
       await expect.poll(offScreen).toEqual([]);
