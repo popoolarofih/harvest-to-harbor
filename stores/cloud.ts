@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { parseSave, type SaveFile } from '../game/save';
 import { cloudConfigured, loadFirebase, type Firebase } from '../lib/firebase';
+import { pack, unpack } from '../lib/pack';
 import { eraseFriends } from './friends';
 import { readRawSave, useSaveStatus } from './persistence';
 import { adoptSave, useSession } from './session';
@@ -11,8 +12,10 @@ import { adoptSave, useSession } from './session';
 // which is enough to tell "only this side changed" from "both changed", and in the second case the player decides.
 
 const LINK_KEY = 'h2h.cloud';
-/** Longest a local save waits before it is copied up during play. Keeps Firestore writes low. */
-export const PUSH_INTERVAL_MS = 30_000;
+/** A change is copied up straight away; during constant play, no more often than this. */
+export const PUSH_GAP_MS = 5_000;
+/** How soon to try again after a copy fails, doubling each time up to five minutes. */
+export const RETRY_MS = 15_000;
 
 export type CloudState = 'signed-out' | 'loading' | 'syncing' | 'synced' | 'conflict' | 'error';
 export interface CloudCopy { raw: string; save: SaveFile }
@@ -43,7 +46,8 @@ function describe(e: unknown): string {
   if (code.includes('unauthorized-domain') || code.includes('operation-not-allowed')) return 'Google sign-in is not switched on for this site yet.';
   if (code.includes('permission-denied')) return 'The cloud refused this save. Your farm is still saved in this browser.';
   if (code.includes('unavailable') || code.includes('network') || code.includes('deadline')) return 'You seem to be offline. Your farm is saved in this browser and will be copied up when you reconnect.';
-  return 'Cloud save hit a problem. Your farm is still saved in this browser.';
+  if (code.includes('resource-exhausted')) return 'The cloud is full for today. Your farm is saved in this browser and will be copied up later.';
+  return `The cloud copy did not go through${code ? ` (${code})` : ''}. Your farm is saved in this browser, and the game will keep trying.`;
 }
 const fail = (e: unknown) => { console.error('Cloud save', e); useCloud.setState({ state: 'error', error: describe(e) }); };
 
@@ -73,16 +77,16 @@ async function pass(overwrite: number | null = null) {
     const step = syncStep(local?.save.savedAt ?? null, cloud?.savedAt ?? null, overwrite ?? sharedStamp(user.uid));
     if (step === 'push' && local) {
       const g = local.save.game;
-      tx.set(ref, { data: local.raw, savedAt: local.save.savedAt, version: local.save.version, day: g.day, level: g.level, updatedAt: fb.dbSdk.serverTimestamp() });
+      tx.set(ref, { data: pack(local.raw), savedAt: local.save.savedAt, version: local.save.version, day: g.day, level: g.level, updatedAt: fb.dbSdk.serverTimestamp() });
     }
     return { step, local, cloud };
   });
   if (useCloud.getState().user?.uid !== user.uid) return; // signed out meanwhile
   const done = (stamp: number | null) => { writeLink({ uid: user.uid, shared: stamp }); useCloud.setState({ state: 'synced', syncedAt: Date.now(), conflict: null }); };
   if (result.step === 'push' || result.step === 'nothing') return done(result.local?.save.savedAt ?? null);
-  const parsed = parseSave(result.cloud!.data);
+  const raw = unpack(result.cloud!.data), parsed = parseSave(raw);
   if (parsed.kind !== 'ok') { useCloud.setState({ state: 'error', error: 'The farm in the cloud was saved by a newer version of the game. Reload this page to update, then try again.' }); return; }
-  const copy = { raw: result.cloud!.data, save: parsed.save };
+  const copy = { raw, save: parsed.save };
   // Never swap the farm out from under someone who is playing it.
   if (result.step === 'pull' && useSession.getState().phase === 'title' && adoptSave(copy.raw)) return done(copy.save.savedAt);
   useCloud.setState({ state: 'conflict', conflict: copy });
@@ -169,9 +173,15 @@ export function installCloud() {
   if (installed || !cloudConfigured || typeof window === 'undefined') return;
   installed = true;
   if (readLink()) { useCloud.setState({ state: 'loading' }); void connectCloud(); }
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const now = () => { if (timer) { clearTimeout(timer); timer = null; } if (useCloud.getState().user) void sync(); };
-  useSaveStatus.subscribe((s, prev) => { if (s.savedAt !== prev.savedAt && s.state === 'saved' && useCloud.getState().user) timer ??= setTimeout(now, PUSH_INTERVAL_MS); });
+  let timer: ReturnType<typeof setTimeout> | null = null, last = 0, wait = RETRY_MS;
+  const now = () => { if (timer) { clearTimeout(timer); timer = null; } if (useCloud.getState().user) { last = Date.now(); void sync(); } };
+  const soon = (ms: number) => { if (document.visibilityState === 'hidden') now(); else timer ??= setTimeout(now, Math.max(0, ms)); };
+  useSaveStatus.subscribe((s, prev) => { if (s.savedAt !== prev.savedAt && s.state === 'saved' && useCloud.getState().user) soon(last + (wait > RETRY_MS ? wait : PUSH_GAP_MS) - Date.now()); });
+  useCloud.subscribe((s, prev) => {
+    if (s.state === prev.state) return;
+    if (s.state === 'synced') wait = RETRY_MS;
+    else if (s.state === 'error' && s.user) { timer ??= setTimeout(now, wait); wait = Math.min(wait * 2, 300_000); }
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && timer) now(); });
   window.addEventListener('online', now);
   // Leaving to the menu is a natural end of a sitting.
