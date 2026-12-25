@@ -96,6 +96,26 @@ export function recordLedgerEntry(
   };
 }
 
+/** How long every single sale and bill is kept. Older ones are added up, so a farm of any age still fits in its save. */
+export const LEDGER_DETAIL_DAYS = 60;
+const MONTH_DAYS = 30;
+/**
+ * Rolls old entries into one line per month and category, so every period on the Money page still adds up.
+ * Only call this as a day ends: entry ids count on the ledger never getting shorter during a day.
+ */
+export function tidyLedger(s: GameState): GameState {
+  const before = s.day - LEDGER_DETAIL_DAYS, isTotal = (t: LedgerEntry) => t.id.startsWith('month-');
+  if (!(s.ledger ?? []).some(t => t.day < before && !isTotal(t))) return s;
+  const totals = new Map<string, LedgerEntry>(), recent: LedgerEntry[] = [];
+  for (const t of s.ledger) {
+    if (t.day >= before) { recent.push(t); continue; }
+    const month = Math.floor((t.day - 1) / MONTH_DAYS) + 1, id = `month-${month}-${t.category}`, sum = totals.get(id);
+    if (sum) totals.set(id, { ...sum, amount: sum.amount + t.amount });
+    else totals.set(id, { id, day: (month - 1) * MONTH_DAYS + 1, category: t.category, type: t.type, direction: t.direction, amount: t.amount, description: `Month ${month} total`, finalized: true });
+  }
+  return { ...s, ledger: [...totals.values(), ...recent] };
+}
+
 const PROFIT_SIGN: Partial<Record<LedgerCategory, 1 | -1>> = {
   domesticSales: 1, exportSales: 1, processingRevenue: 1, insurancePayout: 1, inputCost: -1, processingPackaging: -1, fuelUtilities: -1, wages: -1, equipmentMaintenance: -1,
   logistics: -1, insurancePremium: -1, ownerPay: -1, loanInterest: -1, loanPenalty: -1,

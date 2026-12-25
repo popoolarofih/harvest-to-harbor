@@ -14,7 +14,7 @@ import type { ActiveEvent, Batch, GameState, IssueKind, LogLine, Plot, Product, 
 import { buildForecast, isWet, nextWeather } from './weather';
 import { runAutomation } from './automation';
 import { calculateCrewPerks, createWorkerCandidate, LEVEL_REQUIREMENTS, ROLE_DETAILS } from './workers';
-import { recordLedgerEntry } from './ledger';
+import { recordLedgerEntry, tidyLedger } from './ledger';
 import { tickEstate } from './estate';
 import { estatePerk } from './estateData';
 import { managerOf, managerWage } from './manager';
@@ -28,7 +28,8 @@ const PRICE_HISTORY_DAYS = 30;
 const list = (names: string[]) => names.join(', ');
 
 /** End the current day and simulate the next morning. All randomness comes from `s.rng`. */
-export function advanceDay(s: GameState): GameState {
+export function advanceDay(today: GameState): GameState {
+  const s = tidyLedger(today);
   const rng = createRng(s.rng);
   const lines: LogLine[] = [];
   const weather = s.weatherQueue[0];

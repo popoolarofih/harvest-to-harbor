@@ -15,6 +15,7 @@
     "@react-three/drei": "^10.7.6",
     "@react-three/fiber": "^9.4.0",
     "@react-three/postprocessing": "^3.2.2",
+    "fflate": "^0.8.3",
     "firebase": "^13.5.1",
     "framer-motion": "^12.23.24",
     "lucide-react": "^1.96.0",
