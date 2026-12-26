@@ -7,7 +7,7 @@ import { initialMissions } from './campaign';
 import { describeLevelUp, levelFromXp } from './levels';
 import { CAMPAIGN } from './missions';
 import type { AdventureState, CompoundSiteId, GameState, LogLine, PlayerProfile, Plot } from './types';
-import { estateEnergy } from './estateData';
+import { estateEnergy, estatePerk } from './estateData';
 import { initialOwner, ownerEnergy } from './ownerData';
 import { initialShop } from './shopData';
 import { buildForecast, initialWeatherQueue } from './weather';
@@ -29,12 +29,13 @@ const ROWS = [
 ];
 
 export function makePlot(id: number, x: number, z: number, compound?: CompoundSiteId): Plot {
-  const site = compound ? compoundSite(compound).rows[z < PLOT_ROWS ? z : 2 * PLOT_ROWS - 1 - z] : null;
-  const row = site ?? ROWS[z];
+  // Past the first eight rows the land keeps rolling: the same rise from wet silt to dry upland, over and over.
+  const r = z % ROWS.length, site = compound ? compoundSite(compound).rows[r < PLOT_ROWS ? r : 2 * PLOT_ROWS - 1 - r] : null;
+  const row = site ?? ROWS[z < ROWS.length ? z : PLOT_ROWS + (z % PLOT_ROWS)];
   const plot: Plot = {
     id, x, z, status: 'empty', drainage: row.drainage, fertility: row.fertility + (x % 2 ? 4 : -3), moisture: row.moisture,
     health: 100, growth: 0, ridged: false, seed: null, stand: 0, germinated: false, daysReady: 0, issue: null,
-    organicMatter: (site?.organicMatter ?? 35 + z * 3) + (x % 2 ? 2 : -2),
+    organicMatter: (site?.organicMatter ?? 35 + (z < ROWS.length ? z : PLOT_ROWS + (z % PLOT_ROWS)) * 3) + (x % 2 ? 2 : -2),
     compaction: 20 - ((z % PLOT_ROWS) * 2),
     diseasePressure: { rot: 0, leafSpot: 0, pest: 0 },
     cropHistory: [],
@@ -52,9 +53,15 @@ const NORTH = [0, 1, 2, 3], SOUTH_NEAR = [4, 5], SOUTH_FAR = [6, 7];
 const HOME_HECTARES = [block([4, 5], NORTH), block([0, 1, 2, 3], SOUTH_NEAR), block([0, 1, 2, 3], SOUTH_FAR), block([4, 5], [...SOUTH_NEAR, ...SOUTH_FAR])];
 const COMPOUND_HECTARES = [block([4, 5], NORTH), block([6, 7], NORTH), ...HOME_HECTARES.slice(1)];
 
+/** Columns across the open land past the south road, and beds along a hectare there. */
+export const FAR_COLS = 16;
+/** Once the land round the farm is full, hectares go down four to a strip, west to east, strip after strip going south. */
+const farHectare = (n: number) => { const col = (n % (FAR_COLS / 4)) * 4, row = 2 * PLOT_ROWS + 2 * Math.floor(n / (FAR_COLS / 4)); return block([col, col + 1, col + 2, col + 3], [row, row + 1]); };
+
 /** The beds of the `lease`-th (0-based) extra hectare. Plot ids always equal their index in `plots`. */
 export function leasedPlots(startId: number, lease: number, compound?: CompoundSiteId): Plot[] {
-  return (compound ? COMPOUND_HECTARES : HOME_HECTARES)[lease].map(({ x, z }, i) => makePlot(startId + i, x, z, compound));
+  const near = compound ? COMPOUND_HECTARES : HOME_HECTARES;
+  return (near[lease] ?? farHectare(lease - near.length)).map(({ x, z }, i) => makePlot(startId + i, x, z, compound));
 }
 
 /** The 16 beds of a newly bought compound. */
@@ -153,8 +160,12 @@ export function newSeason(seed?: number): GameState {
   };
 }
 
+/** A to Z, then AA, AB and on, like the columns of a spreadsheet. */
+const rowLetters = (z: number): string => (z < 26 ? '' : rowLetters(Math.floor(z / 26) - 1)) + String.fromCharCode(65 + (z % 26));
 export const plotName = (p: Pick<Plot, 'x' | 'z'> & { compound?: CompoundSiteId }) =>
-  `${p.compound ? `${compoundSite(p.compound).code}-` : ''}${'ABCDEFGH'[p.z]}${p.x + 1}`;
+  `${p.compound ? `${compoundSite(p.compound).code}-` : ''}${rowLetters(p.z)}${p.x + 1}`;
+/** A few names spelled out, and a count for the rest: a big farm would fill the page. */
+export const listSome = (names: string[], most = 8) => names.slice(0, most).join(', ') + (names.length > most ? ` and ${names.length - most} more` : '');
 export const COMPOUND_IDS = COMPOUND_SITES.map(c => c.id);
 export const effectiveDrainage = (p: Plot) =>
   Math.max(0.1, Math.min(1, (p.drainage + (p.ridged ? PREP.ridge.drainageBonus : 0)) * (1 - (p.compaction ?? 20) * 0.003)));
@@ -178,10 +189,10 @@ export const hasEvent = (s: GameState, kind: GameState['events'][number]['kind']
 /** Weights as players read them: whole kilos, but a few kilos of ginger oil keep a decimal. */
 export const formatKg = (kg: number) => `${(kg < 20 ? Math.round(kg * 10) / 10 : Math.round(kg)).toLocaleString()} kg`;
 export const pumpCost = (s: GameState, litres: number) => (s.upgrades.solarPump ? 0 : Math.round(Math.ceil(litres / LITRES_PER_FUEL_LITRE) * fuelPrice(s) * (s.manager?.id === 'dele' ? 0.5 : 1)));
-export const fuelPrice = (s: GameState) => FUEL_PRICE * (hasEvent(s, 'fuelSpike')?.magnitude ?? 1);
+export const fuelPrice = (s: GameState) => FUEL_PRICE * (hasEvent(s, 'fuelSpike')?.magnitude ?? 1) * (estatePerk(s, 'fuelStation') ? 0.7 : 1);
 export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 export const availableWorkers = (s: GameState) => Math.floor(s.workers * (hasEvent(s, 'workerShortage')?.magnitude ?? 1));
-export const maxEnergy = (s: GameState) => BASE_ENERGY + availableWorkers(s) * WORKER_ENERGY + calculateCrewPerks(s.crew ?? []).extraEnergy + estateEnergy(s.estate?.owned ?? []) + ownerEnergy(s);
+export const maxEnergy = (s: GameState) => BASE_ENERGY + availableWorkers(s) * WORKER_ENERGY + calculateCrewPerks(s.crew ?? []).extraEnergy + estateEnergy(s.estate ?? { owned: [] }) + ownerEnergy(s);
 
 /** Returns a reason the action can't happen, or null. */
 export function blocked(s: GameState, need: { energy?: number; cash?: number }): string | null {

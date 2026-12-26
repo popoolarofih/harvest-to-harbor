@@ -152,7 +152,7 @@ function makeOffer(s: GameState, rng: Rng): Contract | null {
   const product = rng.pick(products);
   const wanted = rng.range(b.kg[0], b.kg[1]) * (1 + s.level / 60);
   const kg = b.kg[1] < 50 ? Math.round(wanted) : round50(wanted);
-  const naira = s.market[product] * b.premium * GRADE_MULT[b.minGrade] * rng.range(0.95, 1.08) * (estatePerk(s, 'guesthouse') ? 1.05 : 1) * (!b.domestic && investorPerk(s, 'export') ? 1.04 : 1);
+  const naira = s.market[product] * b.premium * GRADE_MULT[b.minGrade] * rng.range(0.95, 1.08) * (estatePerk(s, 'guesthouse') ? 1.05 : 1) * (estatePerk(s, 'hotel') ? 1.05 : 1) * (!b.domestic && investorPerk(s, 'export') ? 1.04 : 1);
   const exportOrder = !b.domestic;
   return {
     id: s.nextId, buyerId: b.id, product, minGrade: b.minGrade, kg,

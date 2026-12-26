@@ -159,7 +159,7 @@ export interface CashPoint { day: number; cash: number; note?: string }
  * contract payments in. Does not include sales you haven't made yet.
  */
 export function cashForecast(s: GameState, days = 30): CashPoint[] {
-  const burn = dailyFixedCosts(s) - estateIncome(s.estate.owned);
+  const burn = dailyFixedCosts(s) - estateIncome(s.estate);
   let cash = s.cash;
   const points: CashPoint[] = [{ day: s.day, cash }];
   for (let d = s.day + 1; d <= s.day + days; d++) {

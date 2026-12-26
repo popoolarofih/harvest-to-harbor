@@ -1,8 +1,8 @@
 import {
   BUYERS, CUT, DRYING_COST_PER_KG, DRYING_RACK_KG, ENERGY, FACTORY_SEALED_DISCOUNT, GRIND_COST_PER_KG, GRIND_FUEL_PER_KG, GRIND_MAX_MOISTURE, GRIND_YIELD,
-  HIRE_COST, IRRIGATION_REPAIR_COST, LAND_LEASES, MAX_COMPOUND_LEASES, MAX_LAND_LEASES, compoundSite, PACKAGING, PRODUCTS, RECIPES, SAFE_MOISTURE, SORT, UPGRADES, WAGE_PER_DAY, WASH, WATER_PER_PLOT, WORKER_ENERGY, type Recipe, type RecipeId, type UpgradeId,
+  HIRE_COST, IRRIGATION_REPAIR_COST, landLease, compoundSite, PACKAGING, PRODUCTS, RECIPES, SAFE_MOISTURE, SORT, UPGRADES, WAGE_PER_DAY, WASH, WATER_PER_PLOT, WORKER_ENERGY, type Recipe, type RecipeId, type UpgradeId,
 } from './config';
-import { lockedReason, maxWorkers, type UnlockId } from './levels';
+import { lockedReason, staffPlaces, type UnlockId } from './levels';
 import { checkSale, gradeForBatch, gradeLabel, inspectBatchReport } from './quality';
 import { addXp, blocked, clamp, compoundPlots, earn, fail, formatKg, fuelPrice, leasedPlots, log, money, pumpCost, spend, tankCapacity } from './state';
 import type { Batch, CompoundSiteId, DryingJob, GameState, Packaging, PrepChoices, Product, WorkerProfile } from './types';
@@ -241,7 +241,7 @@ export function pumpWater(s: GameState): GameState {
 }
 
 export function hireCandidate(s: GameState, candidateId: number): GameState {
-  if (s.workers >= maxWorkers(s.level)) return fail(s, `You can manage ${maxWorkers(s.level)} workers at Level ${s.level}. Grow the business to take on more.`);
+  if (s.workers >= staffPlaces(s)) return fail(s, `You can manage ${staffPlaces(s)} workers for now. Grow the business or lease more land to take on more.`);
   const cand = (s.candidates ?? []).find(c => c.id === candidateId);
   if (!cand) return fail(s, 'That specialist candidate is no longer available.');
   const why = blocked(s, { cash: cand.hireCost });
@@ -313,7 +313,7 @@ export function dismissWorkerById(s: GameState, workerId: number): GameState {
 }
 
 export function hireWorker(s: GameState): GameState {
-  if (s.workers >= maxWorkers(s.level)) return fail(s, `You can manage ${maxWorkers(s.level)} workers at Level ${s.level}. Grow the business to take on more.`);
+  if (s.workers >= staffPlaces(s)) return fail(s, `You can manage ${staffPlaces(s)} workers for now. Grow the business or lease more land to take on more.`);
   const why = blocked(s, { cash: HIRE_COST });
   if (why) return fail(s, why);
 
@@ -376,20 +376,22 @@ export const UPGRADE_UNLOCK: Partial<Record<UpgradeId, UnlockId>> = {
 };
 
 export function ownsUpgrade(s: GameState, id: UpgradeId): boolean {
-  if (id === 'land') return s.upgrades.landLeased >= MAX_LAND_LEASES;
   return isMachine(id) && !!s.upgrades[id];
 }
 
-/** What an upgrade, or the next level of a machine, costs right now. Each extra hectare is dearer than the one before. */
-export const upgradeCost = (s: GameState, id: UpgradeId) =>
-  Math.round(UPGRADES[id].cost * (id === 'land' ? LAND_LEASES[Math.min(s.upgrades.landLeased, MAX_LAND_LEASES - 1)].mult : isMachine(id) ? levelPrice(equipmentLevel(s, id)) : 1));
+/** What an upgrade, or the next level of a machine, costs right now (or `ahead` purchases from now). Each extra hectare is dearer than the one before. */
+export const upgradeCost = (s: GameState, id: UpgradeId, ahead = 0) => {
+  const have = equipmentLevel(s, id) + ahead;
+  return Math.round(UPGRADES[id].cost * (id === 'land' ? landLease(have).mult : isMachine(id) ? levelPrice(have) : 1));
+};
+/** The price of the next `n` in one go. */
+export const upgradesCost = (s: GameState, id: UpgradeId, n: number) => Array.from({ length: n }, (_, i) => upgradeCost(s, id, i)).reduce((a, b) => a + b, 0);
 /** What the next purchase is called: the machine itself, or its next level. */
 export const upgradeName = (s: GameState, id: UpgradeId) => (isMachine(id) && s.upgrades[id] ? `${UPGRADES[id].label}, level ${equipmentLevel(s, id) + 1}` : UPGRADES[id].label);
 
 /** Why an upgrade can't be bought right now (ignoring cash), or null. */
 export function upgradeBlocked(s: GameState, id: UpgradeId): string | null {
-  if (id === 'land' && ownsUpgrade(s, id)) return 'All the land beside your farm is already leased.';
-  if (id === 'land' && s.upgrades.landLeased > 0 && s.level < LAND_LEASES[s.upgrades.landLeased].level) return `Unlocks at Level ${LAND_LEASES[s.upgrades.landLeased].level}`;
+  if (id === 'land' && s.upgrades.landLeased > 0 && s.level < landLease(s.upgrades.landLeased).level) return `Unlocks at Level ${landLease(s.upgrades.landLeased).level}`;
   const unlock = UPGRADE_UNLOCK[id];
   return unlock ? lockedReason(s, unlock) : null;
 }
@@ -430,6 +432,22 @@ export function buyUpgrade(s: GameState, id: UpgradeId): GameState {
     : '';
   next = log(next, { text: `Invested in ${u.label.toLowerCase()} (${money(u.cost)}).${installLine}`, severity: 'info' });
   return addXp({ ...next, toast: `${u.label} ready.${installLine}` }, 40);
+}
+
+/** Several at once, all or nothing, with one line in the log. */
+export function buyUpgrades(s: GameState, id: UpgradeId, n: number): GameState {
+  if (n <= 1) return buyUpgrade(s, id);
+  const cost = upgradesCost(s, id, n);
+  const why = upgradeBlocked(s, id) ?? blocked(s, { cash: cost });
+  if (why) return fail(s, why);
+  let next = s;
+  for (let i = 0; i < n; i++) {
+    const after = buyUpgrade(next, id);
+    if (equipmentLevel(after, id) === equipmentLevel(next, id)) return fail(s, after.toast);
+    next = after;
+  }
+  const what = isMachine(id) ? `${UPGRADES[id].label} is now level ${equipmentLevel(next, id)}` : id === 'land' ? `${n * 8} new beds on your home farm` : `${UPGRADES[id].label}, ${n} times`;
+  return { ...log({ ...next, log: s.log }, { text: `${what} (${money(cost)}).`, severity: 'info' }), toast: `${what}.` };
 }
 
 export function repairIrrigation(s: GameState): GameState {
@@ -495,28 +513,25 @@ export function buyCompound(s: GameState, site: CompoundSiteId): GameState {
   }, 150);
 }
 
-/** Each extra hectare beside a compound costs a quarter more than the last. */
-export const compoundLeaseCost = (s: GameState, site: CompoundSiteId) =>
-  Math.round(UPGRADES.land.cost * (1 + 0.25 * ((s.compounds ?? []).find(c => c.site === site)?.leases ?? 0)));
+/** Each extra hectare beside a compound costs a quarter of the first price more than the last. There is always another. */
+export const compoundLeaseCost = (s: GameState, site: CompoundSiteId, n = 1) => {
+  const had = (s.compounds ?? []).find(c => c.site === site)?.leases ?? 0;
+  return Array.from({ length: n }, (_, i) => Math.round(UPGRADES.land.cost * (1 + 0.25 * (had + i)))).reduce((a, b) => a + b, 0);
+};
 
-/** Lease two more columns of beds beside a bought compound (there are no buildings in the way there). */
-export function leaseCompoundLand(s: GameState, site: CompoundSiteId): GameState {
+/** Lease `n` more hectares beside a bought compound: two more columns first, then new fields going south. */
+export function leaseCompoundLand(s: GameState, site: CompoundSiteId, n = 1): GameState {
   const owned = (s.compounds ?? []).find(c => c.site === site);
   if (!owned) return fail(s, 'Buy the compound first.');
-  if (owned.leases >= MAX_COMPOUND_LEASES) return fail(s, `${compoundSite(site).name} can't lease any more land.`);
-  const cost = compoundLeaseCost(s, site);
+  const cost = compoundLeaseCost(s, site, n), farm = compoundSite(site).name, what = n > 1 ? `${n} more hectares` : 'another hectare';
   const why = blocked(s, { cash: cost });
   if (why) return fail(s, why);
-  let next: GameState = {
-    ...spend(s, cost),
-    plots: [...s.plots, ...leasedPlots(s.plots.length, owned.leases, site)],
-    compounds: s.compounds.map(c => (c.site === site ? { ...c, leases: c.leases + 1 } : c)),
-  };
-  next = recordLedgerEntry(next, {
-    id: `lease-${site}-${s.day}-${owned.leases}`, day: s.day, category: 'capitalExpenditure', amount: cost, referenceId: site,
-    description: `Leased another hectare at ${compoundSite(site).name}`,
-  });
-  return addXp(log({ ...next, toast: `+8 beds at ${compoundSite(site).name}.` }, { text: `Leased another hectare at ${compoundSite(site).name} (${money(cost)}).`, severity: 'info' }), 40);
+  const plots = [...s.plots];
+  for (let i = 0; i < n; i++) plots.push(...leasedPlots(plots.length, owned.leases + i, site));
+  const next = recordLedgerEntry({
+    ...spend(s, cost), plots, compounds: s.compounds.map(c => (c.site === site ? { ...c, leases: c.leases + n } : c)),
+  }, { id: `lease-${site}-${s.day}-${owned.leases}`, day: s.day, category: 'capitalExpenditure', amount: cost, referenceId: site, description: `Leased ${what} at ${farm}` });
+  return addXp(log({ ...next, toast: `+${plots.length - s.plots.length} beds at ${farm}.` }, { text: `Leased ${what} at ${farm} (${money(cost)}).`, severity: 'info' }), 40 * n);
 }
 
 /** Caretakers, security and trucking the harvest home, for every bought compound. */

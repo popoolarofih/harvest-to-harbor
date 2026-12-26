@@ -1,9 +1,11 @@
 'use client';
 import {
-  COMPOUND_SITES, MAX_COMPOUND_LEASES, compoundBlocked, compoundLeaseCost, money, ownsCompound, plotsAt, type CompoundSite,
+  COMPOUND_SITES, UPGRADES, upgradeBlocked, upgradesCost, compoundBlocked, compoundLeaseCost, money, ownsCompound, plotsAt, type CompoundSite,
 } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import { Glyph } from './icons';
+import { BuyCount } from './Section';
+import { useState } from 'react';
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
@@ -22,11 +24,14 @@ function SoilSummary({ c }: { c: CompoundSite }) {
 /** Buy more farms, lease land beside them and travel between them. */
 export default function ExpansionPanel() {
   const s = useGameStore();
+  const [n, setN] = useState(1), landBlocked = upgradeBlocked(s, 'land'), landCost = upgradesCost(s, 'land', n);
   const homeBeds = plotsAt(s.plots).length;
   const growing = (site?: CompoundSite['id']) => plotsAt(s.plots, site).filter(p => p.status === 'growing' || p.status === 'ready').length;
   return (
     <div>
       <h4>Your farms</h4>
+      <p className="muted">There is always more land. New fields open south of each farm, and the country grows with them.</p>
+      <BuyCount value={n} onChange={setN} />
       <div className={`site-card ${!s.site ? 'current' : ''}`}>
         <div className="site-head">
           <b><Glyph e={s.profile.emblem} /> {s.profile.farmName}</b>
@@ -34,11 +39,12 @@ export default function ExpansionPanel() {
         </div>
         <div className="btns">
           <button onClick={() => s.travel(undefined)} disabled={!s.site}>{s.site ? 'Travel here' : 'You are here'}</button>
+          <button onClick={() => s.upgrade('land', n)} disabled={!!landBlocked || s.cash < landCost} title={UPGRADES.land.blurb}>{landBlocked ?? `Lease +${n * 8} beds, ${money(landCost)}`}</button>
         </div>
       </div>
       {(s.compounds ?? []).map(owned => {
         const c = COMPOUND_SITES.find(x => x.id === owned.site)!;
-        const beds = plotsAt(s.plots, c.id).length, leaseCost = compoundLeaseCost(s, c.id), full = owned.leases >= MAX_COMPOUND_LEASES;
+        const beds = plotsAt(s.plots, c.id).length, leaseCost = compoundLeaseCost(s, c.id, n);
         return (
           <div key={c.id} className={`site-card ${s.site === c.id ? 'current' : ''}`}>
             <div className="site-head">
@@ -47,8 +53,8 @@ export default function ExpansionPanel() {
             </div>
             <div className="btns">
               <button onClick={() => s.travel(c.id)} disabled={s.site === c.id}>{s.site === c.id ? 'You are here' : 'Travel here'}</button>
-              <button onClick={() => s.leaseCompound(c.id)} disabled={full || s.cash < leaseCost} title="Two more columns of beds beside this farm">
-                {full ? 'All land leased' : `Lease +8 beds · ${money(leaseCost)}`}
+              <button onClick={() => s.leaseCompound(c.id, n)} disabled={s.cash < leaseCost} title="New fields beside this farm">
+                {`Lease +${n * 8} beds, ${money(leaseCost)}`}
               </button>
             </div>
           </div>
@@ -79,7 +85,7 @@ export default function ExpansionPanel() {
           </div>
         );
       })}
-      {COMPOUND_SITES.every(c => ownsCompound(s, c.id)) && <p className="muted">You own every compound in the region. Lease more land beside them to keep growing.</p>}
+      {COMPOUND_SITES.every(c => ownsCompound(s, c.id)) && <p className="muted">You own every compound in the region. Each one can still grow: lease more land beside it above.</p>}
     </div>
   );
 }

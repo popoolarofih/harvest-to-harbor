@@ -4,12 +4,15 @@ import { useGLTF } from '@react-three/drei';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, type InstancedMesh, type MeshStandardMaterial as StdMaterial } from 'three';
 import { createRng } from '../../game/rng';
-import { compoundSite, plotsAt } from '../../game/simulation';
+import { compoundSite, estateLevel, leasedPlots, plotsAt, type CompoundSiteId } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import Text from './Label';
 import {
-  BACK_GATE, BAOBAB, BRIDGE_GATE, EAST_ROAD_X, ESTATE_SPOTS, FARM_BOUNDS, GATE, HOUSES, NORTH_ROAD_Z, PLOT_SPACING, POOL, ROADS, ROAD_X, SOUTH_FIELD, STREAM_Z,
+  BACK_GATE, BAOBAB, BRIDGE_GATE, EAST_ROAD_X, ESTATE_SPOTS, FARM_BOUNDS, GATE, HOUSES, NORTH_ROAD_Z, PLOT_SPACING, POOL, ROAD_X, SOUTH_FIELD, STREAM_Z,
+  FAR_BLOCK, FAR_ROW, VENTURE_GROUND, WORLD_BOUNDS, isVenture, plotPosition, roadsTo, type VentureId,
 } from './layout';
+import { useSouth } from './ground';
+import { sizeAt } from './growth';
 import Pieces from './Pieces';
 import { MODELS, Model, type ModelId, naturalise } from './models';
 import { useQuality } from './quality';
@@ -18,13 +21,15 @@ import { sway } from './wind';
 
 type V3 = [number, number, number];
 
+const FAR_EAST = 32;
+
 // ---------------------------------------------------------------- Ground
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wave = (x: number, z: number) => Math.sin(x * 0.07 + 1.3) * Math.cos(z * 0.06) + 0.5 * Math.sin(x * 0.17 + z * 0.13) + 0.25 * Math.sin(x * 0.31 - z * 0.27 + 2);
 /** Flat wherever anyone can walk; hills roll up beyond it, and the Kagoro ridge rises to the north. Roads and the stream keep their valleys. */
-export function terrainHeight(x: number, z: number) {
-  const out = Math.max(Math.abs(x) - 38, z - 31, -49 - z, 0);
+function terrainHeight(x: number, z: number, south: number) {
+  const out = Math.max(Math.abs(x) - 38, z - south - 4, -49 - z, 0);
   if (out === 0) return 0;
   const north = smooth(-46, -60, z), rise = smooth(0, 34, out);
   const valley = Math.min(smooth(3, 13, Math.abs(x - ROAD_X)), smooth(3, 13, Math.abs(z - NORTH_ROAD_Z)), smooth(2.5, 12, Math.abs(z - STREAM_Z)));
@@ -34,11 +39,12 @@ export function terrainHeight(x: number, z: number) {
 function Ground() {
   const site = useGameStore(s => s.site);
   const color = site ? compoundSite(site).ground : '#6f8a3d';
+  const south = useSouth();
   const geometry = useMemo(() => {
-    const g = new PlaneGeometry(260, 260, 130, 130).rotateX(-Math.PI / 2);
+    const more = south - WORLD_BOUNDS.maxZ, g = new PlaneGeometry(260, 260 + more, 130, Math.min(420, 130 + Math.round(more / 2))).rotateX(-Math.PI / 2).translate(0, 0, more / 2);
     const p = g.attributes.position as BufferAttribute, colors = new Float32Array(p.count * 3), c = new Color();
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), h = terrainHeight(x, z);
+      const x = p.getX(i), z = p.getZ(i), h = terrainHeight(x, z, south);
       p.setY(i, h);
       // Broad sun-bleached and lush patches; bare granite where the ridge gets steep.
       const w = wave(x * 2.1, z * 1.9) * 0.5 + 0.5;
@@ -49,7 +55,8 @@ function Ground() {
     g.setAttribute('color', new BufferAttribute(colors, 3));
     g.computeVertexNormals();
     return g;
-  }, []);
+  }, [south]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh geometry={geometry} receiveShadow position={[0, -0.01, 0]}>
       <meshStandardMaterial color={color} vertexColors map={grain(46, 0.3)} normalMap={bumps(46, 46, 1.6)} roughness={1} />
@@ -71,13 +78,14 @@ function Earth({ at, size, color, y = 0.01, strength = 1.4 }: { at: [number, num
 }
 
 function Roads() {
-  const tarred = useGameStore(s => s.estate.owned.includes('pavedRoad'));
-  return <>{ROADS.map((r, i) => {
+  // First the highway, then every farm road, then the footpaths; and all of them a little wider each time.
+  const level = useGameStore(s => estateLevel(s.estate, 'pavedRoad')), south = useSouth(), wide = sizeAt(level, 1.3);
+  return <>{roadsTo(south).map((r, i) => {
     const alongX = r.from[1] === r.to[1], len = Math.abs(alongX ? r.to[0] - r.from[0] : r.to[1] - r.from[1]) + (r.width < 2.5 ? 0 : 1.6);
-    const kind = tarred && r.main ? 'tar' : r.width < 2.5 ? 'track' : 'dirt';
+    const kind = (level > 0 && r.main) || (level > 1 && r.width >= 2.5) || level > 2 ? 'tar' : r.width < 2.5 ? 'track' : 'dirt';
     return (
       <mesh key={i} rotation={[-Math.PI / 2, 0, alongX ? Math.PI / 2 : 0]} position={[(r.from[0] + r.to[0]) / 2, 0.02 + i * 0.002, (r.from[1] + r.to[1]) / 2]} receiveShadow renderOrder={3 + i}>
-        <planeGeometry args={[r.width * 1.25, len]} />
+        <planeGeometry args={[r.width * 1.25 * wide, len]} />
         <meshStandardMaterial key={kind} map={roadTexture(kind, len)} normalMap={bumps(2, len / 4, kind === 'tar' ? 0.6 : 2.4)} transparent depthWrite={false} roughness={kind === 'tar' ? 0.75 : 1} />
       </mesh>
     );
@@ -86,7 +94,11 @@ function Roads() {
 
 function Fields() {
   const site = useGameStore(s => s.site);
-  const beds = useGameStore(s => { const p = plotsAt(s.plots, s.site), north = p.filter(b => b.z < 4), south = p.filter(b => b.z >= 4); return `${Math.max(...north.map(b => b.x)) + 1},${south.length ? Math.max(...south.map(b => b.x)) + 1 : 0},${south.length ? Math.max(...south.map(b => b.z)) - 3 : 0}`; });
+  const beds = useGameStore(s => { const p = plotsAt(s.plots, s.site), north = p.filter(b => b.z < 4), south = p.filter(b => b.z >= 4 && b.z < FAR_ROW); return `${Math.max(...north.map(b => b.x)) + 1},${south.length ? Math.max(...south.map(b => b.x)) + 1 : 0},${south.length ? Math.max(...south.map(b => b.z)) - 3 : 0}`; });
+  // Past the south road: how many columns and rows each block of land has, block after block.
+  const farKey = useGameStore(s => { const size = new Map<number, [number, number]>(); for (const p of plotsAt(s.plots, s.site)) if (p.z >= FAR_ROW) { const n = Math.floor((p.z - FAR_ROW) / FAR_BLOCK), [c, r] = size.get(n) ?? [0, 0]; size.set(n, [Math.max(c, p.x + 1), Math.max(r, p.z - FAR_ROW - n * FAR_BLOCK + 1)]); } return [...size.values()].join(';'); });
+  const far = farKey ? farKey.split(';').map(k => k.split(',').map(Number)) : [];
+  const next = useGameStore(s => (s.site ? s.compounds.find(c => c.site === s.site)?.leases ?? 0 : s.upgrades.landLeased)), roadside = useVentureGround();
   const [cols, southCols, southRows] = beds.split(',').map(Number);
   const west = -1.5 * PLOT_SPACING - 1.9, w = cols * PLOT_SPACING + 1.8, sw = southCols * PLOT_SPACING + 1.8, sd = southRows * PLOT_SPACING + 1.8;
   return (
@@ -100,6 +112,9 @@ function Fields() {
       <Earth at={[0.3, -18.6]} size={[2.2, 6.4]} color="#9b6b43" y={0.017} />
       <Earth at={[0, 7.6]} size={[2.2, 5.6]} color="#9b6b43" y={0.012} />
       {southCols > 0 && <Earth at={[west + sw / 2, SOUTH_FIELD.minZ + sd / 2]} size={[sw, sd + 0.8]} color="#654a31" y={0.014} strength={2.6} />}
+      {far.map(([c, r], n) => { const [x0, , z0] = plotPosition(0, FAR_ROW + n * FAR_BLOCK), fw = c * PLOT_SPACING + 1.8, fd = r * PLOT_SPACING + 1.8; return <Earth key={n} at={[x0 - PLOT_SPACING / 2 - 0.9 + fw / 2, z0 - PLOT_SPACING / 2 - 0.9 + fd / 2]} size={[fw, fd]} color={n % 2 ? '#6d4f34' : '#654a31'} y={0.014} strength={2.6} />; })}
+      {next >= (site ? 5 : 4) && <LeaseSign at={nextLand(next, site)} text="MORE LAND FOR LEASE" />}
+      {roadside.map(([x, z, w, d]) => <Earth key={`${x},${z}`} at={[(x + ROAD_X) / 2 - w / 2, z]} size={[ROAD_X - x + w + 1, d * 2.3]} color="#a9764f" y={0.011} />)}
       {!site && <>
         <Earth at={[-21.5, -7]} size={[18, 13]} color="#b07a4d" />
         <Earth at={[-21, -17]} size={[17, 7]} color="#b07a4d" y={0.012} />
@@ -111,6 +126,18 @@ function Fields() {
       </>}
     </>
   );
+}
+
+/** The middle of the next hectare on offer, near its front edge so the sign can be read from the road. */
+function nextLand(leased: number, site?: CompoundSiteId): [number, number] {
+  const beds = leasedPlots(0, leased, site), a = plotPosition(beds[0].x, beds[0].z), b = plotPosition(beds[beds.length - 1].x, beds[0].z);
+  return [(a[0] + b[0]) / 2, a[2] - 0.6];
+}
+
+/** Ground cleared for each big venture that has been built: [x, z, half width, half depth]. */
+function useVentureGround() {
+  const key = useGameStore(s => (s.site ? '' : s.estate.owned.filter(isVenture).join()));
+  return useMemo(() => key.split(',').filter(isVenture).map(id => [...ESTATE_SPOTS[id], ...VENTURE_GROUND[id]] as const), [key]);
 }
 
 function LeaseSign({ at, text }: { at: [number, number]; text: string }) {
@@ -291,39 +318,40 @@ function Fences() {
 
 const within = (x: number, z: number, x0: number, z0: number, x1: number, z1: number) => x > x0 && x < x1 && z > z0 && z < z1;
 /** Open ground: not on a road, in a field, a yard, the water, or where something is (or could be) built. */
-function isOpen(x: number, z: number, margin: number) {
+function isOpen(x: number, z: number, margin: number, south: number) {
   const F = FARM_BOUNDS, m = margin;
   if (within(x, z, F.minX - m, F.minZ - m, F.maxX + m, F.maxZ + m) || within(x, z, SOUTH_FIELD.minX - m, SOUTH_FIELD.minZ - m, SOUTH_FIELD.maxX + m, SOUTH_FIELD.maxZ + m)) return false;
   if (Math.abs(z - STREAM_Z) < 1.4 + m || Math.hypot(x - POOL.x, z - POOL.z) < POOL.r + 1 + m || within(x, z, POOL.x - 10, -52, POOL.x + 10, POOL.z - 2)) return false;
-  if (ROADS.some(r => x > Math.min(r.from[0], r.to[0]) - r.width / 2 - m && x < Math.max(r.from[0], r.to[0]) + r.width / 2 + m && z > Math.min(r.from[1], r.to[1]) - r.width / 2 - m && z < Math.max(r.from[1], r.to[1]) + r.width / 2 + m)) return false;
+  if (south > WORLD_BOUNDS.maxZ && (within(x, z, -8.4 - m, 26.4 - m, FAR_EAST + m, south + 1 + m) || Object.entries(VENTURE_GROUND).some(([id, [w, d]]) => { const [a, b] = ESTATE_SPOTS[id as VentureId]; return b < south && within(x, z, a - w - m, b - d - m, a + w + m, b + d + m); }))) return false;
+  if (roadsTo(south).some(r => x > Math.min(r.from[0], r.to[0]) - r.width / 2 - m && x < Math.max(r.from[0], r.to[0]) + r.width / 2 + m && z > Math.min(r.from[1], r.to[1]) - r.width / 2 - m && z < Math.max(r.from[1], r.to[1]) + r.width / 2 + m)) return false;
   if (within(x, z, -30, -13, -13.5, -1) || within(x, z, -29, -20, -13, -14) || within(x, z, 21.5, -17.5, 32.5, -2.5) || within(x, z, -8.6, -35.6, -0.4, -29.4) || within(x, z, 6.4, -33.4, 12.4, -29) || within(x, z, 11.6 - m, 10.6 - m, 17.2 + m, 20.4 + m)) return false;
-  return !Object.values(ESTATE_SPOTS).some(([a, b]) => Math.hypot(x - a, z - b) < 3.6 + m) && !HOUSES.some(h => Math.hypot(x - h.pos[0], z - h.pos[1]) < 2.8 + m) && Math.hypot(x - BAOBAB[0], z - BAOBAB[1]) > 1.6 + m;
+  return !Object.values(ESTATE_SPOTS).some(([a, b]) => b < 28 && Math.hypot(x - a, z - b) < 3.6 + m) && !HOUSES.some(h => Math.hypot(x - h.pos[0], z - h.pos[1]) < 2.8 + m) && Math.hypot(x - BAOBAB[0], z - BAOBAB[1]) > 1.6 + m;
 }
 
 const TREES = ['tree', 'oak', 'treeFat'] as const, PALMS = ['palm', 'palmTall', 'palmBend'] as const, LOW = ['bush', 'bushLarge', 'grass', 'rock'] as const;
 const FLEX: Partial<Record<ModelId, number>> = { rock: 0, bush: 1.4, bushLarge: 1.2, grass: 2.5, tree: 0.35, oak: 0.35, treeFat: 0.35, palm: 0.5, palmTall: 0.4, palmBend: 0.45 };
 
 function Vegetation() {
-  const low = useQuality() === 'low';
+  const low = useQuality() === 'low', south = useSouth();
   const groups = useMemo(() => {
-    const rng = createRng(77), out = new Map<ModelId, Item[]>();
-    const add = (id: ModelId, x: number, z: number, scale: number) => { const l = out.get(id) ?? []; l.push({ pos: [x, terrainHeight(x, z) - 0.03, z], rot: rng.range(0, Math.PI * 2), scale }); out.set(id, l); };
-    for (let n = 0, tries = 0; n < (low ? 190 : 420) && tries < 8000; tries++) {
-      const x = rng.range(-85, 85), z = rng.range(-85, 60), roll = rng.next();
-      if (!isOpen(x, z, 0.6)) continue;
-      const walkable = Math.abs(x) < 35 && z > -47 && z < 28, foothills = z < -26;
+    const rng = createRng(77), out = new Map<ModelId, Item[]>(), more = south - WORLD_BOUNDS.maxZ, wanted = Math.round((low ? 190 : 420) * Math.min(2.2, 1 + more / 145));
+    const add = (id: ModelId, x: number, z: number, scale: number) => { const l = out.get(id) ?? []; l.push({ pos: [x, terrainHeight(x, z, south) - 0.03, z], rot: rng.range(0, Math.PI * 2), scale }); out.set(id, l); };
+    for (let n = 0, tries = 0; n < wanted && tries < 16_000; tries++) {
+      const x = rng.range(-85, 85), z = rng.range(-85, 60 + more), roll = rng.next();
+      if (!isOpen(x, z, 0.6, south)) continue;
+      const walkable = Math.abs(x) < 35 && z > -47 && z < south + 1, foothills = z < -26;
       // The follow camera looks north from the south: keep big crowns out of the places people walk, or they hide the player.
       if (walkable && !foothills) { add(rng.pick(LOW), x, z, rng.range(2, 3.4)); n++; continue; }
       if (walkable && roll < 0.72) { add(rng.pick(LOW), x, z, rng.range(2.2, 4)); n++; continue; }
-      if (!walkable && z > 28 && z < 40 && Math.abs(x) < 36) { add(rng.pick(LOW), x, z, rng.range(2.5, 4)); n++; continue; }
+      if (!walkable && z > south + 1 && z < south + 13 && Math.abs(x) < 36) { add(rng.pick(LOW), x, z, rng.range(2.5, 4)); n++; continue; }
       const nearWater = Math.abs(z - STREAM_Z) < 8;
       const id: ModelId = nearWater || roll > 0.82 ? rng.pick(PALMS) : roll < 0.6 || !walkable ? rng.pick(TREES) : rng.pick(LOW);
       add(id, x, z, (LOW as readonly ModelId[]).includes(id) ? rng.range(2.5, 4) : rng.range(3.6, 5.6)); n++;
     }
     // Granite boulders pile up at the foot of the ridge.
-    for (let i = 0; i < 46; i++) { const x = rng.range(-40, 40), z = rng.range(-50, -33); if (isOpen(x, z, 1)) add('rock', x, z, rng.range(3, 9)); }
+    for (let i = 0; i < 46; i++) { const x = rng.range(-40, 40), z = rng.range(-50, -33); if (isOpen(x, z, 1, south)) add('rock', x, z, rng.range(3, 9)); }
     return [...out];
-  }, [low]);
+  }, [low, south]);
   return <>{groups.map(([id, items]) => <Scatter key={id} model={id} items={items} flex={FLEX[id] ?? 0} />)}</>;
 }
 
@@ -342,7 +370,7 @@ function tuftGeometry() {
 }
 
 function Grass() {
-  const low = useQuality() === 'low', count = low ? 2_600 : 13_000;
+  const low = useQuality() === 'low', south = useSouth(), more = south - WORLD_BOUNDS.maxZ, count = Math.round((low ? 2_600 : 13_000) * Math.min(1.5, 1 + more / 120));
   const ref = useRef<InstancedMesh>(null);
   const geometry = useMemo(tuftGeometry, []);
   const material = useMemo(() => sway(new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.85 }), 26), []);
@@ -351,14 +379,14 @@ function Grass() {
     const rng = createRng(909), o = new Object3D(), c = new Color();
     let n = 0;
     for (let tries = 0; n < count && tries < count * 4; tries++) {
-      const x = rng.range(-42, 42), z = rng.range(-50, 34);
+      const x = rng.range(-42, 42), z = rng.range(-50, south + 7);
       // Thick and thin patches look more like savannah than an even lawn.
-      if (!isOpen(x, z, 0.1) || wave(x * 3, z * 3) + rng.range(-0.6, 0.9) < -0.2) continue;
-      o.position.set(x, terrainHeight(x, z) - 0.01, z); o.rotation.y = rng.range(0, 6.3); o.scale.setScalar(rng.range(0.75, 1.7)); o.scale.y *= rng.range(0.8, 1.35); o.updateMatrix();
+      if (!isOpen(x, z, 0.1, south) || wave(x * 3, z * 3) + rng.range(-0.6, 0.9) < -0.2) continue;
+      o.position.set(x, terrainHeight(x, z, south) - 0.01, z); o.rotation.y = rng.range(0, 6.3); o.scale.setScalar(rng.range(0.75, 1.7)); o.scale.y *= rng.range(0.8, 1.35); o.updateMatrix();
       m.setMatrixAt(n, o.matrix); const v = rng.next(); m.setColorAt(n++, c.setRGB(0.85 + v * 0.4, 0.9 + v * 0.15, 0.75 + v * 0.1));
     }
     m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [count]);
+  }, [count, south]);
   return <instancedMesh key={count} ref={ref} args={[geometry, material, count]} receiveShadow frustumCulled={false} />;
 }
 
@@ -369,7 +397,7 @@ function FarmClutter() {
   return (
     <group>
       <Model model="oak" position={[-8, 0, -12.4]} scale={3.2} />
-      <Model model="palmTall" position={[13.6, 0, -15.6]} scale={4.2} />
+      <Model model="palmTall" position={[14.5, 0, -17]} scale={4.2} />
       <Model model="palm" position={[-8.4, 0, -16]} scale={4} />
       <Model model="palmBend" position={[14, 0, -9.5]} scale={3.8} />
       <Model model="logs" position={[-7.4, 0, -14.6]} scale={3} rotation={[0, Math.PI / 2, 0]} />

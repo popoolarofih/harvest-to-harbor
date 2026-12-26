@@ -133,7 +133,7 @@ export const WAREHOUSE_UPGRADE_KG = 2_500;
 
 export const UPGRADES = {
   irrigation: { label: 'Drip irrigation', cost: 180_000, blurb: 'Automatically waters any plot below 45% moisture each morning, using tank water.' },
-  warehouse: { label: 'Warehouse extension', cost: 150_000, blurb: `+${WAREHOUSE_UPGRADE_KG.toLocaleString()} kg dry, covered storage. Stock over capacity spoils fast.` },
+  warehouse: { label: 'Warehouse extension', cost: 150_000, blurb: `+${WAREHOUSE_UPGRADE_KG.toLocaleString()} kg dry, covered storage, and a bigger building each time. Stock over capacity spoils fast.` },
   tank: { label: 'Bigger water tank', cost: 90_000, blurb: `+${TANK_UPGRADE_LITRES.toLocaleString()} L. Fewer borehole runs and more rainwater caught.` },
   racks: { label: 'More drying racks', cost: 110_000, blurb: `Room to dry another ${RACK_UPGRADE_KG.toLocaleString()} kg of fresh ginger at once. Add as many as you like.` },
   mill: { label: 'Hammer mill', cost: 200_000, blurb: 'Grinds dried ginger into powder, the highest-value product. Runs on diesel.' },
@@ -141,7 +141,7 @@ export const UPGRADES = {
   still: { label: 'Steam distillery', cost: 750_000, blurb: 'Distils dried ginger into essential oil. A tonne makes only about 22 kg, but perfumers pay more for it than for anything else you make.' },
   solarDryer: { label: 'Solar tunnel dryer', cost: 250_000, blurb: 'A plastic-covered drying tunnel: dries 30% faster and rain can no longer re-wet the racks.' },
   factory: { label: 'Processing Factory', cost: 900_000, blurb: 'A second drying line (double rack capacity) and a packaging line that cuts sealed-bag costs by 40%.' },
-  land: { label: 'Lease another hectare', cost: 400_000, blurb: '+8 plots each time, up to four hectares: first beside your field, then the South Field across the footbridge. Each costs more than the last.' },
+  land: { label: 'Lease another hectare', cost: 400_000, blurb: '+8 beds each time, for as long as you like: beside your field, then across the footbridge, then new fields past the south road. Each costs a little more than the last.' },
   solarPump: { label: 'Solar borehole pump', cost: 350_000, blurb: 'Panels drive the borehole pump: filling the tank no longer burns diesel, and fuel spikes stop hurting.' },
   tractor: { label: 'Tractor & ridger', cost: 1_200_000, blurb: 'Field crews prepare and plant twice as many beds a day, and every bed costs 30% less to prepare.' },
   digger: { label: 'Mechanical ginger digger', cost: 650_000, blurb: 'Lifts rhizomes without snapping them: +6% harvest weight, harvesting takes half the energy, and crews lift three times as many beds.' },
@@ -159,11 +159,10 @@ export const DIGGER_YIELD_BONUS = 0.06;
 export const COMPANY_TRUCK = { baseMult: 0.5, perKgMult: 0.7, breakdownMult: 0.3 };
 export const EXPORT_OFFICE_FEE_DISCOUNT = 0.5;
 export const LAND_PLOTS_PER_LEASE = 8;
-export const MAX_LAND_LEASES = 4;
-/** Price multiplier and level needed for each home hectare in turn. The first is beside the field; the rest lie across the stream. */
-export const LAND_LEASES = [{ mult: 1, level: 5 }, { mult: 1.5, level: 7 }, { mult: 2, level: 10 }, { mult: 2.75, level: 14 }];
-/** Hectares that can be leased beside each bought compound (it has no buildings in the way). */
-export const MAX_COMPOUND_LEASES = 5;
+/** Price multiplier and level needed for the first home hectares in turn. The first is beside the field; the rest lie across the stream. */
+const LAND_LEASES = [{ mult: 1, level: 5 }, { mult: 1.5, level: 7 }, { mult: 2, level: 10 }, { mult: 2.75, level: 14 }];
+/** Land never runs out: after those four, fields keep opening south of the farm road, each a step dearer than the last. */
+export const landLease = (n: number) => LAND_LEASES[n] ?? { mult: 2.75 + 0.75 * (n - LAND_LEASES.length + 1), level: 14 };
 
 // ---- More farms: compounds bought away from home ----
 export interface CompoundSite {

@@ -1,14 +1,14 @@
 'use client';
 import { Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial, Object3D, Vector3, type InstancedMesh } from 'three';
 import { plotName } from '../../game/simulation';
 import type { Plot as PlotState } from '../../game/types';
 import { useGameStore, type Fx } from '../../stores/gameStore';
 import { plotPosition } from './layout';
 import Text from './Label';
-import { walkTo } from './playerState';
+import { player, view, walkTo } from './playerState';
 import { bumps, grain } from './textures';
 import { sway } from './wind';
 
@@ -70,44 +70,78 @@ function rhizomeGeometry() {
 }
 
 const plantMaterial = (flex: number) => sway(new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.6 }), flex);
-const CAPACITY = 1200;
+/** A farm this size is drawn in full. Past it, only the beds round the player are; the rest are drawn plainly, all in one go. */
+const FULL_DETAIL = 72, NEAR = 17;
+const FAR_CLUMPS = [0, 2, 4, 6, 8];
+const shown = (p: PlotState) => p.status === 'growing' || p.status === 'ready';
 
-/** Every plant on the farm in three draw calls. Rebuilt only when a bed actually changes. */
-function Crops() {
-  const plots = useGameStore(s => s.plots), site = useGameStore(s => s.site);
+/** Every plant on these beds in three draw calls. Rebuilt only when a bed actually changes. */
+function Crops({ beds, far }: { beds: PlotState[]; far?: boolean }) {
   const ginger = useRef<InstancedMesh>(null), soy = useRef<InstancedMesh>(null), roots = useRef<InstancedMesh>(null);
   const geo = useMemo(() => ({ ginger: gingerGeometry(), soy: soyGeometry(), roots: rhizomeGeometry() }), []);
   const mat = useMemo(() => ({ ginger: plantMaterial(1.7), soy: plantMaterial(1.4), roots: new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.7 }) }), []);
+  const clumps = far ? FAR_CLUMPS : CLUMPS.map((_, i) => i);
+  // Room for a few more beds than there are, so buying land does not rebuild the meshes every time.
+  const capacity = Math.ceil((beds.length + 1) / 32) * 32 * clumps.length;
   useLayoutEffect(() => {
     const g = ginger.current, b = soy.current, r = roots.current;
-    if (!g || !b || !r) return;
+    if (!g || !b) return;
     const o = new Object3D(), c = new Color();
     let ng = 0, nb = 0, nr = 0;
-    for (const p of plots) {
-      if (p.compound !== site || (p.status !== 'growing' && p.status !== 'ready')) continue;
+    for (const p of beds) {
+      if (!shown(p)) continue;
       const [px, , pz] = plotPosition(p.x, p.z), isSoy = p.crop === 'soybean';
       // After germination, gaps in the bed show how many setts actually came up.
-      const visible = p.germinated ? Math.max(1, Math.round(CLUMPS.length * p.stand)) : CLUMPS.length;
-      const size = 0.22 + (Math.min(100, p.growth) / 100) * 1.0;
+      const visible = p.germinated ? Math.max(1, Math.round(clumps.length * p.stand)) : clumps.length;
+      const size = (0.22 + (Math.min(100, p.growth) / 100) * 1.0) * (far ? 1.25 : 1);
       const base = p.ridged ? 0.24 : 0.09;
-      for (let i = 0; i < visible; i++) {
-        const [x, z] = CLUMPS[i], j = Math.sin(p.id * 7.1 + i * 12.9) * 0.5 + 0.5;
+      for (let n = 0; n < visible; n++) {
+        const i = clumps[n], [x, z] = CLUMPS[i], j = Math.sin(p.id * 7.1 + i * 12.9) * 0.5 + 0.5;
         o.position.set(px + x + (j - 0.5) * 0.12, base - 0.03, pz + z); o.rotation.set(0, j * 6.28, 0); o.scale.setScalar(size * (0.88 + j * 0.26)); o.updateMatrix();
-        const m = isSoy ? b : g, n = isSoy ? nb++ : ng++;
-        if (n >= CAPACITY) continue;
-        m.setMatrixAt(n, o.matrix); m.setColorAt(n, c.set(cropTint(p)).multiplyScalar(0.9 + j * 0.2));
-        if (!isSoy && p.status === 'ready' && nr < CAPACITY) { o.position.y = base - 0.01; o.position.z += 0.13; o.scale.setScalar(0.9 + j * 0.4); o.updateMatrix(); r.setMatrixAt(nr++, o.matrix); }
+        const m = isSoy ? b : g, at = isSoy ? nb++ : ng++;
+        m.setMatrixAt(at, o.matrix); m.setColorAt(at, c.set(cropTint(p)).multiplyScalar(0.9 + j * 0.2));
+        if (r && !isSoy && p.status === 'ready') { o.position.y = base - 0.01; o.position.z += 0.13; o.scale.setScalar(0.9 + j * 0.4); o.updateMatrix(); r.setMatrixAt(nr++, o.matrix); }
       }
     }
-    g.count = Math.min(ng, CAPACITY); b.count = Math.min(nb, CAPACITY); r.count = nr;
-    for (const m of [g, b, r]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-  }, [plots, site]);
+    g.count = ng; b.count = nb; if (r) r.count = nr;
+    for (const m of [g, b, r]) {
+      if (!m) continue;
+      m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  });
   return (
-    <>
-      <instancedMesh ref={ginger} args={[geo.ginger, mat.ginger, CAPACITY]} castShadow receiveShadow frustumCulled={false} />
-      <instancedMesh ref={soy} args={[geo.soy, mat.soy, CAPACITY]} castShadow receiveShadow frustumCulled={false} />
-      <instancedMesh ref={roots} args={[geo.roots, mat.roots, CAPACITY]} castShadow receiveShadow frustumCulled={false} />
-    </>
+    <group key={capacity}>
+      <instancedMesh ref={ginger} args={[geo.ginger, mat.ginger, capacity]} castShadow={!far} receiveShadow frustumCulled={false} />
+      <instancedMesh ref={soy} args={[geo.soy, mat.soy, capacity]} castShadow={!far} receiveShadow frustumCulled={false} />
+      {!far && <instancedMesh ref={roots} args={[geo.roots, mat.roots, capacity]} castShadow receiveShadow frustumCulled={false} />}
+    </group>
+  );
+}
+
+const soilColor = (p: PlotState) => { const wet = Math.min(1, p.moisture / 100); return p.status === 'empty' ? `hsl(28, 28%, ${Math.round(30 - wet * 9)}%)` : `hsl(26, 38%, ${Math.round(33 - wet * 13)}%)`; };
+/** Soil and ridges of the beds further off: two draw calls however many there are. A tap still walks there. */
+function FarSoil({ beds }: { beds: PlotState[] }) {
+  const soil = useRef<InstancedMesh>(null), ridges = useRef<InstancedMesh>(null), capacity = Math.ceil((beds.length + 1) / 32) * 32;
+  useLayoutEffect(() => {
+    const m = soil.current, r = ridges.current; if (!m || !r) return;
+    const o = new Object3D(), c = new Color();
+    let n = 0;
+    beds.forEach((p, i) => {
+      const [x, , z] = plotPosition(p.x, p.z);
+      c.setStyle(soilColor(p));
+      o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.position.set(x, 0.03, z); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c);
+      if (p.ridged) for (const k of [-0.6, 0, 0.6]) { o.position.set(x, 0.06, z + k); o.rotation.set(0, 0, Math.PI / 2); o.scale.set(0.82, 1, 1); o.updateMatrix(); r.setMatrixAt(n, o.matrix); r.setColorAt(n++, c); }
+    });
+    m.count = beds.length; r.count = n;
+    for (const k of [m, r]) { k.instanceMatrix.needsUpdate = true; if (k.instanceColor) k.instanceColor.needsUpdate = true; k.computeBoundingSphere(); }
+  });
+  return (
+    <group key={capacity}>
+      <instancedMesh ref={soil} args={[undefined, undefined, capacity]} receiveShadow
+        onClick={e => { const p = beds[e.instanceId ?? -1]; if (!p) return; e.stopPropagation(); walkTo(new Vector3(...plotPosition(p.x, p.z)), { kind: 'plot', id: p.id }); }}>
+        <boxGeometry args={[1.94, 0.1, 1.94]} /><meshStandardMaterial map={grain(1, 0.45)} normalMap={bumps(1, 1, 3.4)} roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh ref={ridges} args={[undefined, undefined, capacity * 3]} receiveShadow><cylinderGeometry args={[0.23, 0.25, 1.86, 7, 1, false, 0, Math.PI]} /><meshStandardMaterial map={grain(1, 0.45)} normalMap={bumps(1, 2, 4)} roughness={0.85} /></instancedMesh>
+    </group>
   );
 }
 
@@ -179,8 +213,7 @@ function Plot({ id }: { id: number }) {
   const selected = useGameStore(s => s.selectedPlot === id);
   const near = useGameStore(s => s.nearby?.kind === 'plot' && s.nearby.id === id);
   const pos = plotPosition(p.x, p.z);
-  const wet = Math.min(1, p.moisture / 100);
-  const soil = p.status === 'empty' ? `hsl(28, 28%, ${30 - wet * 9}%)` : `hsl(26, 38%, ${33 - wet * 13}%)`;
+  const wet = Math.min(1, p.moisture / 100), soil = soilColor(p);
   return (
     <group position={pos} onClick={e => { e.stopPropagation(); walkTo(new Vector3(...pos), { kind: 'plot', id }); }}
       onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
@@ -197,8 +230,28 @@ function Plot({ id }: { id: number }) {
   );
 }
 
+/** Which way the player is looking from, to the nearest few steps, so nearby beds are only picked again after a short walk. */
+function useWatchSpot(on: boolean) {
+  const [spot, setSpot] = useState(() => ({ x: player.pos.x, z: player.pos.z })), wait = useRef(0);
+  useFrame((_, dt) => {
+    if (!on || (wait.current -= dt) > 0) return;
+    wait.current = 0.3;
+    const at = view.mode === 'inspect' ? view.inspectFocus : player.pos;
+    if (Math.hypot(at.x - spot.x, at.z - spot.z) > 3) setSpot({ x: at.x, z: at.z });
+  });
+  return spot;
+}
+
 export default function Field() {
-  // A string key, so the field only re-renders when beds are added or the player travels, not on every crop change.
-  const ids = useGameStore(s => s.plots.filter(p => p.compound === s.site).map(p => p.id).join(','));
-  return <group><Crops />{ids.split(',').filter(Boolean).map(Number).map(id => <Plot key={id} id={id} />)}</group>;
+  const plots = useGameStore(s => s.plots), site = useGameStore(s => s.site);
+  const beds = useMemo(() => plots.filter(p => p.compound === site), [plots, site]), big = beds.length > FULL_DETAIL;
+  const spot = useWatchSpot(big);
+  const [near, far] = useMemo(() => {
+    if (!big) return [beds, []];
+    const close: PlotState[] = [], rest: PlotState[] = [];
+    // A little further ahead than behind: the camera looks north from the south.
+    for (const p of beds) { const [x, , z] = plotPosition(p.x, p.z); (Math.hypot(x - spot.x, z - spot.z + 3) < NEAR ? close : rest).push(p); }
+    return [close, rest];
+  }, [beds, big, spot]);
+  return <group><Crops beds={near} />{big && <><Crops beds={far} far /><FarSoil beds={far} /></>}{near.map(p => <Plot key={p.id} id={p.id} />)}</group>;
 }

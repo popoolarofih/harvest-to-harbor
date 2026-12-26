@@ -21,7 +21,7 @@ function facts(s: GameState, id: SectionId): Fact[] {
     case 'market': return [['Fresh ginger', `${money(s.market.fresh)}/kg`], ['Dried ginger', `${money(s.market.dried)}/kg`], ['US dollar', `₦${Math.round(s.fxRate).toLocaleString()}`]];
     case 'trade': { const t = live(s); return [['Signed contracts', String(t.open)], ['On the move', String(t.moving)], ['New offers', String(t.offers)], ['Factory hands', String(factoryHands(s))]]; }
     case 'business': return [['Cash', money(s.cash)], ['Paid each night', money(dailyFixedCosts(s))], ['Staff', String(s.workers)], ['Debt', money(totalDebt(s))]];
-    case 'estate': return [['Built', `${s.estate.owned.length} of ${ESTATE_ITEMS.length}`], ['Earns each night', money(estateIncome(s.estate.owned))], ['Energy each day', `+${estateEnergy(s.estate.owned)}`]];
+    case 'estate': return [['Built', `${s.estate.owned.length} of ${ESTATE_ITEMS.length}`], ['Earns each night', money(estateIncome(s.estate))], ['Energy each day', `+${estateEnergy(s.estate)}`]];
     case 'life': return [['Your own money', money(s.owner.purse)], ['Yours each night', money(ownIncome(s) + s.owner.pay * 0.9 - livingOf(s).cost)], ['Home', moodWord(s.owner.mood)], ['Work', jobById(s.owner.job)?.label ?? 'The farm only']];
     case 'explore': return [['Friends', `${PEOPLE.filter(p => heartsOf(s, p) > 0).length} of ${PEOPLE.length}`], ['Trips open', String(EXPEDITIONS.filter(e => !expeditionBlocked(s, e.id)).length)], ['Relics', `${s.adventure.relics.length} of ${RELICS.length}`]];
     case 'friends': { const f = useFriends.getState(), n = f.links.filter(l => l.state === 'friends').length; return [['Friends', String(n)], ['Sold this week', money(weekSales(s))], ['Week ends in', plural(weekDaysLeft(Date.now()), 'day')]]; }
@@ -34,7 +34,7 @@ function facts(s: GameState, id: SectionId): Fact[] {
 export function sectionNote(s: GameState, id: SectionId): string {
   switch (id) {
     case 'business': { const m = managerOf(s); return `${plural(s.workers, 'worker')}, ${m ? `${m.name} manages` : 'no manager yet'}`; }
-    case 'estate': return s.estate.owned.length ? `${money(estateIncome(s.estate.owned))} a night from ${plural(s.estate.owned.length, 'project')}` : 'Animals, shops and village projects';
+    case 'estate': return s.estate.owned.length ? `${money(estateIncome(s.estate))} a night from ${plural(s.estate.owned.length, 'project')}` : 'Animals, shops and village projects';
     case 'life': return `${money(s.owner.purse)} of your own, ${jobById(s.owner.job)?.label.toLowerCase() ?? 'no work outside the farm'}`;
     case 'explore': { const n = PEOPLE.filter(p => !chattedToday(s, p)).length; return n ? `${n} ${n === 1 ? 'person' : 'people'} to talk to today` : 'You have talked to everyone today'; }
     case 'friends': { const f = useFriends.getState(), asks = f.links.filter(l => l.state === 'wants').length; return f.gifts.length ? `${plural(f.gifts.length, 'present')} waiting` : asks ? `${plural(asks, 'person')} wants to be friends`.replace('persons wants', 'people want') : 'Visit, trade and compete'; }
@@ -65,11 +65,16 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
 }
 
 /** A number with a button either side: one tap per change, no slider to aim at. */
-export function Stepper({ label, note, value, min = 0, max, onChange }: { label: string; note?: ReactNode; value: number; min?: number; max: number; onChange: (n: number) => void }) {
+/** How many to buy with one tap. */
+export function BuyCount({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return <div className="buy-count" role="group" aria-label="How many to buy with one tap">{[1, 5, 10].map(n => <button key={n} className={n === value ? 'on' : ''} aria-pressed={n === value} onClick={() => onChange(n)}>Buy {n}</button>)}</div>;
+}
+
+export function Stepper({ label, note, value, min = 0, max, step = 1, onChange }: { step?: number; label: string; note?: ReactNode; value: number; min?: number; max: number; onChange: (n: number) => void }) {
   return (
     <div className="stepper">
       <div><b>{label}</b>{note && <small>{note}</small>}</div>
-      <div className="step-ctl"><button onClick={() => onChange(value - 1)} disabled={value <= min} aria-label={`${label}: one fewer`}>−</button><output>{value}</output><button onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`${label}: one more`}>+</button></div>
+      <div className="step-ctl"><button onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label={`${label}: one fewer`}>−</button><output>{value}</output><button onClick={() => onChange(Math.min(max, value + step))} disabled={value >= max} aria-label={`${label}: one more`}>+</button></div>
     </div>
   );
 }

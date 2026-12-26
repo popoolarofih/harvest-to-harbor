@@ -1,10 +1,13 @@
 // Things to spend money on beyond the ginger itself. Data only, so state.ts can use it without an import cycle.
+import type { EstateState } from './types';
+
 export type EstateId =
   | 'okada' | 'garden' | 'lights' | 'villa' | 'fountain' | 'statue'
   | 'hens' | 'bees' | 'goats' | 'fishpond' | 'cattle'
   | 'stall' | 'kitchen' | 'guesthouse'
-  | 'villageWell' | 'school' | 'clinic' | 'pavedRoad';
-export type EstateGroup = 'comfort' | 'livestock' | 'business' | 'community';
+  | 'villageWell' | 'school' | 'clinic' | 'pavedRoad'
+  | 'teaFactory' | 'fuelStation' | 'plaza' | 'hotel' | 'university' | 'stadium';
+export type EstateGroup = 'comfort' | 'livestock' | 'business' | 'community' | 'ventures';
 
 export interface EstateItem {
   id: EstateId; group: EstateGroup; label: string; icon: string; cost: number; minLevel: number; blurb: string;
@@ -12,7 +15,7 @@ export interface EstateItem {
   income?: number;
   /** Extra energy every morning. */
   energy?: number;
-  /** One-off reputation when built. */
+  /** Reputation when built. Every later level adds half as much again. */
   reputation?: number;
   requires?: EstateId;
   /** What owning it does for the farm, beyond money. The rule itself lives where it applies: search for estatePerk. */
@@ -24,6 +27,7 @@ export const ESTATE_GROUPS: Record<EstateGroup, { label: string; blurb: string }
   livestock: { label: 'Livestock', blurb: 'Animals that pay every night and help your fields.' },
   business: { label: 'Side businesses', blurb: 'Roadside ventures at Kafanchan Junction. They earn every night, and each one makes the farm itself better.' },
   community: { label: 'Community projects', blurb: 'Give back to the village. Your name opens doors.' },
+  ventures: { label: 'Big ventures', blurb: 'For farmers with serious money. Each one goes up on the west side of the highway, south of the village.' },
 };
 
 export const ESTATE_ITEMS: EstateItem[] = [
@@ -48,9 +52,23 @@ export const ESTATE_ITEMS: EstateItem[] = [
   { id: 'pavedRoad', group: 'community', label: 'Tar the farm road', icon: '🛣️', cost: 1_800_000, minLevel: 9, reputation: 8, blurb: 'Asphalt from the farm to the highway. Trucks break down far less, for good.', perk: 'Truck breakdowns drop by 60%.' },
   { id: 'school', group: 'community', label: 'Primary school block', icon: '🏫', cost: 2_600_000, minLevel: 12, reputation: 14, blurb: 'Three classrooms with your farm name over the door.', perk: 'Night classes for your staff: they gain experience 50% faster.' },
   { id: 'clinic', group: 'community', label: 'Health clinic', icon: '🏥', cost: 4_500_000, minLevel: 18, reputation: 20, energy: 8, blurb: 'A nurse, a solar fridge, a maternity ward. A healthy crew: +8 energy a day.', perk: 'Healthy crews: worker shortages are three times rarer.' },
+
+  { id: 'teaFactory', group: 'ventures', label: 'Ginger tea factory', icon: '🍵', cost: 12_000_000, minLevel: 18, income: 170_000, blurb: 'Your own brand of tea bags, on shelves from Jos to Lagos.', perk: 'Buys up to 60 kg of your spare dried ginger a night, 40% above market price.' },
+  { id: 'fuelStation', group: 'ventures', label: 'Filling station', icon: '⛽', cost: 20_000_000, minLevel: 20, income: 290_000, blurb: 'Four pumps on the highway. The queue never quite ends.', perk: 'Diesel for the farm costs 30% less.' },
+  { id: 'plaza', group: 'ventures', label: 'Shopping plaza', icon: '🛍️', cost: 35_000_000, minLevel: 22, income: 500_000, reputation: 8, blurb: 'Rent from tailors, phone shops and a very busy suya spot.', perk: 'Everything your crews need is close by: they do 10% more a day.' },
+  { id: 'hotel', group: 'ventures', label: 'Harbor Grand Hotel', icon: '🏨', cost: 60_000_000, minLevel: 24, income: 850_000, reputation: 12, blurb: 'Conference hall, rooftop view, power that stays on.', perk: 'Foreign buyers feel at home: new contracts pay 5% more.' },
+  { id: 'university', group: 'ventures', label: 'College of Agriculture', icon: '🎓', cost: 90_000_000, minLevel: 26, income: 700_000, reputation: 40, energy: 10, blurb: 'Lecture halls and trial plots for a thousand students.', perk: 'Lecturers train your staff: they gain experience 50% faster.' },
+  { id: 'stadium', group: 'ventures', label: 'Town stadium', icon: '🏟️', cost: 140_000_000, minLevel: 28, income: 1_900_000, reputation: 50, blurb: 'Home of Kafanchan United. Every seat is louder than the last.', perk: 'Match crowds: your roadside stall sells three times as much.' },
 ];
-const sumOwned = (owned: readonly string[], key: 'income' | 'energy') => ESTATE_ITEMS.reduce((t, i) => t + (owned.includes(i.id) ? i[key] ?? 0 : 0), 0);
 export const estateItem = (id: EstateId) => ESTATE_ITEMS.find(i => i.id === id)!;
-export const estateIncome = (owned: readonly string[]) => sumOwned(owned, 'income');
-export const estateEnergy = (owned: readonly string[]) => sumOwned(owned, 'energy');
+/** 0 before it is bought, 1 when it is, and one more for every improvement after. There is no last level. */
+export const estateLevel = (e: EstateState, id: string) => (e.owned.includes(id) ? 1 + (e.levels?.[id] ?? 0) : 0);
+/** Nightly income of one thing at a level: each level earns as much as the first. */
+export const incomeAt = (i: EstateItem, level: number) => (i.income ?? 0) * level;
+/** Later comforts add half of what the first did. */
+export const energyAt = (i: EstateItem, level: number) => (i.energy && level > 0 ? i.energy + Math.ceil(i.energy / 2) * (level - 1) : 0);
+export const estateIncome = (e: EstateState) => ESTATE_ITEMS.reduce((t, i) => t + incomeAt(i, estateLevel(e, i.id)), 0);
+export const estateEnergy = (e: EstateState) => ESTATE_ITEMS.reduce((t, i) => t + energyAt(i, estateLevel(e, i.id)), 0);
+/** How much faster the okada goes: every tune-up helps, and it never quite reaches 40%. */
+export const rideTune = (level: number) => 1 + 0.4 * (1 - 0.88 ** Math.max(0, level - 1));
 export const estatePerk = (s: { estate: { owned: readonly string[] } }, id: EstateId) => s.estate.owned.includes(id);

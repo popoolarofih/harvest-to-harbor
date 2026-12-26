@@ -1,6 +1,6 @@
-import { PEOPLE, compoundSite, currentMission, estateItem, isNpc, person, plotName, plotsAt, plural, type EstateId, type PersonId, type Plot } from '../../game/simulation';
+import { PEOPLE, compoundSite, currentMission, estateItem, isNpc, listSome, person, plotName, plotsAt, plural, type EstateId, type PersonId, type Plot } from '../../game/simulation';
 import type { Panel, Store, Target } from '../../stores/gameStore';
-import { BAOBAB, ESTATE_SPOTS, STATIONS, WATERFALL, personPlace, personSpot, plotPosition } from './layout';
+import { BAOBAB, ESTATE_SPOTS, FAR_BLOCK, FAR_ROW, STATIONS, WATERFALL, personPlace, personSpot, plotPosition } from './layout';
 
 export type PinKind = 'field' | 'place' | 'person' | 'estate';
 export type PinIcon = 'field' | 'house' | 'warehouse' | 'shed' | 'water' | 'truck' | 'bus' | 'tree' | 'falls' | 'ship' | 'estate' | 'person';
@@ -34,16 +34,23 @@ const field = (id: string, label: string, beds: Plot[]): MapPin[] => {
   return [{
     id, kind: 'field', icon: 'field', label, pos: [mid(0), 0, mid(2)], target: { kind: 'plot', id: next.id }, ready: ready.map(p => p.id),
     sub: `${plural(beds.length, 'bed')} · ${count('growing')} growing · ${ready.length} ready`,
-    text: ready.length ? `${ready.map(plotName).slice(0, 8).join(', ')}${ready.length > 8 ? ' and more' : ''} can be harvested now.` : sick.length ? `${sick.map(plotName).join(', ')} need treatment.` : count('empty') ? `${plural(count('empty'), 'empty bed')} to prepare and plant.` : 'Everything here is growing. Nothing needs you yet.',
+    text: ready.length ? `${listSome(ready.map(plotName))} can be harvested now.` : sick.length ? `${listSome(sick.map(plotName))} need treatment.` : count('empty') ? `${plural(count('empty'), 'empty bed')} to prepare and plant.` : 'Everything here is growing. Nothing needs you yet.',
   }];
 };
+
+/** The land past the south road, one pin for every eight rows so a long farm stays easy to read. */
+function farFields(beds: Plot[]): MapPin[] {
+  const strips = new Map<number, Plot[]>();
+  for (const p of beds) if (p.z >= FAR_ROW) { const n = Math.floor((p.z - FAR_ROW) / (2 * FAR_BLOCK)) + 1; strips.set(n, [...(strips.get(n) ?? []), p]); }
+  return [...strips].flatMap(([n, own]) => field(`far-field-${n}`, `Far field ${n}`, own));
+}
 
 const station = (id: keyof typeof STATIONS, icon: PinIcon, label: string, sub: string, text: string, panel?: Panel): MapPin => ({ id, kind: 'place', icon, label, sub, text, panel, pos: STATIONS[id].pos, target: { kind: 'station', id } });
 
 /** Everything worth finding in the 3D scene the player is in, most important first (labels give way in this order). */
 export function mapPins(s: Store): MapPin[] {
   const beds = plotsAt(s.plots, s.site);
-  if (s.site) return field('field', compoundSite(s.site).name, beds);
+  if (s.site) return [...field('field', compoundSite(s.site).name, beds.filter(p => p.z < FAR_ROW)), ...farFields(beds)];
   const mission = currentMission(s)?.npc;
   const people = PEOPLE.filter(id => personPlace(id) === s.place).map((id): MapPin => {
     const p = person(id);
@@ -56,7 +63,8 @@ export function mapPins(s: Store): MapPin[] {
   ];
   return [
     ...field('home-field', 'Home field', beds.filter(p => p.z < 4)),
-    ...field('south-field', 'South Field', beds.filter(p => p.z >= 4)),
+    ...field('south-field', 'South Field', beds.filter(p => p.z >= 4 && p.z < FAR_ROW)),
+    ...farFields(beds),
     ...people.filter(p => p.mission),
     station('home', 'house', 'Family home', 'Across the east road', 'Your own money, work outside the farm, and Mama’s cooking.', 'life'),
     station('office', 'house', 'Farmhouse & office', 'Your farm', 'Staff, equipment, loans and new land.', 'business'),

@@ -5,6 +5,7 @@ import { AdditiveBlending, CanvasTexture, Color, Object3D, RepeatWrapping, SRGBC
 import { RACK_UPGRADE_KG, SAFE_MOISTURE, equipmentLevel, rackCapacity, compoundSite, plotsAt, storedKg, warehouseCapacity, type CompoundSiteId } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import { BOREHOLE_POS, BUILDINGS, PLOT_SPACING, SIGNBOARD_POS, TANK_POS, plotPosition, ROADSIDE_RACKS } from './layout';
+import { officeSize, shedLevel, shedSize, sizeAt, tankSize, warehouseSize } from './growth';
 import Text from './Label';
 import { lampGlow, night, windowGlow } from './glow';
 import { hatFor } from './Accessories';
@@ -57,8 +58,12 @@ export function GableRoof({ w, d, y, pitch = 0.42, roof }: { w: number; d: numbe
   );
 }
 
+/** Height of one storey. */
+export const FLOOR = 2.05;
 /** Block house, plastered and painted with a darker dado band, burglar-proof windows that glow after dark, and a zinc roof. */
-export function BlockBuilding({ w, d, h, wall, band, door = 'wood', roof }: { w: number; d: number; h: number; wall: string; band: string; door?: 'wood' | 'metal' | 'open'; roof?: string }) {
+export function BlockBuilding({ w, d, h, wall, band, door = 'wood', roof, doors = [0], windows = [-w * 0.33, w * 0.33], flat }: { doors?: number[]; windows?: number[]; flat?: boolean; w: number; d: number; h: number; wall: string; band: string; door?: 'wood' | 'metal' | 'open'; roof?: string }) {
+  // A taller wall gets another row of windows for every floor it has room for.
+  const floors = Math.max(1, Math.floor((h + 0.6) / FLOOR));
   return (
     <group>
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow><boxGeometry args={[w, h, d]} /><meshStandardMaterial color={wall} map={grain(2, 0.28)} normalMap={bumps(3, 2, 1.2)} roughness={0.95} /></mesh>
@@ -67,21 +72,22 @@ export function BlockBuilding({ w, d, h, wall, band, door = 'wood', roof }: { w:
       {[-1, 1].flatMap(a => [-1, 1].map(b => <mesh key={`${a}${b}`} position={[a * w / 2, h / 2, b * d / 2]} castShadow><boxGeometry args={[0.2, h, 0.2]} /><meshStandardMaterial color={wall} roughness={0.95} /></mesh>))}
       <mesh position={[0, 0.06, d / 2 + 0.6]} receiveShadow><boxGeometry args={[w + 0.4, 0.12, 1.2]} /><meshStandardMaterial color="#a39c8f" map={grain(2, 0.4)} normalMap={bumps(3, 1, 1.5)} /></mesh>
       {door === 'open'
-        ? <mesh position={[0, 1.1, d / 2 + 0.02]}><planeGeometry args={[2.2, 2.2]} /><meshStandardMaterial color="#231d17" /></mesh>
+        ? doors.map(x => <mesh key={x} position={[x, 1.1, d / 2 + 0.02]}><planeGeometry args={[2.2, 2.2]} /><meshStandardMaterial color="#231d17" /></mesh>)
         : <>
           <mesh position={[0, 1.03, d / 2 + 0.02]}><boxGeometry args={[1.1, 2.12, 0.05]} /><meshStandardMaterial color="#f3ead6" /></mesh>
           <mesh position={[0, 1, d / 2 + 0.05]}><boxGeometry args={[0.9, 2, 0.06]} /><meshStandardMaterial color={door === 'metal' ? '#3e5d73' : '#6b4226'} map={grain(1, 0.3)} /></mesh>
           <mesh position={[0.33, 1, d / 2 + 0.1]}><sphereGeometry args={[0.04, 8, 8]} /><meshStandardMaterial color="#d9b44a" metalness={0.8} roughness={0.3} /></mesh>
         </>}
-      {[-1, 1].map(side => (
-        <group key={side} position={[side * w * 0.33, 1.45, d / 2 + 0.03]}>
+      {Array.from({ length: floors }, (_, f) => windows.map(at => (
+        <group key={`${f},${at}`} position={[at, 1.45 + f * FLOOR, d / 2 + 0.03]}>
           <mesh><boxGeometry args={[1.02, 0.92, 0.03]} /><meshStandardMaterial color="#f3ead6" /></mesh>
           <mesh material={windowGlow} position={[0, 0, 0.01]}><boxGeometry args={[0.88, 0.78, 0.04]} /></mesh>
           {[-0.3, -0.1, 0.1, 0.3].map(x => <mesh key={x} position={[x, 0, 0.05]}><boxGeometry args={[0.03, 0.8, 0.03]} /><meshStandardMaterial color="#555" metalness={0.6} /></mesh>)}
           <mesh position={[0, 0.58, 0.16]} rotation={[0.5, 0, 0]} castShadow><boxGeometry args={[1.15, 0.04, 0.4]} /><meshStandardMaterial color={band} /></mesh>
         </group>
-      ))}
-      <GableRoof w={w} d={d} y={h} roof={roof} />
+      )))}
+      {Array.from({ length: floors - 1 }, (_, f) => <mesh key={f} position={[0, 0.42 + (f + 1) * FLOOR, 0]}><boxGeometry args={[w + 0.12, 0.1, d + 0.12]} /><meshStandardMaterial color={band} /></mesh>)}
+      {flat ? <mesh position={[0, h + 0.12, 0]} castShadow><boxGeometry args={[w + 0.4, 0.34, d + 0.4]} /><meshStandardMaterial color={roof ?? band} map={grain(2, 0.2)} /></mesh> : <GableRoof w={w} d={d} y={h} roof={roof} />}
     </group>
   );
 }
@@ -106,10 +112,10 @@ export function Halo({ position, size = 5 }: { position: [number, number, number
 }
 
 export function Farmhouse() {
-  const b = BUILDINGS.office;
+  const b = BUILDINGS.office, size = officeSize(useGameStore(s => equipmentLevel(s, 'exportOffice')));
   return (
     <group position={[b.pos[0], 0, b.pos[2]]}>
-      <BlockBuilding w={b.size[0]} d={b.size[1]} h={2.7} wall="#ead9b4" band="#a0563a" />
+      <group position={[size.dx, 0, size.dz]}><BlockBuilding w={size.w} d={size.d} h={size.h} wall="#ead9b4" band="#a0563a" /></group>
       {/* Hung out past the eave, where the camera can see it over the roof edge. */}
       <group position={[0, 2.5, b.size[1] / 2 + 0.62]} rotation={[-0.3, 0, 0]}>
         <mesh castShadow><boxGeometry args={[2.3, 0.42, 0.06]} /><meshStandardMaterial color="#5a3a22" roughness={0.85} /></mesh>
@@ -125,12 +131,12 @@ export function Farmhouse() {
 
 /** Once the export office opens, a painted board goes up over the farmhouse door. */
 function ExportOfficeSign() {
-  const open = useGameStore(s => !!s.upgrades.exportOffice);
+  const level = useGameStore(s => equipmentLevel(s, 'exportOffice')), open = level > 0;
   const brand = useGameStore(s => s.profile.exportBrand);
   if (!open) return null;
   const d = BUILDINGS.office.size[1];
   return (
-    <group position={[0, 3.1, d / 2 + 0.12]}>
+    <group position={[0, 3.1, d / 2 + 0.12]} scale={officeSize(level).h > 3.5 ? 0.7 : 1}>
       <mesh><boxGeometry args={[3.6, 0.55, 0.06]} /><meshStandardMaterial color="#123a5a" /></mesh>
       <Text position={[0, 0.07, 0.04]} fontSize={0.17} color="#ffd25a" anchorX="center">EXPORT OFFICE</Text>
       <Text position={[0, -0.14, 0.04]} fontSize={0.11} color="#e6eef5" anchorX="center">{brand}</Text>
@@ -140,11 +146,10 @@ function ExportOfficeSign() {
 
 /** Equipment the player has bought, parked where they can see it. */
 export function Equipment() {
-  const solar = useGameStore(s => !!s.upgrades.solarPump);
-  const digger = useGameStore(s => !!s.upgrades.digger);
+  const solar = useGameStore(s => equipmentLevel(s, 'solarPump')), digger = useGameStore(s => equipmentLevel(s, 'digger'));
   return (
     <group>
-      {solar && <group position={[BOREHOLE_POS[0] + 0.4, 0, BOREHOLE_POS[2] + 2.2]}>
+      {solar > 0 && <group position={[BOREHOLE_POS[0] + 0.4 - (sizeAt(solar, 1.5) - 1) * 1.6, 0, BOREHOLE_POS[2] + 2.2]} scale={[sizeAt(solar, 1.5), sizeAt(solar), sizeAt(solar, 1.5)]}>
         {[-0.9, 0.9].map(x => (
           <group key={x} position={[x, 0, 0]}>
             <mesh position={[0, 0.45, 0]}><cylinderGeometry args={[0.04, 0.04, 0.9, 6]} /><meshStandardMaterial color="#777" metalness={0.6} /></mesh>
@@ -152,7 +157,7 @@ export function Equipment() {
           </group>
         ))}
       </group>}
-      {digger && <group position={[8.2, 0, -9.6]} rotation={[0, -0.6, 0]}>
+      {digger > 0 && <group position={[8.2, 0, -9.6]} rotation={[0, -0.6, 0]} scale={[sizeAt(digger, 1.4), sizeAt(digger), sizeAt(digger, 1.4)]}>
         <mesh position={[0, 0.35, 0]} castShadow><boxGeometry args={[1.6, 0.25, 0.9]} /><meshStandardMaterial color="#c9761e" /></mesh>
         {[-0.5, 0, 0.5].map(x => <mesh key={x} position={[x, 0.12, 0.5]} rotation={[0.6, 0, 0]}><boxGeometry args={[0.08, 0.4, 0.08]} /><meshStandardMaterial color="#555" metalness={0.6} /></mesh>)}
         <Text position={[0, 0.9, 0]} fontSize={0.16} color="#fff6dc" outlineWidth={0.015} outlineColor="#1a120b">GINGER DIGGER</Text>
@@ -197,7 +202,9 @@ export function Outpost({ site }: { site: CompoundSiteId }) {
 }
 
 export function Warehouse() {
-  const b = BUILDINGS.warehouse;
+  const b = BUILDINGS.warehouse, level = useGameStore(s => s.upgrades.warehouseLevel), size = warehouseSize(level);
+  // The first door stays where it always was; a longer store gets more of them along the front.
+  const left = -size.w / 2, doors = [0, 1, 2].map(i => left + 3 + i * 4.2).filter(x => x < size.w / 2 - 1.4), windows = [left + 1, ...doors.map(x => x + 2.1)].filter(x => x < size.w / 2 - 0.6);
   const batches = useGameStore(s => s.batches);
   const stock = useGameStore(s => s.stock);
   const totalKg = useGameStore(s => storedKg(s));
@@ -231,8 +238,8 @@ export function Warehouse() {
 
   return (
     <group position={[b.pos[0], 0, b.pos[2]]}>
-      <BlockBuilding w={b.size[0]} d={b.size[1]} h={3.2} wall="#d8d3c6" band="#3f6e8c" door="open" />
-      <Text position={[0, 2.75, b.size[1] / 2 + 0.05]} fontSize={0.3} color="#22313b">STORE</Text>
+      <group position={[size.dx, 0, size.dz]}><BlockBuilding w={size.w} d={size.d} h={size.h} wall="#d8d3c6" band="#3f6e8c" door="open" doors={doors} windows={windows} /></group>
+      <Text position={[0, 2.75, b.size[1] / 2 + 0.05]} fontSize={0.3} color="#22313b">{level > 1 ? `STORE ${level}` : 'STORE'}</Text>
       {sacks.map((sack, i) => {
         const layer = Math.floor(i / 20); // piles grow taller as stock grows
         const idx = i % 20;
@@ -264,10 +271,9 @@ export function Warehouse() {
       {Array.from({ length: compostSacks }, (_, i) => (
         <Model key={`comp-${i}`} model="sack" tint="#4a3728" scale={1.4} position={[3.1, i * 0.28, b.size[1] / 2 + 0.6]} rotation={[0, -0.3, 0]} />
       ))}
-      {over && <Text position={[0, 3.8, b.size[1] / 2]} fontSize={0.28} color="#e65100">OVER CAPACITY</Text>}
-      {nearFull && <Text position={[0, 3.8, b.size[1] / 2]} fontSize={0.24} color="#f59e0b">STORE AT CAPACITY</Text>}
-      <Model model="boxLarge" position={[3.3, 0, 1]} scale={3} />
-      <Model model="box" position={[3.4, 0.75, 1]} scale={3} />
+      {over && <Text position={[0, size.h + 0.6, b.size[1] / 2]} fontSize={0.28} color="#e65100">OVER CAPACITY</Text>}
+      {nearFull && <Text position={[0, size.h + 0.6, b.size[1] / 2]} fontSize={0.24} color="#f59e0b">STORE AT CAPACITY</Text>}
+      <group position={[size.w - 6, 0, 0]}><Model model="boxLarge" position={[3.3, 0, 1]} scale={3} /><Model model="box" position={[3.4, 0.75, 1]} scale={3} /></group>
     </group>
   );
 }
@@ -369,23 +375,25 @@ export function ProcessingShed() {
     if (pulley.current) pulley.current.rotation.x += dt * (grinding ? 30 : staffed ? 9 : 0);
     if (dust.current) { dust.current.visible = grinding; dust.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 20) * 0.15); }
   });
-  const [w, d] = b.size;
+  const { w, d, h } = shedSize(useGameStore(shedLevel)), side = b.size[0] / 2;
+  // Machines get taller with every level, and as wide as the yard beside the shed allows.
+  const grown = (level: number): [number, number, number] => [sizeAt(level, 1.3), sizeAt(level), sizeAt(level, 1.3)];
   return (
     <><RoadsideRacks />
     <group position={[b.pos[0], 0, b.pos[2]]}>
       <mesh position={[0, 0.05, 0]} receiveShadow><boxGeometry args={[w, 0.1, d]} /><meshStandardMaterial color="#a9a398" /></mesh>
-      {[-1, 0, 1].flatMap(i => [-1, 1].map(j => <mesh key={`${i}${j}`} position={[i * (w / 2 - 0.15), 1.4, j * (d / 2 - 0.15)]} castShadow><boxGeometry args={[0.14, 2.8, 0.14]} /><meshStandardMaterial color="#5a4330" /></mesh>))}
+      {[-1, 0, 1].flatMap(i => [-1, 1].map(j => <mesh key={`${i}${j}`} position={[i * (w / 2 - 0.15), h / 2, j * (d / 2 - 0.15)]} castShadow><boxGeometry args={[0.14, h, 0.14]} /><meshStandardMaterial color="#5a4330" /></mesh>))}
       {solar ? <>
         {/* Solar tunnel conversion: clear polythene roof and walls trap the sun's heat and keep rain off. */}
-        <mesh position={[0, 2.95, 0]} rotation={[0.12, 0, 0]}><boxGeometry args={[w + 0.6, 0.04, d + 0.8]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.35} roughness={0.1} /></mesh>
-        {[-1, 1].map(j => <mesh key={j} position={[0, 1.45, j * (d / 2 - 0.1)]}><boxGeometry args={[w, 2.8, 0.03]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.22} roughness={0.1} /></mesh>)}
-      </> : <mesh position={[0, 2.95, 0]} rotation={[0.12, 0, 0]} castShadow receiveShadow><boxGeometry args={[w + 0.6, 0.06, d + 0.8]} /><meshStandardMaterial map={zinc} metalness={0.55} roughness={0.45} /></mesh>}
+        <mesh position={[0, h + 0.15, 0]} rotation={[0.12, 0, 0]}><boxGeometry args={[w + 0.6, 0.04, d + 0.8]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.35} roughness={0.1} /></mesh>
+        {[-1, 1].map(j => <mesh key={j} position={[0, h / 2 + 0.05, j * (d / 2 - 0.1)]}><boxGeometry args={[w, h, 0.03]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.22} roughness={0.1} /></mesh>)}
+      </> : <mesh position={[0, h + 0.15, 0]} rotation={[0.12, 0, 0]} castShadow receiveShadow><boxGeometry args={[w + 0.6, 0.06, d + 0.8]} /><meshStandardMaterial map={zinc} metalness={0.55} roughness={0.45} /></mesh>}
       {/* Wind-driven roof ventilators. */}
-      <group ref={fans}>{[-1.4, 1.4].map(x => <group key={x} position={[x, 3.22, -0.4]}><mesh castShadow><sphereGeometry args={[0.24, 12, 8]} /><meshStandardMaterial color="#c9d0d4" metalness={0.8} roughness={0.3} flatShading /></mesh>{[0, 1, 2, 3].map(i => <mesh key={i} rotation={[0, i * Math.PI / 4, 0]}><boxGeometry args={[0.52, 0.28, 0.015]} /><meshStandardMaterial color="#9aa3a8" metalness={0.8} roughness={0.35} /></mesh>)}</group>)}</group>
+      <group ref={fans}>{[-1.4, 1.4].map(x => <group key={x} position={[x, h + 0.42, -0.4]}><mesh castShadow><sphereGeometry args={[0.24, 12, 8]} /><meshStandardMaterial color="#c9d0d4" metalness={0.8} roughness={0.3} flatShading /></mesh>{[0, 1, 2, 3].map(i => <mesh key={i} rotation={[0, i * Math.PI / 4, 0]}><boxGeometry args={[0.52, 0.28, 0.015]} /><meshStandardMaterial color="#9aa3a8" metalness={0.8} roughness={0.35} /></mesh>)}</group>)}</group>
       {[-1.6, 0, 1.6].map((x, i) => <DryingRack key={x} x={x} job={jobs[i]} shelves={Math.max(0, Math.min(3, Math.floor((racks - ROADSIDE_RACKS.length + 2 - i) / 3)))} />)}
-      <Text position={[0, 2.55, d / 2 + 0.35]} fontSize={0.26} color="#f3ead2">{solar ? 'SOLAR DRYER' : 'PROCESSING'}</Text>
+      <Text position={[0, h - 0.25, d / 2 + 0.35]} fontSize={0.26} color="#f3ead2">{solar ? 'SOLAR DRYER' : 'PROCESSING'}</Text>
       {/* Hammer mill beside the shed, once bought: the belt pulley spins and dust flies while grinding. */}
-      {mill && <group position={[w / 2 + 0.9, 0, 0.6]}>
+      {mill && <group position={[side + 0.9, 0, 0.6]} scale={grown(millLevel)}>
         <mesh ref={dust} position={[0, 1.5, 0]} visible={false}><sphereGeometry args={[0.35, 10, 10]} /><meshStandardMaterial color="#e8cf8a" transparent opacity={0.45} /></mesh>
         <mesh position={[0, 0.5, 0]} castShadow><boxGeometry args={[0.8, 1, 0.7]} /><meshStandardMaterial color="#b23b2b" metalness={0.3} /></mesh>
         <mesh position={[0, 1.15, 0]}><cylinderGeometry args={[0.18, 0.3, 0.35, 8]} /><meshStandardMaterial color="#8d8d8d" metalness={0.6} /></mesh>
@@ -393,7 +401,7 @@ export function ProcessingShed() {
         <Text position={[0, 1.6, 0.4]} fontSize={0.16} color="#fff">{plate('MILL', millLevel)}</Text>
       </group>}
       {/* Screw press for soybeans: hopper, turning wheel and an oil drum under the spout. */}
-      {press && <group position={[w / 2 + 0.9, 0, -0.9]}>
+      {press && <group position={[side + 0.9, 0, -0.9]} scale={grown(pressLevel)}>
         <mesh position={[0, 0.4, 0]} castShadow><boxGeometry args={[0.9, 0.8, 0.6]} /><meshStandardMaterial color="#2f6b3c" metalness={0.35} roughness={0.5} /></mesh>
         <mesh position={[0, 1.2, 0]} castShadow><cylinderGeometry args={[0.06, 0.06, 0.9, 8]} /><meshStandardMaterial color="#9a9a9a" metalness={0.8} roughness={0.3} /></mesh>
         <group ref={screw} position={[0, 1.6, 0]}>
@@ -404,7 +412,7 @@ export function ProcessingShed() {
         <Text position={[0, 2, 0]} fontSize={0.16} color="#fff">{plate('OIL PRESS', pressLevel)}</Text>
       </group>}
       {/* Copper pot still for ginger oil: boiler, swan neck and condenser. */}
-      {still && <group position={[-w / 2 - 1.9, 0, -0.4]}>
+      {still && <group position={[-side - 1.9, 0, -0.4]} scale={grown(stillLevel)}>
         <mesh position={[0, 0.2, 0]} castShadow><cylinderGeometry args={[0.5, 0.56, 0.4, 14]} /><meshStandardMaterial color="#8b4a35" roughness={0.95} /></mesh>
         <mesh position={[0, 0.8, 0]} castShadow><sphereGeometry args={[0.52, 20, 16]} /><meshStandardMaterial color="#c9733a" metalness={0.8} roughness={0.28} /></mesh>
         <mesh position={[0, 1.45, 0]} castShadow><cylinderGeometry args={[0.09, 0.2, 0.55, 12]} /><meshStandardMaterial color="#c9733a" metalness={0.8} roughness={0.28} /></mesh>
@@ -413,17 +421,29 @@ export function ProcessingShed() {
         <group ref={steam} position={[0, 1.75, 0]}>{[0, 1, 2].map(i => <mesh key={i}><sphereGeometry args={[0.2, 8, 8]} /><meshStandardMaterial color="#ffffff" transparent opacity={0} depthWrite={false} /></mesh>)}</group>
         <Text position={[0, 2.35, 0]} fontSize={0.16} color="#fff">{plate('GINGER OIL', stillLevel)}</Text>
       </group>}
-      <Model model="grinder" position={[-w / 2 - 0.7, 0, 1]} scale={3} />
-      <Model model="barrel" position={[-w / 2 - 0.6, 0, -0.6]} scale={3} />
-      <Model model="bucket" position={[-w / 2 - 1.1, 0, 0.1]} scale={3} />
+      <Model model="grinder" position={[-side - 0.7, 0, 1]} scale={3} />
+      <Model model="barrel" position={[-side - 0.6, 0, -0.6]} scale={3} />
+      <Model model="bucket" position={[-side - 1.1, 0, 0.1]} scale={3} />
     </group></>
   );
+}
+
+/** The drip lines of every row past the stream in one draw call. */
+function DripRows({ rows, west }: { rows: number[][]; west: number }) {
+  const ref = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = ref.current; if (!m) return;
+    const o = new Object3D();
+    rows.forEach(([z, cols], i) => { const len = cols * PLOT_SPACING + 0.4; o.position.set(west + len / 2, 0.12, plotPosition(0, z)[2] + 0.85); o.rotation.set(0, 0, Math.PI / 2); o.scale.set(1, len, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
+  }, [rows, west]);
+  return <instancedMesh ref={ref} args={[undefined, undefined, rows.length]}><cylinderGeometry args={[0.03, 0.03, 1, 6]} /><meshStandardMaterial color="#1c1c1c" /></instancedMesh>;
 }
 
 /** Overhead tank on a stand, a diesel-pumped borehole, and (once bought) drip lines to every bed. */
 export function WaterSystem() {
   const irrigation = useGameStore(s => s.upgrades.irrigation);
-  const water = useGameStore(s => s.water);
+  const water = useGameStore(s => s.water), tank = tankSize(useGameStore(s => s.upgrades.tankLevel));
   const fx = useGameStore(s => s.fx);
   const jet = useRef<Mesh>(null), genset = useRef<Group>(null);
   useFrame(({ clock }) => {
@@ -432,14 +452,15 @@ export function WaterSystem() {
     if (genset.current) genset.current.position.y = Math.sin(clock.elapsedTime * 60) * (pumping ? 0.015 : 0.004);
   });
   const cols = useGameStore(s => 1 + Math.max(...plotsAt(s.plots).filter(p => p.z < 4).map(p => p.x)));
-  const south = useGameStore(s => { const p = plotsAt(s.plots).filter(b => b.z >= 4); return p.length ? Math.max(...p.map(b => b.z)) * 100 + Math.max(...p.map(b => b.x)) : 0; });
+  // Beyond the stream, one line per row, as long as the row: "row:columns" for each.
+  const south = useGameStore(s => { const rows = new Map<number, number>(); for (const p of s.plots) if (!p.compound && p.z >= 4) rows.set(p.z, Math.max(rows.get(p.z) ?? 0, p.x + 1)); return [...rows].map(r => r.join(':')).join(); });
   const rowZ = [0, 1, 2, 3].map(z => plotPosition(0, z)[2]);
   const fieldWest = plotPosition(0, 0)[0] - PLOT_SPACING / 2 - 0.2, fieldEast = plotPosition(cols - 1, 0)[0] + PLOT_SPACING / 2 + 0.2;
   return (
     <group>
       <group position={[TANK_POS[0], 0, TANK_POS[2]]}>
-        <Model model="waterTower" scale={2.1} />
-        <Text position={[0, 5.4, 0.95]} fontSize={0.22} color="#123">{`${(water / 1000).toFixed(1)}k L`}</Text>
+        <Model model="waterTower" scale={2.1 * tank} />
+        <Text position={[0, 5.4 * tank, 0.95 * tank]} fontSize={0.22} color="#123">{`${(water / 1000).toFixed(1)}k L`}</Text>
       </group>
       <group position={[BOREHOLE_POS[0], 0, BOREHOLE_POS[2]]}>
         <mesh position={[0, 0.08, 0]} receiveShadow><boxGeometry args={[1.4, 0.16, 1.4]} /><meshStandardMaterial color="#9e998e" /></mesh>
@@ -455,7 +476,7 @@ export function WaterSystem() {
         <mesh position={[(TANK_POS[0] + fieldEast) / 2, 0.08, TANK_POS[2]]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.06, 0.06, TANK_POS[0] - fieldEast, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>
         <mesh position={[fieldEast, 0.08, (rowZ[0] + rowZ[3]) / 2]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.06, 0.06, rowZ[3] - rowZ[0] + 1, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>
         {rowZ.map(z => <mesh key={z} position={[(fieldWest + fieldEast) / 2, 0.12, z + 0.85]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.03, 0.03, fieldEast - fieldWest, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>)}
-        {south > 0 && Array.from({ length: Math.floor(south / 100) - 3 }, (_, i) => plotPosition(0, i + 4)[2]).map(z => { const len = (south % 100 + 1) * PLOT_SPACING + 0.4; return <mesh key={z} position={[fieldWest + len / 2, 0.12, z + 0.85]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.03, 0.03, len, 6]} /><meshStandardMaterial color="#1c1c1c" /></mesh>; })}
+        {south && <DripRows key={south} rows={south.split(',').map(r => r.split(':').map(Number))} west={fieldWest} />}
       </group>}
     </group>
   );

@@ -16,22 +16,25 @@ import Pieces from './world/Pieces';
 import Port from './world/Port';
 import Village from './world/Village';
 import Weather from './world/Weather';
+import { useSouth } from './world/ground';
+import { WORLD_BOUNDS } from './world/layout';
 import { walkTo } from './world/playerState';
 import { useAutoQuality, useQuality } from './world/quality';
 import { useGameStore } from '../stores/gameStore';
 
 /** Invisible ground plane: click anywhere to walk there. */
 function WalkPlane() {
+  const more = useSouth() - WORLD_BOUNDS.maxZ;
   return (
     <mesh
       rotation={[-Math.PI / 2, 0, 0]}
-      position={[0, 0.005, 0]}
+      position={[0, 0.005, more / 2]}
       onClick={e => {
         e.stopPropagation();
         walkTo(e.point);
       }}
     >
-      <planeGeometry args={[170, 170]} />
+      <planeGeometry args={[170, 170 + more]} />
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>
   );

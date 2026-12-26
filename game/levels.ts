@@ -27,7 +27,7 @@ export const UNLOCKS: { level: number; id: UnlockId; title: string; detail: stri
   { level: 3, id: 'forwardContracts', title: 'Forward contracts', detail: 'Nigerian processors offer contracts on the Trade board.' },
   { level: 4, id: 'solarPump', title: 'Solar borehole pump', detail: 'Pump water with sunshine instead of diesel.' },
   { level: 4, id: 'solarDryer', title: 'Solar tunnel dryer', detail: 'Faster drying, and rain can no longer ruin a rack.' },
-  { level: 5, id: 'landExpansion', title: 'Land expansion', detail: 'Lease up to four more hectares, starting next to your field: +8 plots each.' },
+  { level: 5, id: 'landExpansion', title: 'Land expansion', detail: 'Lease more hectares, starting next to your field: +8 beds each, for as long as you like.' },
   { level: 5, id: 'bankLoans', title: 'Bank loans', detail: 'Bank of Agriculture working-capital loans.' },
   { level: 5, id: 'oilPress', title: 'Oil press', detail: 'Press soybeans into cooking oil and feed cake.' },
   { level: 6, id: 'mill', title: 'Hammer mill', detail: 'Grind dried ginger into powder, and soybeans into flour.' },
@@ -59,7 +59,9 @@ export const isUnlocked = (s: Pick<GameState, 'level'>, id: UnlockId) => s.level
 export const lockedReason = (s: Pick<GameState, 'level'>, id: UnlockId) => (isUnlocked(s, id) ? null : `Unlocks at Level ${unlockLevel(id)}`);
 
 /** More staff as the business grows. */
-export const maxWorkers = (level: number) => 2 + Math.floor(level / 3);
+const maxWorkers = (level: number) => 2 + Math.floor(level / 3);
+/** Places on the payroll: more with every few levels, and one for each hectare past the first five, so a crew can keep up with any farm. */
+export const staffPlaces = (s: { level: number; plots: readonly unknown[] }) => maxWorkers(s.level) + Math.floor(Math.max(0, s.plots.length - 40) / 8);
 
 export function describeLevelUp(from: number, to: number): LevelUp {
   const unlocks = UNLOCKS.filter(u => u.level > from && u.level <= to).map(u => u.title);

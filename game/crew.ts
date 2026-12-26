@@ -8,7 +8,7 @@ import { availableWorkers, blocked, fail, formatKg, plural, storedKg, warehouseC
 import type { GameState } from './types';
 
 /** A well-fed crew, or one with a good organiser, gets through more in a day. */
-export const crewPace = (s: GameState) => (estatePerk(s, 'kitchen') ? 1.2 : 1) * (managerOf(s)?.strength === 'field' ? 1.25 : 1);
+export const crewPace = (s: GameState) => (estatePerk(s, 'kitchen') ? 1.2 : 1) * (estatePerk(s, 'plaza') ? 1.1 : 1) * (managerOf(s)?.strength === 'field' ? 1.25 : 1);
 
 /** Beds a crew of this size can lift in one day. */
 export const harvestCapacity = (s: GameState, workers: number) => Math.floor(workers * HARVEST_BEDS_PER_WORKER * diggerPace(s) * crewPace(s));

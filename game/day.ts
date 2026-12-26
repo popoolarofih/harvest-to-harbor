@@ -8,7 +8,7 @@ import { tickContracts, tickShipments } from './contracts';
 import { maintenanceCost, tickLoans } from './finance';
 import { createRng, type Rng } from './rng';
 import {
-  addXp, clamp, effectiveDrainage, formatKg, hasEvent, log, maxEnergy, money, plotName, storedKg, tankCapacity, warehouseCapacity,
+  addXp, clamp, effectiveDrainage, formatKg, hasEvent, log, maxEnergy, listSome, money, plotName, storedKg, tankCapacity, warehouseCapacity,
 } from './state';
 import type { ActiveEvent, Batch, GameState, IssueKind, LogLine, Plot, Product, Weather, WorkerProfile } from './types';
 import { buildForecast, isWet, nextWeather } from './weather';
@@ -25,7 +25,7 @@ import { GROWTH_BOOST } from './shopData';
 
 const ISSUE_GROWTH: Record<IssueKind, number> = { pest: 4, leafSpot: 4, rot: 5 };
 const PRICE_HISTORY_DAYS = 30;
-const list = (names: string[]) => names.join(', ');
+const list = (names: string[]) => listSome(names, 12);
 
 /** End the current day and simulate the next morning. All randomness comes from `s.rng`. */
 export function advanceDay(today: GameState): GameState {
@@ -427,7 +427,7 @@ function tickCrew(s: GameState, rng: Rng, lines: LogLine[]): GameState {
 
   // Experience progression and promotions
   const crew: WorkerProfile[] = s.crew.map(w => {
-    const nextXp = w.xp + Math.round(10 * (estatePerk(s, 'school') ? 1.5 : 1) * (managerOf(s)?.strength === 'training' ? 2 : 1));
+    const nextXp = w.xp + Math.round(10 * (estatePerk(s, 'school') ? 1.5 : 1) * (estatePerk(s, 'university') ? 1.5 : 1) * (managerOf(s)?.strength === 'training' ? 2 : 1));
     const daysEmployed = w.daysEmployed + 1;
     let level = w.level;
     let dailyWage = w.dailyWage;

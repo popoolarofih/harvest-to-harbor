@@ -71,21 +71,21 @@ export const Elders = () => <>
 </>;
 const ELDER_HATS = [hatFor({ hat: 'fila', hatColor: '#a8472b' }), hatFor({ hat: 'fila', hatColor: '#2f4f8a' }), hatFor({ hat: 'fila', hatColor: '#d9c08a' })];
 
-const HENS = [0, 1, 2, 3, 4];
 /** Hens scratching about in front of the house: a few steps, then peck, peck. */
-export function Hens() {
+const PLUMAGE = ['#f3ead6', '#b5651d', '#8a4a22', '#f3ead6', '#c98a4a'];
+export function Hens({ count = 5 }: { count?: number }) {
   const ref = useRef<Group>(null);
-  const birds = useMemo(() => HENS.map(i => ({ x: Math.cos(i * 1.3) * 1.2, z: 1.9 + Math.sin(i * 2.2) * 0.8, a: i * 1.7, wait: i * 0.7, step: 0, n: i })), []);
+  const birds = useMemo(() => Array.from({ length: count }, (_, i) => ({ x: Math.cos(i * 1.3) * 1.2, z: 1.9 + Math.sin(i * 2.2) * 0.8, a: i * 1.7, wait: i * 0.7, step: 0, n: i })), [count]);
   useFrame(({ clock }, raw) => {
     const dt = Math.min(raw, 0.05), t = clock.elapsedTime;
     ref.current?.children.forEach((g, i) => {
-      const b = birds[i];
+      const b = birds[i]; if (!b) return;
       if (b.step > 0) { b.step -= dt; b.x += Math.sin(b.a) * dt * 0.7; b.z += Math.cos(b.a) * dt * 0.7; if (b.step <= 0) b.wait = 1.2 + (Math.sin(b.n * 5) + 1) * 1.5; }
       else if ((b.wait -= dt) <= 0) { b.n += 1.3; b.step = 0.6 + Math.abs(Math.sin(b.n * 3)); b.a = Math.hypot(b.x, b.z - 2.1) > 1.7 ? Math.atan2(-b.x, 2.1 - b.z) : b.n * 4.1; }
       g.position.set(b.x, b.step > 0 ? Math.abs(Math.sin(t * 16 + i)) * 0.03 : 0, b.z); g.rotation.set(b.step > 0 ? 0 : Math.max(0, Math.sin(t * 5 + i * 2)) * 0.7, b.a, 0);
     });
   });
-  return <group ref={ref}>{HENS.map(i => { const c = ['#f3ead6', '#b5651d', '#8a4a22', '#f3ead6', '#c98a4a'][i]; return <group key={i}>
+  return <group ref={ref}>{birds.map((_, i) => { const c = PLUMAGE[i % 5]; return <group key={i}>
     <mesh position={[0, 0.2, 0]} scale={[0.75, 0.8, 1.1]} castShadow><sphereGeometry args={[0.15, 12, 9]} /><meshStandardMaterial color={c} roughness={0.9} /></mesh>
     <mesh position={[0, 0.27, -0.16]} rotation={[-0.7, 0, 0]}><coneGeometry args={[0.07, 0.17, 7]} /><meshStandardMaterial color={c} /></mesh>
     <mesh position={[0, 0.35, 0.11]} castShadow><sphereGeometry args={[0.062, 10, 8]} /><meshStandardMaterial color={c} /></mesh>
@@ -110,3 +110,14 @@ export const PortPeople = () => <>
   <Routine variant="male-b" tone={4} head={PORT2} pace={1} steps={[{ to: [-9.4, -1.6], face: -1.8, do: 'wave', for: 6, tool: 'baton' }, { to: [-8.6, 0.4], face: -1.6, do: 'point', for: 5, tool: 'baton' }]} />
   <Routine variant="female-e" tone={1} head={PORT} from={1} steps={[{ to: [-7.2, 11], face: S, do: 'hammer', for: 7, tool: 'hammer' }, { to: [-4.7, 10.4], face: -2, do: 'sweep', for: 7, tool: 'broom' }]} />
 </>;
+
+const VENTURE_JOBS = {
+  pumps: [[{ to: [-0.4, 3], face: 2.4, do: 'pump', for: 8 }, { to: [1.4, 3.2], face: S, do: 'emote-yes', for: 3 }], [{ to: [3.2, 4.2], face: 0.6, do: 'wave', for: 5 }, { to: [1.2, 4.3], face: 0, do: 'phone', for: 5, tool: 'phone' }]],
+  factory: [[{ to: [-1.6, 3.2], face: 0.3, do: 'write', for: 6, tool: 'clipboard' }, { to: [0.8, 3.3], face: S, do: 'point', for: 3 }], [{ to: [1, 4.3], face: S, do: 'pick-up', for: 3 }, { to: [-3, 4.4], face: 0, do: 'pick-up', for: 3, load: 'sack' }]],
+  shops: [[{ to: [-3, 3.4], face: S, do: 'emote-yes', for: 5 }, { to: [1, 3.6], face: S, do: 'point', for: 4 }], [{ to: [3, 3.3], face: 0, do: 'wave', for: 5 }, { to: [2, 4.4], face: 0.8, do: 'photo', for: 5, tool: 'camera' }], [{ to: [0, 4.6], face: 0, do: 'phone', for: 6, tool: 'phone' }, { to: [-2, 4.8], face: 1, do: 'idle', for: 3, load: 'fruit' }]],
+  lobby: [[{ to: [0.9, 4.4], face: 0, do: 'wave', for: 5 }, { to: [-0.8, 4.4], face: 0.4, do: 'hips', for: 5 }], [{ to: [-2.4, 4.6], face: 0.4, do: 'photo', for: 5, tool: 'camera' }, { to: [2.6, 4.7], face: 0, do: 'phone', for: 6, tool: 'phone' }]],
+  students: [[{ to: [-4.8, 5.4], face: S, do: 'write', for: 7, tool: 'clipboard' }, { to: [-3.6, 5.6], face: S, do: 'pick-up', for: 4 }], [{ to: [4.8, 5.4], face: S, do: 'water', for: 6, tool: 'can' }, { to: [3, 5.7], face: 0, do: 'stretch', for: 3 }], [{ to: [0.6, 5], face: 0, do: 'point', for: 5 }, { to: [-1, 4.6], face: 0.5, do: 'emote-yes', for: 5 }]],
+  match: [[{ to: [-3, 1], face: 1.4, do: 'cheer', for: 1.5, run: true }, { to: [2, -1.6], face: 1.4, do: 'idle', for: 0.8, run: true }, { to: [4, 1.4], face: 2, do: 'cheer', for: 2, run: true }], [{ to: [3, -0.6], face: -1.4, do: 'idle', for: 1, run: true }, { to: [-2.4, 2], face: -1.4, do: 'cheer', for: 1.6, run: true }], [{ to: [0, 0.8], face: 0, do: 'point', for: 3, run: true }, { to: [-4, -2], face: 1, do: 'idle', for: 1, run: true }], [{ to: [1, 2.4], face: 1, do: 'idle', for: 1.2, run: true }, { to: [-1, -2.2], face: 0, do: 'cheer', for: 2, run: true }]],
+} satisfies Record<string, Step[][]>;
+/** Staff and customers at a big venture. */
+export const VenturePeople = ({ jobs }: { jobs: keyof typeof VENTURE_JOBS }) => <>{(VENTURE_JOBS[jobs] as Step[][]).map((steps, i) => <Routine key={i} variant={['male-c', 'female-d', 'male-a', 'female-b'][i]} tone={(i + 1) % 5} from={i % 2} pace={jobs === 'match' ? 1.7 : 1} steps={steps} />)}</>;

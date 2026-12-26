@@ -1,7 +1,7 @@
 // Taking money out of the farm, selling shares in it, and the farmer's own life. The farm's cash and the farmer's
 // purse are two separate pots: every move between them goes through the ledger.
 import { STARTING_CASH, compoundSite } from './config';
-import { ESTATE_ITEMS } from './estateData';
+import { estateWorth } from './estate';
 import { dailyFixedCosts, totalDebt, totalWages } from './finance';
 import { calculateAccountsReceivable, calculateContractLiabilities, calculateEquipmentValuation, calculateInventoryValuation, netProfitBetween, recordLedgerEntry } from './ledger';
 import {
@@ -76,10 +76,9 @@ const LAND_VALUE = 1_000_000;
 export function farmValue(s: GameState): number {
   const owns = s.cash + calculateAccountsReceivable(s) + calculateInventoryValuation(s) + calculateEquipmentValuation(s) - totalDebt(s) - calculateContractLiabilities(s);
   const land = LAND_VALUE + (s.compounds ?? []).reduce((t, c) => t + compoundSite(c.site).cost, 0);
-  const sideWork = ESTATE_ITEMS.reduce((t, i) => t + (i.income && s.estate.owned.includes(i.id) ? i.cost : 0), 0);
   // A new farm has little to show yet, so one good sale does not make it look like a gold mine.
   const monthly = netProfitBetween(s, s.day - 29, s.day);
-  return Math.max(500_000, round(owns + land + sideWork + 3 * Math.max(0, monthly), 10_000));
+  return Math.max(500_000, round(owns + land + estateWorth(s) + 3 * Math.max(0, monthly), 10_000));
 }
 /** What an investor would pay today, and for how much of the farm. The biggest farms cost more than they carry, so they take a smaller part. */
 export function investorOffer(s: GameState, i: InvestorProfile) {

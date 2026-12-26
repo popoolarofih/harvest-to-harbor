@@ -483,7 +483,8 @@ export interface ManagerState {
   /** Replant empty beds, call in day labourers, and send filled orders. */
   plant: boolean; dayLabour: boolean; ship: boolean;
 }
-export interface EstateState { owned: string[] }
+/** What has been built, and how many levels have been added to each since. */
+export interface EstateState { owned: string[]; levels?: Partial<Record<string, number>> }
 
 /** Looks the player has, what they are wearing, and paid help already given to this farm. */
 export interface ShopState {

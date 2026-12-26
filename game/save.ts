@@ -9,6 +9,7 @@ import { pruneReservations } from './contracts';
 import { expedition } from './expeditions';
 import { DEFAULT_PROFILE } from './config';
 import { initialAdventure, initialState } from './state';
+import { ESTATE_ITEMS } from './estateData';
 import { TUTORIAL_STATUSES, type TutorialProgress } from './tutorial';
 import type { GameState } from './types';
 
@@ -269,6 +270,12 @@ export function parseSave(raw: string | null, migrations: Record<number, Migrati
       };
     }
     g.stock = { local: 0, improved: 0, certified: 0, soybean: 0, fertilizer: 0, compost: 0, ...((g.stock as Json) || {}) };
+    // Levels on the estate are optional: keep the sound ones.
+    if (kindOf(g.estate) === 'object') {
+      const { levels, ...rest } = g.estate as Json;
+      const kept = kindOf(levels) === 'object' ? Object.entries(levels as Json).filter(([id, n]) => ESTATE_ITEMS.some(i => i.id === id) && Number.isInteger(n) && (n as number) > 0) : [];
+      g.estate = { ...rest, ...(kept.length ? { levels: Object.fromEntries(kept) } : {}) };
+    }
     // Farms saved before racks and machine levels were sold.
     if (kindOf(g.upgrades) === 'object') {
       const up = g.upgrades as Json, marks = kindOf(up.marks) === 'object' ? Object.entries(up.marks as Json).filter(([, n]) => Number.isInteger(n) && (n as number) > 0) : [];
