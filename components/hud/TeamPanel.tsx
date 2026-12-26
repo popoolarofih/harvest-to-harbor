@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import {
-  KEEP_CASH_CHOICES, LEVEL_REQUIREMENTS, MANAGERS, ROLE_DETAILS, TRAIT_DETAILS, WORKER_ENERGY, crewByPost, factoryCapacity, factoryHands, farmHand, formatKg, harvestCapacity, isUnlocked, managerOf, maxWorkers, money, plantingCapacity, planFactory, buyerOf,
+  KEEP_CASH_CHOICES, LEVEL_REQUIREMENTS, MANAGERS, ROLE_DETAILS, TRAIT_DETAILS, WORKER_ENERGY, crewByPost, factoryCapacity, factoryHands, farmHand, formatKg, harvestCapacity, isUnlocked, managerOf, staffPlaces, money, plantingCapacity, planFactory, buyerOf,
   type Packaging, type PrepMethod, type SeedTier,
 } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
@@ -101,11 +101,11 @@ function Posts() {
 
 export default function TeamPanel() {
   const s = useGameStore(), [open, setOpen] = useState<number | null>(null);
-  const crew = crewByPost(s.crew ?? []), field = s.automation.fieldWorkers ?? 0, factory = s.automation.processingWorkers ?? 0, full = s.workers >= maxWorkers(s.level);
+  const crew = crewByPost(s.crew ?? []), field = s.automation.fieldWorkers ?? 0, factory = s.automation.processingWorkers ?? 0, full = s.workers >= staffPlaces(s);
   return <>
     <Manager />
     {s.workers > 0 && <Posts />}
-    <h4>Your staff <small>{s.workers} of {maxWorkers(s.level)} places</small></h4>
+    <h4>Your staff <small>{s.workers} of {staffPlaces(s)} places</small></h4>
     {!crew.length && <p className="muted">Nobody yet. Everyone below is looking for work.</p>}
     <div className="staff">
       {crew.map((w, i) => {

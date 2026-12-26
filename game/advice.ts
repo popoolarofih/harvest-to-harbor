@@ -1,6 +1,6 @@
 import { SAFE_MOISTURE, TREATMENTS, WEATHER_INFO } from './config';
 import { valueOptions } from './quality';
-import { hasEvent, money, plotName, storedKg, warehouseCapacity } from './state';
+import { hasEvent, listSome, money, plotName, storedKg, warehouseCapacity } from './state';
 import type { GameState, NpcId } from './types';
 
 export type { NpcId };
@@ -30,9 +30,9 @@ export function npcAdvice(s: GameState, id: NpcId): string[] {
     const stormDay = s.forecast.find(f => f.weather === 'storm');
     if (stormDay) tips.push(`The radio says a storm around day ${stormDay.day}. Mature ginger is safer in the store than in the ground, and insurance only helps if you buy it before.`);
     const dry = s.plots.filter(p => p.status === 'growing' && p.moisture < 30);
-    if (dry.length) tips.push(`${dry.map(plotName).join(', ')} ${dry.length > 1 ? 'are' : 'is'} thirsty. Ginger hates dry soil while the rhizomes are bulking.`);
+    if (dry.length) tips.push(`${listSome(dry.map(plotName))} ${dry.length > 1 ? 'are' : 'is'} thirsty. Ginger hates dry soil while the rhizomes are bulking.`);
     const old = s.plots.filter(p => p.status === 'ready' && p.daysReady >= 3);
-    if (old.length) tips.push(`Don't leave ${old.map(plotName).join(', ')} in the ground much longer. A few days adds weight; too many and it turns fibrous or rots.`);
+    if (old.length) tips.push(`Don't leave ${listSome(old.map(plotName))} in the ground much longer. A few days adds weight; too many and it turns fibrous or rots.`);
     if (s.plots.every(p => p.status === 'empty')) tips.push('The bottom field by the stream is rich, but it floods. If you plant there, make ridges so the water can run off.');
   }
   if (id === 'amaka') {

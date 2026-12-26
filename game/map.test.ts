@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { FENCE_COLLIDERS, COLLIDERS, VILLAGE_COLLIDERS, WORLD_BOUNDS, STATIONS, personSpot } from '../components/world/layout';
+import { FENCE_COLLIDERS, VILLAGE_COLLIDERS, WORLD_BOUNDS, STATIONS, personSpot, yardColliders } from '../components/world/layout';
 import { mapPins, peopleNear } from '../components/world/mapPins';
 import { clearLine, findPath, pathLength } from '../components/world/path';
 import { MAP_PITCH, MAP_ZOOM_MAX, MAP_ZOOM_MIN, player, setCameraMode, useCameraMode, view, walkTo, zoomBy } from '../components/world/playerState';
@@ -7,7 +7,7 @@ import { useGameStore, type Store } from '../stores/gameStore';
 import { initialState } from './simulation';
 
 type Point = [number, number];
-const WORLD = [...FENCE_COLLIDERS, ...COLLIDERS, ...VILLAGE_COLLIDERS], R = 0.45;
+const WORLD = [...FENCE_COLLIDERS, ...yardColliders(0, 0, 0), ...VILLAGE_COLLIDERS], R = 0.45;
 const store = (over: Partial<Store> = {}): Store => ({ ...useGameStore.getState(), ...initialState(3), ...over });
 
 describe('walking routes', () => {

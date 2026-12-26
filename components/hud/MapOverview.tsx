@@ -4,8 +4,8 @@ import { useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { compoundSite, money, planHarvest, plural } from '../../game/simulation';
 import { useGameStore, type Panel } from '../../stores/gameStore';
-import { routeTo, travelSeconds } from '../world/ground';
-import { MAP_FRAME, plotPosition } from '../world/layout';
+import { currentSouth, routeTo, travelSeconds } from '../world/ground';
+import { mapFrame, plotPosition } from '../world/layout';
 import { mapPins, peopleNear, pinElements, type MapPin, type PinIcon, type PinKind } from '../world/mapPins';
 import { pathLength } from '../world/path';
 import { player, setCameraMode, view, walkTo } from '../world/playerState';
@@ -18,7 +18,7 @@ const PANEL_NAMES: Partial<Record<Panel, string>> = { business: 'Open business',
 export function openMap() {
   const s = useGameStore.getState();
   s.closeOverlays();
-  const [x, z] = MAP_FRAME[s.place === 'port' ? 'port' : s.site ? 'farm' : 'world'];
+  const [x, z] = mapFrame(s.place === 'port' ? 'port' : s.site ? 'farm' : 'world', currentSouth());
   if (window.innerWidth > window.innerHeight) view.mapFocus.set(x, 0, z); else view.mapFocus.copy(player.pos);
   setCameraMode('map');
 }

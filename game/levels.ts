@@ -59,7 +59,9 @@ export const isUnlocked = (s: Pick<GameState, 'level'>, id: UnlockId) => s.level
 export const lockedReason = (s: Pick<GameState, 'level'>, id: UnlockId) => (isUnlocked(s, id) ? null : `Unlocks at Level ${unlockLevel(id)}`);
 
 /** More staff as the business grows. */
-export const maxWorkers = (level: number) => 2 + Math.floor(level / 3);
+const maxWorkers = (level: number) => 2 + Math.floor(level / 3);
+/** Places on the payroll: more with every few levels, and one for each hectare past the first five, so a crew can keep up with any farm. */
+export const staffPlaces = (s: { level: number; plots: readonly unknown[] }) => maxWorkers(s.level) + Math.floor(Math.max(0, s.plots.length - 40) / 8);
 
 export function describeLevelUp(from: number, to: number): LevelUp {
   const unlocks = UNLOCKS.filter(u => u.level > from && u.level <= to).map(u => u.title);

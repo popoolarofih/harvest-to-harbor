@@ -6,7 +6,7 @@ import { gradeForBatch, gradeLabel } from './quality';
 import { recordLedgerEntry } from './ledger';
 import { isReservedNow, productName } from './economy';
 import { lookById } from './shopData';
-import { addXp, clamp, earn, formatKg, initialState, log, makePlot, money, tankCapacity } from './state';
+import { FAR_COLS, addXp, clamp, earn, formatKg, initialState, log, makePlot, money, tankCapacity } from './state';
 import type { Batch, GameState, PlayerProfile, PlotStatus, Product } from './types';
 
 const num = (v: unknown, min: number, max: number, or = min) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : or);
@@ -30,12 +30,14 @@ export function publicName(uid: string): string {
 
 // ---- Visiting ----
 const STATUSES: PlotStatus[] = ['empty', 'prepared', 'growing', 'ready'];
+/** Beds shown to visitors. A card has to stay under the database's size limit however big the farm is. */
+const CARD_BEDS = 400;
 /** What a friend's game needs to draw this farm: no money, contracts or staff names. */
 export function farmSnapshot(s: GameState): string {
   const n = Math.round;
   return JSON.stringify({
-    v: 1, plots: s.plots.filter(p => !p.compound).map(p => [p.x, p.z, p.status, n(p.growth), n(p.health), n(p.moisture), p.ridged ? 1 : 0, p.crop === 'soybean' ? 1 : 0, n(p.stand * 100)]),
-    upgrades: s.upgrades, estate: s.estate.owned, decor: s.shop.decor, weather: s.weather, workers: s.workers, racks: s.dryingJobs.length,
+    v: 1, plots: s.plots.filter(p => !p.compound).slice(0, CARD_BEDS).map(p => [p.x, p.z, p.status, n(p.growth), n(p.health), n(p.moisture), p.ridged ? 1 : 0, p.crop === 'soybean' ? 1 : 0, n(p.stand * 100)]),
+    upgrades: s.upgrades, estate: s.estate.owned, estateLevels: s.estate.levels, decor: s.shop.decor, weather: s.weather, workers: s.workers, racks: s.dryingJobs.length,
   });
 }
 export interface FriendCard { uid: string; name: string; farm: string; emblem: string; avatar: string; skin: number; hat: string | null; level: number; day: number; value: number; code: string; snapshot: string; seenAt: number }
@@ -56,9 +58,9 @@ export function visitFarm(c: FriendCard): GameState | null {
   try { d = JSON.parse(c.snapshot); } catch { return null; }
   if (!d || typeof d !== 'object' || !Array.isArray(d.plots)) return null;
   const fresh = initialState(1), spots = new Set<string>(), plots: GameState['plots'] = [];
-  for (const row of (d.plots as unknown[]).slice(0, 80)) {
+  for (const row of (d.plots as unknown[]).slice(0, CARD_BEDS)) {
     if (!Array.isArray(row)) continue;
-    const x = Math.round(num(row[0], 0, 5)), z = Math.round(num(row[1], 0, 7)), at = `${x},${z}`;
+    const x = Math.round(num(row[0], 0, FAR_COLS - 1)), z = Math.round(num(row[1], 0, 999)), at = `${x},${z}`;
     if (spots.has(at)) continue;
     spots.add(at);
     const status = STATUSES.includes(row[2]) ? row[2] as PlotStatus : 'empty', crop = status === 'growing' || status === 'ready';
@@ -68,11 +70,13 @@ export function visitFarm(c: FriendCard): GameState | null {
     });
   }
   const up = (d.upgrades && typeof d.upgrades === 'object' ? d.upgrades : {}) as Record<string, unknown>, upgrades = { ...fresh.upgrades } as Record<string, unknown>;
-  for (const [k, v] of Object.entries(fresh.upgrades)) upgrades[k] = typeof v === 'boolean' ? up[k] === true : Math.round(num(up[k], 0, 5));
+  for (const [k, v] of Object.entries(fresh.upgrades)) upgrades[k] = typeof v === 'boolean' ? up[k] === true : Math.round(num(up[k], 0, 9_999));
+  const levels = (v: unknown, known: (id: string) => boolean) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([id]) => known(id)).map(([id, n]) => [id, Math.round(num(n, 0, 9_999))]).filter(([, n]) => n));
+  upgrades.marks = levels(up.marks, id => typeof (fresh.upgrades as unknown as Record<string, unknown>)[id] === 'boolean');
   const names = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []);
   return {
     ...fresh, plots: plots.length ? plots : fresh.plots, upgrades: upgrades as unknown as GameState['upgrades'], day: c.day, level: c.level, workers: Math.round(num(d.workers, 0, 12)),
-    estate: { owned: names(d.estate).filter(id => ESTATE_ITEMS.some(i => i.id === id)) as GameState['estate']['owned'] },
+    estate: { owned: names(d.estate).filter(id => ESTATE_ITEMS.some(i => i.id === id)) as GameState['estate']['owned'], levels: levels(d.estateLevels, id => ESTATE_ITEMS.some(i => i.id === id)) },
     shop: { ...fresh.shop, decor: names(d.decor).filter(id => lookById(id)?.slot === 'decor') },
     weather: (['sunny', 'cloudy', 'rain'] as const).find(w => w === d.weather) ?? 'sunny', profile: { ...profileOf(c), theme: Object.keys(THEMES)[0] as PlayerProfile['theme'] }, story: null, toast: '',
   };

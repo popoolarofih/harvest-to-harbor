@@ -71,12 +71,14 @@ function FieldHand({ who, index, team }: { who: FarmHand; index: number; team: n
       s.n++;
       const plots = all.filter(p => p.compound === site), called = s.queue.length ? all[s.queue.shift()!] : null;
       s.running = !!called;
-      if (s.picked && !called && !site) {
+      if (s.picked && !called && !site && s.pos.z < 26) {
         // A full basket goes up on the head and over to the store.
         s.picked = false; s.delivering = true; s.goal.set(5.2 + (index % 3) * 0.5, 0, -8.9); s.job = { anim: 'pick-up', secs: 2 }; setNow({ anim: 'headload', basket: true });
       } else {
         const ripe = plots.filter(p => p.status === 'ready'), busy = plots.filter(p => p.status !== 'empty'), pool = ripe.length && index % 2 === 0 ? ripe : busy.length ? busy : plots;
-        const p = called ?? pool[Math.floor(Math.random() * pool.length)]; if (!p) { s.wait = 2; return; }
+        // On a big farm they take the closest of a few beds, not a walk from one end to the other.
+        const away = (b: (typeof pool)[number]) => { const [bx, , bz] = plotPosition(b.x, b.z); return Math.hypot(bx - s.pos.x, bz - s.pos.z); };
+        const p = called ?? Array.from({ length: pool.length > 60 ? 6 : 1 }, () => pool[Math.floor(Math.random() * pool.length)]).sort((a, b) => away(a) - away(b))[0]; if (!p) { s.wait = 2; return; }
         const [x, , z] = plotPosition(p.x, p.z);
         s.delivering = false; s.goal.set(x + (Math.random() - 0.5) * 1.4, 0, z + 0.95); s.job = called ? { anim: 'pick-up', secs: 1.3 } : jobFor(p.status, p.moisture, s.n); s.picked = p.status === 'ready' || !!called;
         setNow({ anim: s.running ? 'sprint' : 'walk', tool: s.job.tool });

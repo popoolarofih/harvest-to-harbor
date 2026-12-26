@@ -82,7 +82,7 @@ interface Actions {
   hireManager: (id: sim.ManagerId) => void;
   dismissManager: () => void;
   configureManager: (patch: Partial<Omit<sim.ManagerState, 'id' | 'sinceDay'>>) => void;
-  upgrade: (id: sim.UpgradeId) => void;
+  upgrade: (id: sim.UpgradeId, n?: number) => void;
   toggleInsurance: () => void;
   configureAutomation: (patch: Partial<AutomationSettings>) => void;
   repairIrrigation: () => void;
@@ -111,7 +111,7 @@ interface Actions {
   enterSandbox: () => void;
   respondCoop: (eventId: string, choice: 'accept' | 'decline') => void;
   buyCompound: (site: CompoundSiteId) => void;
-  leaseCompound: (site: CompoundSiteId) => void;
+  leaseCompound: (site: CompoundSiteId, n?: number) => void;
   /** Repack what's needed and load the truck for a contract in one click. */
   quickShip: (contractId: number) => void;
   chat: (id: sim.PersonId, reply: number) => void;
@@ -220,7 +220,7 @@ export const useGameStore = create<Store>((set, get) => {
     hireManager: id => apply(s => sim.hireManager(s, id)),
     dismissManager: () => apply(sim.dismissManager),
     configureManager: patch => apply(s => sim.configureManager(s, patch)),
-    upgrade: id => apply(s => sim.buyUpgrade(s, id)),
+    upgrade: (id, n = 1) => apply(s => sim.buyUpgrades(s, id, n)),
     toggleInsurance: () => apply(sim.toggleInsurance),
     configureAutomation: patch => set(s => ({ automation: { ...s.automation, ...patch } })),
     repairIrrigation: () => apply(sim.repairIrrigation),
@@ -243,7 +243,7 @@ export const useGameStore = create<Store>((set, get) => {
     enterSandbox: () => apply(sim.enterSandboxMode),
     respondCoop: (eventId, choice) => apply(s => sim.respondToCooperativeEvent(s, eventId, choice)),
     buyCompound: site => apply(s => sim.buyCompound(s, site)),
-    leaseCompound: site => apply(s => sim.leaseCompoundLand(s, site)),
+    leaseCompound: (site, n = 1) => apply(s => sim.leaseCompoundLand(s, site, n)),
     quickShip: contractId => act('ship', s => sim.quickShip(s, contractId)),
     chat: (id, reply) => apply(s => sim.chatWith(s, id, reply)),
     gift: id => apply(s => sim.giveGift(s, id)),

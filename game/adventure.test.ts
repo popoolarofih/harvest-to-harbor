@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHATS, ESTATE_ITEMS, EXPEDITIONS, GIFT_COST, MAX_COMPOUND_LEASES, MAX_LAND_LEASES, PEOPLE, RACE_PRIZES, RELICS, FULL_COLLECTION_REWARD, UPGRADES,
+import { CHATS, ESTATE_ITEMS, EXPEDITIONS, GIFT_COST, PEOPLE, RACE_PRIZES, RELICS, FULL_COLLECTION_REWARD, UPGRADES,
   advanceDay, buyCompound, buyEstate, buyUpgrade, chatWith, chooseExpedition, collectRelic, cranePay, estateIncome, finishCrane, finishExpedition, finishRace, giveGift,
   heartsOf, initialState, leaseCompoundLand, maxEnergy, plotName, plotsAt, startExpedition, upgradeCost } from './simulation';
 import { MIGRATIONS, parseSave, serializeSave } from './save';
@@ -88,37 +88,39 @@ describe('estate', () => {
     let s = rich();
     for (const i of ESTATE_ITEMS) s = buyEstate(s, i.id);
     expect(s.estate.owned).toHaveLength(ESTATE_ITEMS.length);
-    expect(buyEstate(s, 'okada').cash).toBe(s.cash);
     expect(maxEnergy(s)).toBeGreaterThan(maxEnergy(rich()));
   });
   it('pays income overnight and books it', () => {
     const base = rich(), farm = buyEstate(base, 'hens');
     const a = advanceDay({ ...base, cash: farm.cash }), b = advanceDay(farm);
-    expect(b.cash - a.cash).toBe(estateIncome(['hens']));
+    expect(b.cash - a.cash).toBe(estateIncome({ owned: ['hens'] }));
     expect(b.ledger.some(l => l.description.includes('Livestock'))).toBe(true);
   });
 });
 
+const LEASES = 60;
 describe('bigger land', () => {
-  it('leases four home hectares at rising prices with unique beds', () => {
-    let s = rich();
-    for (let i = 0; i < MAX_LAND_LEASES; i++) {
+  it('never runs out of home hectares, each dearer than the last, with unique beds', () => {
+    let s = { ...rich(), cash: 1e10 }, last = 0;
+    for (let i = 0; i < LEASES; i++) {
       const price = upgradeCost(s, 'land'), cash = s.cash;
+      expect(price).toBeGreaterThan(last); last = price;
       s = buyUpgrade(s, 'land');
       expect(cash - s.cash).toBe(price);
       if (i === 0) expect(price).toBe(UPGRADES.land.cost);
     }
-    expect(s.plots).toHaveLength(16 + 8 * MAX_LAND_LEASES);
+    expect(s.plots).toHaveLength(16 + 8 * LEASES);
+    expect(new Set(s.plots.map(p => `${p.x},${p.z}`)).size).toBe(s.plots.length);
+    expect(s.plots.every(p => p.fertility > 0 && p.organicMatter < 70)).toBe(true);
     expect(new Set(s.plots.map(plotName)).size).toBe(s.plots.length);
     expect(s.plots.every((p, i) => p.id === i)).toBe(true);
-    expect(buyUpgrade(s, 'land').plots).toHaveLength(s.plots.length);
     expect(parseSave(serializeSave(advanceDay(s), meta)).kind).toBe('ok');
   });
   it('fills a compound with unique beds', () => {
-    let s = buyCompound(rich(), 'mambilla');
-    for (let i = 0; i <= MAX_COMPOUND_LEASES; i++) s = leaseCompoundLand(s, 'mambilla');
+    let s = buyCompound({ ...rich(), cash: 1e10 }, 'mambilla');
+    for (let i = 0; i < LEASES; i++) s = leaseCompoundLand(s, 'mambilla');
     const beds = plotsAt(s.plots, 'mambilla');
-    expect(beds).toHaveLength(16 + 8 * MAX_COMPOUND_LEASES);
+    expect(beds).toHaveLength(16 + 8 * LEASES);
     expect(new Set(beds.map(plotName)).size).toBe(beds.length);
   });
 });

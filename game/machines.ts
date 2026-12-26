@@ -86,8 +86,8 @@ const DOES: Record<MachineId, (n: number) => string> = {
   companyTruck: n => `haulage at ${pct(COMPANY_TRUCK.perKgMult * RATES.truckCost(n))} of the usual rate`,
   exportOffice: n => `export paperwork at ${pct(RATES.paperwork(n))} of the usual fee`,
 };
-export function levelText(s: Has, id: MachineId): { now: string; next: string } {
+export function levelText(s: Has, id: MachineId, ahead = 1): { now: string; next: string } {
   const n = extraLevels(s, id);
-  return { now: DOES[id](n), next: DOES[id](n + 1) };
+  return { now: DOES[id](n), next: DOES[id](n + ahead) };
 }
 export const COUNTED_ADDS = { warehouse: `+${kg(WAREHOUSE_UPGRADE_KG)}`, tank: `+${TANK_UPGRADE_LITRES.toLocaleString()} L`, racks: `+${kg(RACK_UPGRADE_KG)}` };

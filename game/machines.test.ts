@@ -110,6 +110,6 @@ describe('equipment without a top level', () => {
 
   it('shows up on the farm a friend visits', () => {
     const seen = visitFarm(cleanCard('u', { snapshot: farmSnapshot(buy(rich(), 'racks', 40)) }))!;
-    expect(seen.upgrades.rackLevel).toBe(5);
+    expect(seen.upgrades.rackLevel).toBe(40); // as big as it really is
   });
 });

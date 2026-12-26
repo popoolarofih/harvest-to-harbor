@@ -7,14 +7,14 @@ import { PEOPLE, chattedToday, currentMission, isNpc, lookById, person, type Per
 import { useGameStore, type StationId, type Target } from '../../stores/gameStore';
 import { isPlaying, reducedMotion, screenTurn } from '../../stores/session';
 import { Okada } from './Buildings';
-import { BODY_RADIUS, RIDE_SPEED, SPRINT_SPEED, WALK_SPEED, currentSolids, resolveCollisions, routeTo } from './ground';
+import { BODY_RADIUS, SPRINT_SPEED, WALK_SPEED, currentBounds, currentSolids, currentSouth, resolveCollisions, rideSpeed, routeTo } from './ground';
 import { HEADGEAR, lookHat } from './Accessories';
 import { Decorations, Host, NameStar } from './Looks';
 import { CompanyTruck, FarmTruck, Vehicle, WorkingTractor } from './Fleet';
 import { Routine, heldTool, useNear, type Step, type Tool } from './People';
 import { Family, VisitingInvestor } from './Family';
 import { FactoryAir, FarmManager, Workers } from './Team';
-import { MAP_FRAME, RACE_CHECKPOINTS, STATIONS, TANK_POS, WORLD_BOUNDS, personPlace, personSpot, targetPosition, targetRadius } from './layout';
+import { PLOT_RADIUS, RACE_CHECKPOINTS, STATIONS, TANK_POS, mapFrame, plotPosition, personPlace, personSpot, targetPosition, targetRadius } from './layout';
 import Text from './Label';
 import { DripDroplets, Egrets, HaulageLorry, Poultry, Porter, WashTroughs } from './Life';
 import { Character, type CharacterAnim } from './models';
@@ -43,12 +43,17 @@ function userDx(dx: number, dy: number) {
 function nearestTarget(pos: Vector3): Target | null {
   const { plots, site, place } = useGameStore.getState();
   const targets: Target[] = [
-    ...(place === 'port' ? [] : plots.filter(p => p.compound === site).map(p => ({ kind: 'plot', id: p.id }) as Target)),
     // Stations and characters only exist on the home farm and at the port.
     ...(site ? [] : (Object.keys(STATIONS) as StationId[]).filter(id => (STATIONS[id].place ?? 'farm') === place).map(id => ({ kind: 'station', id }) as Target)),
     ...(site ? [] : PEOPLE.filter(id => personPlace(id) === place).map(id => ({ kind: 'npc', id }) as Target)),
   ];
   let best: Target | null = null, bestD = Infinity;
+  // Every frame, over what may be hundreds of beds: plain sums, nothing allocated until one is in reach.
+  if (place !== 'port') for (const p of plots) {
+    if (p.compound !== site) continue;
+    const [x, , z] = plotPosition(p.x, p.z), d = Math.hypot(x - pos.x, z - pos.z) / PLOT_RADIUS;
+    if (d < 1 && d < bestD) { best = { kind: 'plot', id: p.id }; bestD = d; }
+  }
   for (const t of targets) {
     let d = targetPosition(t, plots).distanceTo(pos) / targetRadius(t);
     if (d >= 1) continue;
@@ -233,9 +238,9 @@ export function Player() {
     const canMove = tickRace(dt);
     if (inspect) {
       if (ix !== 0 || iz !== 0) {
-        const panSpeed = (sprint ? 16 : 9) * (map ? 3 * view.mapZoom : 1) * dt, at = map ? view.mapFocus : view.inspectFocus;
-        at.x = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, at.x + (ix * cosY + iz * sinY) * panSpeed));
-        at.z = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, at.z + (iz * cosY - ix * sinY) * panSpeed));
+        const panSpeed = (sprint ? 16 : 9) * (map ? 3 * view.mapZoom : 1) * dt, at = map ? view.mapFocus : view.inspectFocus, edge = currentBounds();
+        at.x = Math.max(edge.minX, Math.min(edge.maxX, at.x + (ix * cosY + iz * sinY) * panSpeed));
+        at.z = Math.max(edge.minZ, Math.min(edge.maxZ, at.z + (iz * cosY - ix * sinY) * panSpeed));
       }
     } else {
       vel.set(ix * cosY + iz * sinY, 0, iz * cosY - ix * sinY);
@@ -263,7 +268,7 @@ export function Player() {
         if (riding) {
           // A bike turns in arcs, slows into tight corners and needs a moment to reach full speed.
           const brake = player.goal ? Math.min(1, 0.2 + vel.length() / 7) : 1;
-          const want = RIDE_SPEED * brake * Math.max(0.3, Math.cos(diff));
+          const want = rideSpeed() * brake * Math.max(0.3, Math.cos(diff));
           player.speed += Math.sign(want - player.speed) * Math.min(Math.abs(want - player.speed), (want > player.speed ? 13 : 26) * dt);
           player.heading += diff * Math.min(1, dt * 7);
           vel.set(Math.sin(player.heading), 0, Math.cos(player.heading)).multiplyScalar(player.speed * dt);
@@ -307,9 +312,9 @@ export function Player() {
     let dist = 15.2 * view.zoom * fit * speedZoom.current;
     if (map) {
       // Far enough back to see the whole place; on a tall phone, most of it, with the rest a swipe away.
-      const [cx, cz, w, d] = MAP_FRAME[s.place === 'port' ? 'port' : s.site ? 'farm' : 'world'], half = Math.tan((camera as PerspectiveCamera).fov * Math.PI / 360);
+      const [cx, cz, w, d] = mapFrame(s.place === 'port' ? 'port' : s.site ? 'farm' : 'world', currentSouth()), half = Math.tan((camera as PerspectiveCamera).fov * Math.PI / 360);
       const deep = (d * Math.sin(view.pitchNow)) / (2 * half), wide = w / (2 * half * (size.width / Math.max(1, size.height)));
-      dist = Math.min(Math.max(deep, wide), deep * 1.6) * 1.12 * view.mapZoom;
+      dist = Math.min(150, Math.min(Math.max(deep, wide), deep * 1.6) * 1.12) * view.mapZoom;
       view.mapUnits = (2 * dist * half) / size.height;
       view.mapFocus.x = Math.max(cx - w / 2, Math.min(cx + w / 2, view.mapFocus.x)); view.mapFocus.z = Math.max(cz - d / 2, Math.min(cz + d / 2, view.mapFocus.z));
     }

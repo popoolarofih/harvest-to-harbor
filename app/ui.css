@@ -569,5 +569,12 @@
   .hud .pop.more-grid .share-row { height: auto; }
 }
 .sheet-head img[src*='friends'] { object-position: 50% 32%; }
-.machine .level { margin-left: 6px; padding: 2px 8px; border-radius: 6px; background: var(--tint); font-size: 13px; font-weight: 600; white-space: nowrap; }
+:is(.machine, .estate) .level { margin-left: 6px; padding: 2px 8px; border-radius: 6px; background: var(--tint); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .action.primary:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Buying several at once, and estate levels */
+.buy-count { display: inline-flex; gap: 4px; margin: 4px 0 14px; padding: 4px; border-radius: 12px; background: var(--tint); }
+.hud .buy-count button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font-weight: 600; box-shadow: none; }
+.hud .buy-count button.on { background: #fff; color: var(--brand); box-shadow: 0 1px 3px rgba(23, 38, 74, 0.18); }
+.estate > .muted { margin: 0; }
+.estate .tile .small { margin: 0; font-size: 13px; }

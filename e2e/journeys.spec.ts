@@ -283,8 +283,29 @@ test('an estate purchase says what it does for the farm', async ({ page }) => {
   const hens = page.locator('.tile', { hasText: 'Layer hen house' });
   await expect(hens).toContainText('free bag of fertilizer');
   await hens.getByRole('button', { name: /^Buy/ }).click();
-  await expect(hens).toContainText('Yours');
+  await expect(hens).toContainText('Level 1');
   await expect.poll(async () => (await savedGame(page)).game.estate.owned).toContain('hens');
+});
+
+test('there is always more land to lease, several hectares at a time, and an estate to keep improving', async ({ page }) => {
+  await continueReadyFarm(page, { level: 30, cash: 200_000_000 });
+  const before = (await savedGame(page)).game.plots.length;
+  await openSection(page, 'Business');
+  await page.getByRole('dialog').getByRole('button', { name: 'Farms', exact: true }).click();
+  await button(page, 'Buy 10').click();
+  await button(page, /^Lease \+80 beds/).first().click();
+  await button(page, /^Lease \+80 beds/).first().click();
+  await expect.poll(async () => (await savedGame(page)).game.plots.length).toBe(before + 160);
+  await button(page, 'Close panel').click();
+  await openSection(page, 'Estate');
+  const hens = page.locator('.tile', { hasText: 'Layer hen house' });
+  await hens.getByRole('button', { name: /^Buy/ }).click();
+  await hens.getByRole('button', { name: /to level 2/ }).click();
+  await expect(hens).toContainText('Level 2');
+  await expect(page.locator('.tile', { hasText: 'Town stadium' })).toContainText('140,000,000');
+  await page.reload();
+  await button(page, /Continue Farming/).click();
+  expect((await savedGame(page)).game.estate.levels.hens).toBe(1);
 });
 
 test('an investor buys in, the farm pays its farmer, and an evening job adds to their own purse', async ({ page }) => {
