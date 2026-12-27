@@ -71,6 +71,7 @@ export const FOLK_SPOTS: Record<FolkId, { pos: [number, number, number]; facing:
   ngozi: { pos: [18.4, 0, -37.8], facing: 2.4, variant: 'female-c', tone: 0 },
   tunde: { pos: [-15, 0, -4.6], facing: 1.2, variant: 'male-d', tone: 2 },
   titi: { pos: [-16.6, 0, -11.2], facing: 0.7, variant: 'female-e', tone: 3 },
+  bulus: { pos: [18.2, 0, -25.4], facing: -0.4, variant: 'male-f', tone: 2 },
   folake: { pos: [-6.5, 0, -4.6], facing: 0.3, variant: 'female-b', tone: 1 },
   emeka: { pos: [5.5, 0, -2.6], facing: -0.3, variant: 'male-b', tone: 2 },
   ibrahim: { pos: [0, 0, 1.6], facing: 0, variant: 'male-f', tone: 3 },
@@ -92,6 +93,12 @@ export const ESTATE_SPOTS = {
   statue: [-16.2, -18.4], stall: [-16.4, -1.4], kitchen: [-18.2, -12.8], guesthouse: [-23.5, -16.6], villageWell: [-20.4, -5.4], school: [-30.3, -17], clinic: [-29.5, 0.6],
   fuelStation: [-18.6, 15.4], teaFactory: [-29, 15.6], plaza: [-19.6, 30.5], hotel: [-29.6, 30.5], university: [-24.6, 45.5], stadium: [-24.4, 62],
 } as const satisfies Record<string, readonly [number, number]>;
+/** Kantiok Farms, across the north road, and the ground it stands on: [half width, half depth]. */
+export const RIVAL_SPOT: [number, number] = [23.6, -28.2], RIVAL_GROUND: [number, number] = [8.8, 3.7];
+/** His house: the only solid thing on it. */
+export const RIVAL_HOUSE: [number, number] = [29.2, -29.4];
+/** Open ground south of the village track, where festivals are held. */
+export const FESTIVAL_GROUND: [number, number] = [-26, -11.4];
 export const BAOBAB: [number, number] = [-24.5, -3];
 export const HOUSES: { pos: [number, number]; rot: number; wall: string; band: string }[] = [
   { pos: [-31.5, -11.4], rot: 0.5, wall: '#d9b98a', band: '#7c4a2c' },
@@ -154,7 +161,7 @@ export const FENCE_COLLIDERS: Box[] = [
   [1, STREAM_Z - 0.7, EAST_ROAD_X - 1.5, STREAM_Z + 0.7], [EAST_ROAD_X + 1.5, STREAM_Z - 0.7, 90, STREAM_Z + 0.7],
 ];
 /** The village, the pool and the big tree: only near the home farm. */
-export const VILLAGE_COLLIDERS: Box[] = [boxAt(ESTATE_SPOTS.villa, 5.6, 4), ...HOUSES.map(h => boxAt(h.pos, 3.6)), boxAt(BAOBAB, 1.8), boxAt([-16.8, 4.2], 1.9, 4.2), boxAt([POOL.x, POOL.z - 1], 7.4, 7)];
+export const VILLAGE_COLLIDERS: Box[] = [boxAt(ESTATE_SPOTS.villa, 5.6, 4), ...HOUSES.map(h => boxAt(h.pos, 3.6)), boxAt(BAOBAB, 1.8), boxAt([-16.8, 4.2], 1.9, 4.2), boxAt(RIVAL_HOUSE, 4.8, 3.4), boxAt([POOL.x, POOL.z - 1], 7.4, 7)];
 /** Solid once built. */
 export const ESTATE_COLLIDERS: Partial<Record<string, Box>> = {
   villa: boxAt(ESTATE_SPOTS.villa, 6.4, 5), fountain: boxAt(ESTATE_SPOTS.fountain, 2.6), hens: boxAt(ESTATE_SPOTS.hens, 2.4, 2), fishpond: boxAt(ESTATE_SPOTS.fishpond, 4.4),

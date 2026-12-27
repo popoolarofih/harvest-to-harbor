@@ -1,8 +1,8 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, ShoppingBag, Users, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon, UserRound } from 'lucide-react';
+import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Tent, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, ShoppingBag, Users, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { WEATHER_INFO, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
+import { WEATHER_INFO, calendar, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
 import { currentStep } from '../game/tutorial';
 import { useGameStore, type Panel } from '../stores/gameStore';
 import { boot, setMusic, startNewSeason, useScreenTurn, useSession } from '../stores/session';
@@ -20,13 +20,15 @@ import LifePanel from './hud/LifePanel';
 import ExplorePanel from './hud/ExplorePanel';
 import MapOverview, { openMap } from './hud/MapOverview';
 import FriendsPanel from './hud/FriendsPanel';
+import Hands from './hud/Hands';
+import VillagePanel from './hud/VillagePanel';
 import ShopPanel from './hud/ShopPanel';
 import VisitHud from './hud/VisitHud';
 import MarketPanel from './hud/MarketPanel';
 import { ConfirmDialog, GameMenu, SaveErrorBanner, SaveIndicator, Tip } from './hud/Menus';
 import { Welcome, TutorialCard } from './hud/Onboarding';
 import PlotPanel from './hud/PlotPanel';
-import Notices, { LastNight } from './hud/Notices';
+import Notices, { Asking, LastNight } from './hud/Notices';
 import { SectionHead, Tabs, sectionNote } from './hud/Section';
 import { ShareFarm, openShareFarm } from './hud/ShareFarm';
 import StoragePanel from './hud/StoragePanel';
@@ -51,10 +53,11 @@ const SECTIONS: Record<Exclude<Panel, 'farm'>, { label: string; title: string; i
   life: { label: 'My life', title: 'Life outside the farm', icon: UserRound },
   friends: { label: 'Friends', title: 'Friends & rankings', icon: Users },
   shop: { label: 'Shop', title: 'Shop & season', icon: ShoppingBag },
+  village: { label: 'Village', title: 'Kafanchan village', icon: Tent },
   explore: { label: 'Explore', title: 'People & adventures', icon: Compass },
   journal: { label: 'Journal', title: 'Farmer’s journal', icon: BookOpen },
 };
-const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'friends', 'shop', 'life', 'estate', 'explore', 'journal'] as const;
+const DOCK = ['storage', 'market', 'trade'] as const, MORE = ['business', 'friends', 'shop', 'life', 'estate', 'village', 'explore', 'journal'] as const;
 const EVENT_LABEL = { priceCrash: 'Price crash', fuelSpike: 'Fuel spike', workerShortage: 'Worker shortage' } as const;
 
 const TIPS = {
@@ -155,7 +158,7 @@ function Popover({ className, label, onClose, children }: { className: string; l
 /** Everything that used to sit on screen all the time: one tap away on the top pill. */
 function FarmDetails() {
   const s = useGameStore();
-  const weather = WEATHER_INFO[s.weather];
+  const weather = WEATHER_INFO[s.weather], coming = calendar(s.day)[0];
   const kg = (product: string) => Math.round(s.batches.filter(b => b.product === product).reduce((a, b) => a + b.kg, 0)).toLocaleString();
   const rows: [string, string, string?][] = [
     ['Cash', money(s.cash), TIPS.cash], ['Your own money', money(s.owner.purse), TIPS.purse], ['Energy', `${s.energy} of ${maxEnergy(s)}`, TIPS.energy], ['Water tank', `${s.water.toLocaleString()} L`, TIPS.tank],
@@ -169,7 +172,8 @@ function FarmDetails() {
     <div className="outlook">{s.forecast.map(f => (
       <div key={f.day} title={`${WEATHER_INFO[f.weather].label}, ${Math.round(f.confidence * 100)}% sure`}><small>Day {f.day}</small><b><Glyph e={WEATHER_INFO[f.weather].icon} /></b><small>{Math.round(f.confidence * 100)}%</small></div>
     ))}</div>
-    {s.events.length > 0 && <div className="event-chips">{s.events.map(e => <span key={e.kind}>{EVENT_LABEL[e.kind]}, {plural(e.daysLeft, 'day')} left</span>)}</div>}
+    {(s.events.length > 0 || coming.inDays <= coming.festival.ahead) && <div className="event-chips">{s.events.map(e => <span key={e.kind}>{EVENT_LABEL[e.kind]}, {plural(e.daysLeft, 'day')} left</span>)}
+      {coming.inDays <= coming.festival.ahead && <button onClick={() => s.openPanel('village')}>{coming.festival.name} {coming.on ? 'is on' : coming.inDays === 1 ? 'tomorrow' : `in ${coming.inDays} days`}</button>}</div>}
     <LastNight />
     <h4>The farm today</h4>
     <dl>{rows.map(([k, v, tip]) => <div key={k}><dt>{k}{tip && <> <Tip text={tip} align="left" /></>}</dt><dd>{v}</dd></div>)}</dl>
@@ -235,6 +239,7 @@ function Hud() {
         </section>
       )}
 
+      {!map && !racing && !card && folded && <Asking />}
       {card && <aside className="side-card">{s.selectedPlot !== null ? <PlotPanel key={`${s.selectedPlot}-${s.plots[s.selectedPlot]?.status}`} /> : s.tankOpen ? <TankCard /> : <NpcCard />}</aside>}
       {map && <MapOverview />}
       <CameraControls />
@@ -292,6 +297,7 @@ function Hud() {
               {panel === 'life' && <LifePanel />}
               {panel === 'friends' && <FriendsPanel />}
               {panel === 'shop' && <ShopPanel />}
+              {panel === 'village' && <VillagePanel />}
               {panel === 'explore' && <ExplorePanel />}
               {panel === 'journal' && <JournalPanel onNewSeason={() => setConfirmNew(true)} />}
             </div>
@@ -301,7 +307,8 @@ function Hud() {
       <RaceHud />
       <ExpeditionModal />
       <CraneGame />
-      {!s.adventure.expedition && !s.craneGame && <Notices onDetails={() => setPop('details')} />}
+      <Hands />
+      {!s.adventure.expedition && !s.craneGame && !s.playing && !s.village.hands.haggle && <Notices onDetails={() => setPop('details')} />}
       <ShareFarm />
       {bulkModal && <BulkActionsModal onClose={() => setBulkModal(false)} />}
       {menu && <GameMenu onClose={() => setMenu(false)} onOpenProfile={s.openProfile} />}

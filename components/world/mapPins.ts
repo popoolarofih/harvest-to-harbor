@@ -1,6 +1,6 @@
-import { PEOPLE, compoundSite, currentMission, estateItem, isNpc, listSome, person, plotName, plotsAt, plural, type EstateId, type PersonId, type Plot } from '../../game/simulation';
+import { PEOPLE, compoundSite, currentMission, estateItem, listSome, person, plotName, plotsAt, sagaPerson, plural, type EstateId, type PersonId, type Plot } from '../../game/simulation';
 import type { Panel, Store, Target } from '../../stores/gameStore';
-import { BAOBAB, ESTATE_SPOTS, FAR_BLOCK, FAR_ROW, STATIONS, WATERFALL, personPlace, personSpot, plotPosition } from './layout';
+import { BAOBAB, ESTATE_SPOTS, FAR_BLOCK, FAR_ROW, RIVAL_SPOT, STATIONS, WATERFALL, personPlace, personSpot, plotPosition } from './layout';
 
 export type PinKind = 'field' | 'place' | 'person' | 'estate';
 export type PinIcon = 'field' | 'house' | 'warehouse' | 'shed' | 'water' | 'truck' | 'bus' | 'tree' | 'falls' | 'ship' | 'estate' | 'person';
@@ -51,10 +51,10 @@ const station = (id: keyof typeof STATIONS, icon: PinIcon, label: string, sub: s
 export function mapPins(s: Store): MapPin[] {
   const beds = plotsAt(s.plots, s.site);
   if (s.site) return [...field('field', compoundSite(s.site).name, beds.filter(p => p.z < FAR_ROW)), ...farFields(beds)];
-  const mission = currentMission(s)?.npc;
+  const mission = currentMission(s)?.npc ?? sagaPerson(s);
   const people = PEOPLE.filter(id => personPlace(id) === s.place).map((id): MapPin => {
     const p = person(id);
-    return { id, kind: 'person', icon: 'person', label: p.name, sub: p.role, text: p.greeting, pos: personSpot(id).pos, target: { kind: 'npc', id }, person: id, mission: isNpc(id) && mission === id };
+    return { id, kind: 'person', icon: 'person', label: p.name, sub: p.role, text: p.greeting, pos: personSpot(id).pos, target: { kind: 'npc', id }, person: id, mission: mission === id };
   }).sort((a, b) => Number(b.mission) - Number(a.mission));
   if (s.place === 'port') return [
     station('portOffice', 'ship', 'Shipping office', 'Apapa Port', 'Contracts, customs papers and every shipment at sea.', 'trade'),
@@ -74,6 +74,7 @@ export function mapPins(s: Store): MapPin[] {
     station('truck', 'truck', 'Farm truck', 'Your farm', 'Load up for buyers in Kafanchan, Kaduna and beyond.', 'trade'),
     station('bus', 'bus', 'Kafanchan Junction', 'Bus to Lagos port', 'Traders, okadas and the coach to Apapa.'),
     { id: 'falls', kind: 'place', icon: 'falls', label: 'Matsirga Falls', sub: 'Kagoro foothills', text: 'Cold water off the plateau, and a good place for a story.', pos: [WATERFALL[0] - 2, 0, WATERFALL[1] + 9.5] },
+    { id: 'rival', kind: 'place', icon: 'house', label: 'Kantiok Farms', sub: 'Across the north road', text: s.village.rival.deal ? 'Bulus’s farm. The two of you are on the same side now.' : 'Bulus’s farm. He says it is the best in Kafanchan.', pos: [RIVAL_SPOT[0] - 2, 0, RIVAL_SPOT[1] + 4.6], panel: 'village' },
     { id: 'baobab', kind: 'place', icon: 'tree', label: 'The old baobab', sub: 'Kafanchan village', text: 'Older than the road. Everyone meets in its shade.', pos: [BAOBAB[0], 0, BAOBAB[1] + 2] },
     ...people.filter(p => !p.mission),
     ...s.estate.owned.filter((id): id is EstateId & keyof typeof ESTATE_SPOTS => id in ESTATE_SPOTS).map((id): MapPin => {

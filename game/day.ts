@@ -22,6 +22,7 @@ import { tickOwner } from './owner';
 import { tickEndgame } from './endgame';
 import { tickSeason } from './shop';
 import { GROWTH_BOOST } from './shopData';
+import { tickVillage } from './village';
 
 const ISSUE_GROWTH: Record<IssueKind, number> = { pest: 4, leafSpot: 4, rot: 5 };
 const PRICE_HISTORY_DAYS = 30;
@@ -57,7 +58,7 @@ export function advanceDay(today: GameState): GameState {
 
   const report = { day: st.day, weather, lines, wages: paid.wages, insurance: paid.premium, payouts: paid.payout, automation: grown.automation };
   st = { ...st, forecast: buildForecast(rng, weatherQueue, st.day), rng: rng.state(), lastReport: report };
-  st = { ...st, energy: maxEnergy(st) };
+  st = tickVillage({ ...st, energy: maxEnergy(st) }, lines);
   st = log(st, ...lines.filter(l => l.severity !== 'info'));
   const headline = lines.find(l => l.severity === 'danger') ?? lines.find(l => l.severity === 'warning') ?? lines[0];
   return checkCampaign(addXp({ ...st, toast: `Day ${st.day}: ${headline.text}` }, 5));

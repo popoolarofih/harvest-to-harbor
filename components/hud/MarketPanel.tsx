@@ -1,5 +1,5 @@
 'use client';
-import { BASE_PRICES, BUYERS, GRADE_MULT, formatKg, hasEvent, isReservedNow, money, PRODUCTS } from '../../game/simulation';
+import { BASE_PRICES, BUYERS, GRADE_MULT, HAGGLE_KG, bargainable, festivalPrice, gradeForBatch, gradeLabel, productName, usualPrice, formatKg, hasEvent, isReservedNow, money, PRODUCTS } from '../../game/simulation';
 import type { Product } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Glyph } from './icons';
@@ -33,11 +33,23 @@ function PriceCard({ product }: { product: Product }) {
   );
 }
 
+/** Sit down with one of today's traders and see what you can get. */
+function Bargain() {
+  const s = useGameStore(), today = s.village.hands.haggleDay !== s.day, lots = today ? bargainable(s).slice(0, 3) : [], best = s.village.hands.bestHaggle;
+  return <section className="bargains">
+    <h4>Bargain in person</h4>
+    <p className="muted">{!today ? 'You have bargained today. The traders are back tomorrow.' : lots.length ? 'One trader, one batch, once a day. Listen to what they say: it tells you how much is left.' : 'Harvest or dry some ginger or soya, and there will be somebody to bargain with.'}{best > 0 ? ` Your best so far: ${best}% above the usual price.` : ''}</p>
+    {lots.length > 0 && <div className="rows">{lots.map(b => <div key={b.id} className="row"><div><b>{gradeLabel(gradeForBatch(b))} {productName(b.product)}</b><small>{formatKg(Math.min(HAGGLE_KG, Math.floor(b.kg)))}{b.kg > HAGGLE_KG ? ` of ${formatKg(b.kg)}` : ''}, usually {money(usualPrice(s, b)! * Math.min(HAGGLE_KG, Math.floor(b.kg)))}</small></div><button className="buy" onClick={() => s.sitDown(b.id)}>Sit down</button></div>)}</div>}
+  </section>;
+}
+
 export default function MarketPanel() {
-  const s = useGameStore();
+  const s = useGameStore(), festive = festivalPrice(s, 'dried');
   const crash = hasEvent(s, 'priceCrash'), pct = (g: keyof typeof GRADE_MULT) => Math.round((GRADE_MULT[g] - 1) * 100);
   return <>
     {crash && <div className="alert danger">Prices have crashed for {crash.daysLeft} more days. Dried ginger keeps, so hold it if you can.</div>}
+    {festive > 1 && <div className="alert">Christmas market: ginger and soya for the kitchen sell for {Math.round((festive - 1) * 100)}% more until it closes.</div>}
+    <Bargain />
     <h4>Ginger</h4>
     <div className="price-grid">{(['fresh', 'dried', 'powder', 'gingerOil'] as const).map(p => <PriceCard key={p} product={p} />)}</div>
     <h4>Soya</h4>

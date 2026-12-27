@@ -10,6 +10,7 @@ import type { AdventureState, CompoundSiteId, GameState, LogLine, PlayerProfile,
 import { estateEnergy, estatePerk } from './estateData';
 import { initialOwner, ownerEnergy } from './ownerData';
 import { initialShop } from './shopData';
+import { initialVillage } from './villageStart';
 import { buildForecast, initialWeatherQueue } from './weather';
 import { calculateCrewPerks, generateInitialCandidates } from './workers';
 
@@ -143,7 +144,7 @@ export function initialState(seed = 20261010): GameState {
     toast: 'Welcome to your first ginger season.',
     profile: { ...DEFAULT_PROFILE },
     adventure: initialAdventure(), estate: { owned: [] }, manager: null, owner: initialOwner(),
-    shop: initialShop(), season: { id: '', points: 0, xp: 0, got: [], pass: false }, week: { id: 0, base: 0, best: 0 },
+    shop: initialShop(), season: { id: '', points: 0, xp: 0, got: [], pass: false }, week: { id: 0, base: 0, best: 0 }, village: initialVillage(),
   };
 }
 

@@ -11,7 +11,10 @@ import { DEFAULT_PROFILE } from './config';
 import { initialAdventure, initialState } from './state';
 import { ESTATE_ITEMS } from './estateData';
 import { TUTORIAL_STATUSES, type TutorialProgress } from './tutorial';
-import type { GameState } from './types';
+import { LATER_IDS, choiceById } from './choices';
+import { farmValue } from './owner';
+import { RIVAL_START, initialVillage } from './villageStart';
+import type { GameState, VillageState } from './types';
 
 export const SAVE_VERSION = 6;
 export const SAVE_KEY = 'h2h.save';
@@ -233,6 +236,24 @@ export function migrate(data: Json, from: number, migrations: Record<number, Mig
   return out;
 }
 
+/** What goes on in the village. Farms saved before it did find Bulus about as far along as they are; anything unknown is dropped, not fatal. */
+function readVillage(g: Json): VillageState {
+  const day = typeof g.day === 'number' ? g.day : 1, fresh = initialVillage(day);
+  if (kindOf(g.village) !== 'object') {
+    let worth = RIVAL_START;
+    try { worth = Math.max(RIVAL_START, Math.round(farmValue({ ...initialState(), ...g, village: fresh } as GameState) * 0.95)); } catch { /* A damaged farm is reported below. */ }
+    return initialVillage(day, worth);
+  }
+  const v = { ...fresh, ...(g.village as object) } as VillageState, list = <T,>(x: T[]) => (Array.isArray(x) ? x.filter(i => kindOf(i) === 'object') : []);
+  return {
+    ...v, rival: { ...fresh.rival, ...v.rival }, fair: { ...fresh.fair, ...v.fair }, saga: { ...fresh.saga, ...v.saga }, contest: { ...fresh.contest, ...v.contest },
+    // A bargain left half-way is off.
+    hands: { ...fresh.hands, ...v.hands, haggle: null },
+    choice: v.choice && choiceById(v.choice.id) && kindOf(v.choice.facts) === 'object' ? v.choice : null,
+    news: list(v.news).filter(n => typeof n.text === 'string'), later: list(v.later).filter(l => LATER_IDS.includes(l.id)),
+  };
+}
+
 /** Reads raw storage text into a loadable save, or explains why it can't be loaded. Never throws. */
 export function parseSave(raw: string | null, migrations: Record<number, Migration> = MIGRATIONS, target = SAVE_VERSION): LoadResult {
   if (raw === null || raw === '') return { kind: 'none' };
@@ -306,6 +327,7 @@ export function parseSave(raw: string | null, migrations: Record<number, Migrati
     if (typeof g.coopRoadBenefitDays !== 'number') g.coopRoadBenefitDays = 0;
     if (typeof g.sandboxMode !== 'boolean') g.sandboxMode = false;
     if (typeof g.difficulty !== 'string') g.difficulty = 'normal';
+    g.village = readVillage(g);
   }
   const problem = validateGame(migrated.game) ?? validateMeta(migrated.meta);
   if (problem) return invalid(problem);

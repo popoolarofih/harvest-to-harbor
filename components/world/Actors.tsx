@@ -3,7 +3,7 @@ import { Billboard } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Object3D, Vector3, type Group, type InstancedMesh, type PerspectiveCamera } from 'three';
-import { PEOPLE, chattedToday, currentMission, isNpc, lookById, person, type PersonId } from '../../game/simulation';
+import { PEOPLE, chattedToday, currentMission, isNpc, lookById, person, sagaPerson, type PersonId } from '../../game/simulation';
 import { useGameStore, type StationId, type Target } from '../../stores/gameStore';
 import { isPlaying, reducedMotion, screenTurn } from '../../stores/session';
 import { Okada } from './Buildings';
@@ -58,7 +58,7 @@ function nearestTarget(pos: Vector3): Target | null {
     let d = targetPosition(t, plots).distanceTo(pos) / targetRadius(t);
     if (d >= 1) continue;
     // Whoever the current mission sends you to wins over a doorway or bed that happens to be nearer.
-    if (t.kind === 'npc' && isNpc(t.id) && currentMission(useGameStore.getState())?.npc === t.id) d *= 0.3;
+    if (t.kind === 'npc' && ((isNpc(t.id) && currentMission(useGameStore.getState())?.npc === t.id) || sagaPerson(useGameStore.getState()) === t.id)) d *= 0.3;
     if (d < bestD) { best = t; bestD = d; }
   }
   return best;
@@ -366,7 +366,7 @@ function DustTrail() {
 function Npc({ id }: { id: PersonId }) {
   const spot = personSpot(id), who = person(id);
   const talking = useGameStore(s => s.talkingTo === id);
-  const hasMission = useGameStore(s => isNpc(id) && currentMission(s)?.npc === id);
+  const hasMission = useGameStore(s => (isNpc(id) && currentMission(s)?.npc === id) || sagaPerson(s) === id);
   const wantsChat = useGameStore(s => !chattedToday(s, id));
   const marker = useRef<Group>(null), tag = useRef<Group>(null);
   const home = useMemo(() => new Vector3(...spot.pos), [spot]);
@@ -402,6 +402,7 @@ const ROUNDS: Record<PersonId, Step[]> = {
   ngozi: [{ to: [0, 0], face: 2.2, do: 'photo', for: 6, tool: 'camera' }, { to: [1, 0.7], face: 2.5, do: 'photo', for: 5, tool: 'camera' }, { to: [-0.9, 0.4], face: 1.8, do: 'hips', for: 3, tool: 'camera' }, { to: [0.3, -0.8], face: 2.1, do: 'photo', for: 5, tool: 'camera' }],
   tunde: [{ to: [0, 0], face: -1.2, do: 'hammer', for: 6, tool: 'spanner' }, { to: [0.6, 0.7], face: 1.2, do: 'cheer', for: 2.5 }, { to: [0.1, -0.6], face: -1, do: 'stir', for: 5, tool: 'brush' }, { to: [1, 0], face: 1.5, do: 'phone', for: 5, tool: 'phone' }],
   titi: [{ to: [0.72, -0.4], face: 1.7, do: 'stir', for: 9, tool: 'ladle' }, { to: [0, 0], face: 0.7, do: 'hips', for: 4 }, { to: [-0.8, 0.6], face: 0.4, do: 'sweep', for: 6, tool: 'broom' }],
+  bulus: [{ to: [0, 0], face: -0.4, do: 'hips', for: 7 }, { to: [1, 0.2], face: 0.2, do: 'point', for: 5 }, { to: [-0.6, 0.3], face: 0, do: 'phone', for: 6, tool: 'phone' }, { to: [0.6, -0.4], face: 2.9, do: 'point', for: 4 }],
   folake: [{ to: [0, 0], face: 0.3, do: 'phone', for: 6, tool: 'phone' }, { to: [0.6, -1], face: 3.1, do: 'point', for: 5 }, { to: [-1, 0.4], face: 2.8, do: 'write', for: 5, tool: 'clipboard' }],
   emeka: [{ to: [0, 0], face: 3.1, do: 'wave', for: 4, tool: 'baton' }, { to: [1.1, 0.2], face: 2.8, do: 'point', for: 4, tool: 'baton' }, { to: [-0.8, 0.7], face: -0.3, do: 'stretch', for: 4 }, { to: [0.2, 0.9], face: 0.2, do: 'write', for: 5, tool: 'clipboard' }],
   ibrahim: [{ to: [0, 0], face: 0, do: 'write', for: 6, tool: 'clipboard' }, { to: [1.2, 0.4], face: 1.3, do: 'pick-up', for: 5 }, { to: [-1, 0.6], face: -0.7, do: 'write', for: 5, tool: 'clipboard' }],

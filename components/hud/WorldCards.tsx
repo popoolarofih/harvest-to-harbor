@@ -66,6 +66,7 @@ export function NpcCard() {
       <button className="close" onClick={() => s.select(null)} aria-label="Close"><X size={17} aria-hidden /></button>
       <div className="eyebrow">{who.role}</div>
       <h3>{who.name} <Hearts n={heartsOf(s, id)} /></h3>
+      {id === 'bulus' && <button className="link" onClick={() => s.openPanel('village', 'rival')}>See how your farms compare</button>}
       {now ? <div className="talk">
         <p className="quote">“{now.chat.ask}”</p>
         <p className="reply-said">You: {now.chat.replies[now.reply].text}</p>

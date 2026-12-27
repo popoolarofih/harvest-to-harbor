@@ -1,4 +1,5 @@
 // Wearing looks, collecting season rewards, and handing over what was paid for.
+import { rollContest } from './contest';
 import { SEASON_DAY_CAP, SEASON_STEPS, lookById, shopItem, seasonIdAt, seasonPlan, weekIdAt, type Reward, type SupplyPack } from './shopData';
 import { log, money, plural } from './state';
 import type { GameState, ShopState } from './types';
@@ -8,9 +9,9 @@ const patch = (s: GameState, p: Partial<ShopState>): GameState => ({ ...s, shop:
 /** Turns the season and the ranking week over when the real calendar has moved on. The only place real time enters the simulation. */
 export function tickCalendar(s: GameState, now: number): GameState {
   const season = seasonIdAt(now), week = weekIdAt(now);
-  if (s.season.id === season && s.week.id === week) return s;
+  if (s.season.id === season && s.week.id === week) return rollContest(s, week);
   return {
-    ...s,
+    ...rollContest(s, week),
     season: s.season.id === season ? s.season : { id: season, points: 0, xp: s.xp, got: [], pass: false },
     week: s.week.id === week ? s.week : { id: week, base: s.finance.revenue, best: 0 },
   };

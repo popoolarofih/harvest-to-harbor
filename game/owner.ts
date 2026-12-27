@@ -78,7 +78,8 @@ export function farmValue(s: GameState): number {
   const land = LAND_VALUE + (s.compounds ?? []).reduce((t, c) => t + compoundSite(c.site).cost, 0);
   // A new farm has little to show yet, so one good sale does not make it look like a gold mine.
   const monthly = netProfitBetween(s, s.day - 29, s.day);
-  return Math.max(500_000, round(owns + land + estateWorth(s) + 3 * Math.max(0, monthly), 10_000));
+  const joined = s.village.rival.deal === 'bought' ? s.village.rival.worth : 0;
+  return Math.max(500_000, round(owns + land + joined + estateWorth(s) + 3 * Math.max(0, monthly), 10_000));
 }
 /** What an investor would pay today, and for how much of the farm. The biggest farms cost more than they carry, so they take a smaller part. */
 export function investorOffer(s: GameState, i: InvestorProfile) {

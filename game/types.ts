@@ -8,7 +8,7 @@ export type SortLevel = 'none' | 'standard' | 'strict';
 export type CutStyle = 'split' | 'sliced';
 export type NpcId = 'baba' | 'amaka' | 'chinedu' | 'hauwa';
 /** Everyone you can talk to: the farm's own four, plus adventurers, villagers and harbour folk. */
-export type PersonId = NpcId | 'zara' | 'danladi' | 'ngozi' | 'tunde' | 'titi' | 'folake' | 'emeka' | 'ibrahim';
+export type PersonId = NpcId | 'zara' | 'danladi' | 'ngozi' | 'tunde' | 'titi' | 'folake' | 'emeka' | 'ibrahim' | 'bulus';
 export type SeedTier = 'local' | 'improved' | 'certified';
 export type CropType = 'ginger' | 'soybean';
 export type PrepMethod = 'clear' | 'ridge';
@@ -509,6 +509,56 @@ export interface SeasonState {
   got: string[];
   pass: boolean;
 }
+/** A person or a business that brings news or a question: the picture file in public/people, and who they are. */
+export interface Caller { face: string; name: string; role: string }
+/** Figures a question was asked with, kept so that the answer means what it said on the card. */
+export type ChoiceFacts = Record<string, number | string>;
+/** Something the player has to decide. After `until` the last option happens by itself. */
+export interface OpenChoice { id: string; day: number; until: number; facts: ChoiceFacts }
+export interface VillageNews { day: number; from: Caller | null; title: string; text: string; good: boolean; /** The judges' table at the ginger show. */ board?: { name: string; score: number; you?: boolean }[] }
+/** The farmer across the road. */
+export interface RivalState {
+  worth: number;
+  /** Whether their farm was worth more than yours last night, and when they last had something to say about it. */
+  ahead: boolean; lastWord: number;
+  /** Times you got the better of each other: orders, workers and shows. */
+  yours: number; theirs: number;
+  /** Set once the two of you have settled it. */
+  deal: 'partner' | 'bought' | null;
+}
+export type FestivalId = 'yam' | 'show' | 'christmas';
+export interface FestivalState {
+  /** What has been arranged for a festival, by its id and year, like "yam:2". */
+  plans: Record<string, number>;
+  /** Ginger put in for the next show. */
+  entry: { year: number; label: string; quality: number } | null;
+  trophies: number; best: number;
+}
+/** The story after the first container: where it has got to, and what was decided on the way. */
+export interface SagaState {
+  step: number; started: boolean;
+  /** The person the step is about has been spoken to. */
+  met: boolean;
+  /** The figure being counted when the step began, and how much more it asks for. */
+  base: number; goal: number;
+  picks: Record<string, number>; brand: string | null; shop: { city: string; income: number } | null;
+}
+/** The week's challenge. `base` is the running total when it began; `best` the best single result; `got` the medals already paid. */
+export interface ContestState { week: number; base: number; best: number; got: number; last: { week: number; score: number } | null; /** The last week compared with friends, and how many were won. */ settled: number; won: number }
+/** A bargain in progress. Prices are shares of the usual one, `fair`. */
+export interface HaggleState { batchId: number; who: number; kg: number; fair: number; offer: number; limit: number; patience: number; used: string[]; line: string; over: 'sold' | 'gone' | null }
+/** Work done in person, once a day for money. */
+export interface HandsState { haggleDay: number; bestHaggle: number; haggle: HaggleState | null; driveDay: number; bestDrive: number }
+/** What goes on around the farm: the neighbour, the calendar and the questions people bring. */
+export interface VillageState {
+  rival: RivalState; fair: FestivalState; saga: SagaState; contest: ContestState; hands: HandsState;
+  choice: OpenChoice | null; news: VillageNews[];
+  /** Answers that come back later. */
+  later: { id: string; day: number; facts: ChoiceFacts }[];
+  /** The day each question was last asked. */
+  asked: Record<string, number>; nextChoice: number;
+}
+
 /** Sales in the current real week, for the ranking. */
 export interface WeekState { id: number; base: number; best: number }
 
@@ -521,6 +571,7 @@ export interface GameState {
   shop: ShopState;
   season: SeasonState;
   week: WeekState;
+  village: VillageState;
   day: number; cash: number; energy: number; xp: number; reputation: number; level: number;
   /** Seeded RNG state. All randomness flows through it so a run is reproducible. */
   rng: number;

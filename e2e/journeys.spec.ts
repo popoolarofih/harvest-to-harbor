@@ -95,7 +95,7 @@ test('skipping the tutorial leaves the full game available', async ({ page }) =>
 });
 
 // Several tests, because a machine without a graphics card needs several seconds per section.
-for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 'Estate'], ['Explore', 'Journal'], ['Friends', 'Shop']]) {
+for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 'Estate'], ['Explore', 'Journal'], ['Friends', 'Shop', 'Village']]) {
   test(`every section opens and closes: ${sections.join(', ')}`, async ({ page }) => {
     await continueReadyFarm(page);
     for (const section of sections) {
@@ -106,6 +106,87 @@ for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 
     }
   });
 }
+
+test('someone with a question waits until they get an answer', async ({ page }) => {
+  const s = busyFarm();
+  const asked = { ...s, story: null, cash: 900_000, village: { ...s.village, news: [], choice: { id: 'wedding', day: s.day, until: s.day + 3, facts: { sum: 50_000 } } } };
+  const raw = serializeSave(asked, { reportSeenDay: s.day, tutorial: { status: 'done', step: 0 } }, 1);
+  await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [SAVE_KEY, raw] as const);
+  await page.goto('/');
+  await button(page, /Continue Farming/).click();
+  await expect(page.getByRole('heading', { name: 'A wedding on Saturday' })).toBeVisible();
+  await button(page, 'Decide later').click();
+  await button(page, /Baba Musa is waiting/).click();
+  await button(page, /Send the cow/).click();
+  await expect(page.getByText(/You sat with the family/)).toBeVisible();
+  await button(page, 'Carry on').click();
+  await expect(page.locator('.notice.ask')).toHaveCount(0);
+  await expect.poll(async () => (await savedGame(page)).game.cash).toBe(850_000);
+});
+
+/** A farm whose first container has sailed, opened from the title screen. */
+async function openStoryFarm(page: Page, change: (s: ReturnType<typeof busyFarm>) => object = () => ({})) {
+  const farm = busyFarm(), s = { ...farm, story: null, cash: 9_000_000, missions: farm.missions.map(m => ({ ...m, progress: m.target, complete: true })) };
+  const raw = serializeSave({ ...s, ...change(s) } as typeof farm, { reportSeenDay: s.day, tutorial: { status: 'done', step: 0 } }, 1);
+  await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [SAVE_KEY, raw] as const);
+  await page.goto('/');
+  await button(page, /Continue Farming/).click();
+}
+
+test('the story goes on after the first container: a question, an answer and what comes next', async ({ page }) => {
+  await openStoryFarm(page, s => ({ village: { ...s.village, news: [], choice: null, saga: { ...s.village.saga, step: 3, started: true } } }));
+  await expect(page.getByRole('heading', { name: 'Two bags of guinea corn' })).toBeVisible();
+  await button(page, 'Decide later').click();
+  await button(page, /Baba Musa is waiting/).click();
+  await button(page, /Take Bulus the paper/).click();
+  await expect.poll(async () => (await savedGame(page)).game.village.saga.step).toBe(4);
+  await button(page, 'Carry on').click();
+  await openSection(page, 'Journal');
+  await expect(page.locator('.campaign-row.now')).toContainText('5');
+});
+
+test('bargaining at the market: one trader, one batch, once a day', async ({ page }) => {
+  await openStoryFarm(page, s => ({ village: { ...s.village, news: [], choice: null } }));
+  const before = (await savedGame(page)).game.cash;
+  await openSection(page, 'Market');
+  await button(page, 'Sit down').first().click();
+  await button(page, /Ask for a little more/).click();
+  await button(page, /^Shake hands on/).click();
+  await expect(page.getByText('The market packs up. You can bargain again tomorrow.')).toBeVisible();
+  await button(page, 'Done').click();
+  await expect(page.getByText(/You have bargained today/)).toBeVisible();
+  await expect(button(page, 'Sit down')).toHaveCount(0);
+  await expect.poll(async () => (await savedGame(page)).game.cash).toBeGreaterThan(before);
+});
+
+test('the drive to Lagos runs to the end, pays once and lets you down at the port', async ({ page }) => {
+  test.setTimeout(150_000);
+  await openStoryFarm(page, s => ({ village: { ...s.village, news: [], choice: null } }));
+  await openSection(page, 'Explore');
+  await button(page, 'Drive').click();
+  await button(page, 'Start the engine').click();
+  await page.keyboard.press('ArrowLeft');
+  await expect(button(page, 'Get down at the port')).toBeVisible({ timeout: 100_000 });
+  await expect.poll(async () => (await savedGame(page)).game.village.hands.driveDay).toBe(busyFarm().day);
+  await button(page, 'Get down at the port').click();
+  await expect(page.getByText('Welcome to Apapa Port, Lagos.')).toBeVisible();
+});
+
+test('a perfect bed can be lifted by hand, clump by clump', async ({ page }) => {
+  test.setTimeout(120_000);
+  await startSeason(page, true);
+  await button(page, 'Take me there').click();
+  await button(page, /Lift it by hand/).click();
+  for (let i = 1; i <= 5; i++) {
+    await expect(page.getByRole('heading', { name: `Clump ${i} of 5` })).toBeVisible();
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('Space');
+  }
+  await button(page, /^Lift the whole of/).click();
+  await expect(tutorialCard(page)).toContainText('Sell your ginger');
+  await expect.poll(async () => (await savedGame(page)).game.stats.harvestedKg).toBeGreaterThan(0);
+});
 
 test('returning player continues exactly where they left off; reloading advances nothing', async ({ page }) => {
   await startSeason(page, false);

@@ -1,3 +1,4 @@
+import { festivalPrice } from './festivalData';
 import { investorPerk } from './ownerData';
 import {
   BASE_YIELD_KG, BUYERS, CUT, DRYING_COST_PER_KG, EXPORT, GRADE_MULT, GRIND_COST_PER_KG, GRIND_YIELD, PACKAGING,
@@ -119,7 +120,7 @@ export function checkSale(s: GameState, b: Batch, buyer: Buyer): SaleCheck {
     return { ok: false, reason: `Rejected: moisture ${b.moisture.toFixed(1)}% is above their ${buyer.maxMoisture}% limit.` };
   if (buyer.sealedOnly && b.packaging !== 'sealed') return { ok: false, reason: 'Rejected: they only take sealed, shelf-ready packaging.' };
   if (!gradeAtLeast(grade, buyer.minGrade)) return { ok: false, reason: `Rejected: they need Grade ${buyer.minGrade} or better; this is ${gradeLabel(grade)}.` };
-  const price = s.market[b.product] * buyer.priceMult * GRADE_MULT[grade] * (investorPerk(s, 'market') ? 1.04 : 1);
+  const price = s.market[b.product] * buyer.priceMult * GRADE_MULT[grade] * (investorPerk(s, 'market') ? 1.04 : 1) * festivalPrice(s, b.product) * (b.product === 'powder' && s.village.saga.brand ? 1.1 : 1);
   return { ok: true, price, revenue: Math.round(price * b.kg) };
 }
 

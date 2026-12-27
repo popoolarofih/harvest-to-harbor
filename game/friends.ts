@@ -2,6 +2,8 @@
 // it is measured, trimmed and rebuilt here before it touches the farm.
 import { BASE_PRICES, DEFAULT_PROFILE, EMBLEMS, THEMES } from './config';
 import { ESTATE_ITEMS } from './estateData';
+import { contestScore } from './contest';
+import { isBoosted } from './shop';
 import { gradeForBatch, gradeLabel } from './quality';
 import { recordLedgerEntry } from './ledger';
 import { isReservedNow, productName } from './economy';
@@ -34,11 +36,20 @@ const STATUSES: PlotStatus[] = ['empty', 'prepared', 'growing', 'ready'];
 const CARD_BEDS = 400;
 /** What a friend's game needs to draw this farm: no money, contracts or staff names. */
 export function farmSnapshot(s: GameState): string {
-  const n = Math.round;
+  const n = Math.round, c = s.village.contest;
   return JSON.stringify({
-    v: 1, plots: s.plots.filter(p => !p.compound).slice(0, CARD_BEDS).map(p => [p.x, p.z, p.status, n(p.growth), n(p.health), n(p.moisture), p.ridged ? 1 : 0, p.crop === 'soybean' ? 1 : 0, n(p.stand * 100)]),
+    v: 1, contest: [c.week, isBoosted(s) ? 0 : contestScore(s), c.last?.week ?? 0, c.last?.score ?? 0], plots: s.plots.filter(p => !p.compound).slice(0, CARD_BEDS).map(p => [p.x, p.z, p.status, n(p.growth), n(p.health), n(p.moisture), p.ridged ? 1 : 0, p.crop === 'soybean' ? 1 : 0, n(p.stand * 100)]),
     upgrades: s.upgrades, estate: s.estate.owned, estateLevels: s.estate.levels, decor: s.shop.decor, weather: s.weather, workers: s.workers, racks: s.dryingJobs.length,
   });
+}
+/** A friend's figure for a given week, from the card they last left. Null when they have not looked in since. */
+export function friendScore(c: Pick<FriendCard, 'snapshot'>, week: number): number | null {
+  try {
+    const d = (JSON.parse(c.snapshot) as { contest?: unknown }).contest;
+    if (!Array.isArray(d)) return null;
+    const at = d[0] === week ? 1 : d[2] === week ? 3 : -1;
+    return at < 0 ? null : num(d[at], 0, 1e9);
+  } catch { return null; }
 }
 export interface FriendCard { uid: string; name: string; farm: string; emblem: string; avatar: string; skin: number; hat: string | null; level: number; day: number; value: number; code: string; snapshot: string; seenAt: number }
 

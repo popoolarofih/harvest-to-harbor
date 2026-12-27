@@ -9,7 +9,7 @@ import { useGameStore } from '../../stores/gameStore';
 import Text from './Label';
 import {
   BACK_GATE, BAOBAB, BRIDGE_GATE, EAST_ROAD_X, ESTATE_SPOTS, FARM_BOUNDS, GATE, HOUSES, NORTH_ROAD_Z, PLOT_SPACING, POOL, ROAD_X, SOUTH_FIELD, STREAM_Z,
-  FAR_BLOCK, FAR_ROW, VENTURE_GROUND, WORLD_BOUNDS, isVenture, plotPosition, roadsTo, type VentureId,
+  FAR_BLOCK, FAR_ROW, RIVAL_GROUND, RIVAL_SPOT, VENTURE_GROUND, WORLD_BOUNDS, isVenture, plotPosition, roadsTo, type VentureId,
 } from './layout';
 import { useSouth } from './ground';
 import { sizeAt } from './growth';
@@ -325,6 +325,7 @@ function isOpen(x: number, z: number, margin: number, south: number) {
   if (south > WORLD_BOUNDS.maxZ && (within(x, z, -8.4 - m, 26.4 - m, FAR_EAST + m, south + 1 + m) || Object.entries(VENTURE_GROUND).some(([id, [w, d]]) => { const [a, b] = ESTATE_SPOTS[id as VentureId]; return b < south && within(x, z, a - w - m, b - d - m, a + w + m, b + d + m); }))) return false;
   if (roadsTo(south).some(r => x > Math.min(r.from[0], r.to[0]) - r.width / 2 - m && x < Math.max(r.from[0], r.to[0]) + r.width / 2 + m && z > Math.min(r.from[1], r.to[1]) - r.width / 2 - m && z < Math.max(r.from[1], r.to[1]) + r.width / 2 + m)) return false;
   if (within(x, z, -30, -13, -13.5, -1) || within(x, z, -29, -20, -13, -14) || within(x, z, 21.5, -17.5, 32.5, -2.5) || within(x, z, -8.6, -35.6, -0.4, -29.4) || within(x, z, 6.4, -33.4, 12.4, -29) || within(x, z, 11.6 - m, 10.6 - m, 17.2 + m, 20.4 + m)) return false;
+  if (Math.abs(x - RIVAL_SPOT[0]) < RIVAL_GROUND[0] + m && Math.abs(z - RIVAL_SPOT[1]) < RIVAL_GROUND[1] + m) return false;
   return !Object.values(ESTATE_SPOTS).some(([a, b]) => b < 28 && Math.hypot(x - a, z - b) < 3.6 + m) && !HOUSES.some(h => Math.hypot(x - h.pos[0], z - h.pos[1]) < 2.8 + m) && Math.hypot(x - BAOBAB[0], z - BAOBAB[1]) > 1.6 + m;
 }
 

@@ -12,6 +12,7 @@ export const FOLK: Record<Exclude<PersonId, NpcId>, Person> = {
   titi: { name: 'Mama Titi', role: 'Queen of Kafanchan Junction', where: 'world', greeting: 'Come, come, eat something first. Business is for people with full stomachs.', quip: 'My customer! You have lost weight. Sit down.' },
   folake: { name: 'Captain Folake', role: 'Lagos harbour pilot', where: 'port', greeting: 'Welcome to Apapa. Every ship you see came in with my hand on the wheel.', quip: 'Mind the ropes! The tide does not wait.' },
   emeka: { name: 'Emeka', role: 'Gantry crane operator', where: 'port', greeting: 'From up there the containers look like sugar cubes. Want to try the controls?', quip: 'Forty tonnes, one finger. Come and see.' },
+  bulus: { name: 'Bulus Kantiok', role: 'Kantiok Farms, your rival', where: 'world', greeting: 'Ah, my small neighbour! Have you come to see how it is done?', quip: 'Mind the fence. It is a very expensive fence.' },
   ibrahim: { name: 'Inspector Ibrahim', role: 'Phytosanitary officer', where: 'port', greeting: 'Moisture meter, sieve, magnifying glass. Your ginger has nowhere to hide from me.', quip: 'Papers, please. And the ginger.' },
 };
 const QUIPS: Record<NpcId, string> = { baba: 'Sannu da aiki!', amaka: 'Well done!', chinedu: 'We move!', hauwa: 'Watch that moisture.' };
@@ -70,6 +71,11 @@ export const CHATS: Record<PersonId, Chat[]> = {
   emeka: [
     chat('Forty tonnes swinging in the wind. What do you do?', ['Wait for the swing to settle', 9, 'Patience. You could do my job.'], ['Follow the swing', 7, 'Advanced! Dangerous, but advanced.'], ['Scream', 4, 'I did, on my first day.']),
     chat('My daughter wants to be a crane operator. Or a dentist.', ['Crane operator!', 8, 'I will tell her you said so.'], ['Whatever makes her happy', 9, 'You will make a good uncle.'], ['Dentist', 5, 'That is what my wife says.']),
+  ],
+  bulus: [
+    chat('Tell me the truth. My ginger or yours?', ['Let the judges decide', 9, 'Ha! See you at the show, then. Bring a handkerchief.'], ['Mine', 6, 'At least you lie with confidence.'], ['Yours', 3, 'I don’t trust people who agree with me.']),
+    chat('My father and your uncle did not speak for eleven years. Do you know why?', ['A goat', 9, 'So he told you! It was MY father’s goat.'], ['Land', 6, 'Everybody says land. It was a goat.'], ['Pride', 7, 'Also a goat.']),
+    chat('I am thinking of a bigger signboard. Too much?', ['You can’t read it from Jos yet', 9, 'You understand me. This worries me.'], ['Put your ginger on it', 6, 'Hm. That is not a bad idea. I had it first.'], ['Yes, too much', 4, 'Jealousy. I will order two.']),
   ],
   ibrahim: [
     chat('What is the most important number in export ginger?', ['Moisture: 12%', 9, 'Marry my cousin.'], ['The price', 3, 'That is the second-to-last number.'], ['The weight', 5, 'Water also has weight, my friend.']),

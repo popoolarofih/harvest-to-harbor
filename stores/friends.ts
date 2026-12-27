@@ -1,7 +1,7 @@
 'use client';
 import { create } from 'zustand';
 import {
-  OFFER_LIMIT, buyFromFriend, cleanCard, cleanOffer, dayIdAt, farmSnapshot, farmValue, isBoosted, isCode, makeCode, offerBlocked, openGift, paidByFriend, publicName, putUpBatch, takeBackOffer, thanksForHelping,
+  OFFER_LIMIT, buyFromFriend, cleanCard, cleanOffer, dayIdAt, farmSnapshot, farmValue, friendScore, isBoosted, isCode, makeCode, offerBlocked, openGift, paidByFriend, publicName, putUpBatch, settleContest, takeBackOffer, thanksForHelping,
   tidyCode, weekIdAt, weekSales, type FriendCard, type GiftId, type Offer,
 } from '../game/simulation';
 import { cloudConfigured, loadFirebase, type Firebase } from '../lib/firebase';
@@ -116,6 +116,9 @@ async function fetchAll(h: Here) {
     market: read.flatMap(r => r.offers.filter(o => o !== null)),
   });
   if (Date.now() - sharedAt > 60_000) await shareCard(h, code);
+  // Last week's contest is settled the first time friends are looked up in the new week.
+  const last = game().village.contest.last?.week;
+  if (last) online(s => settleContest(s, links.filter(l => l.state === 'friends').map(l => ({ name: l.card.name, score: friendScore(l.card, last) ?? 0 }))));
 }
 
 /** Fetches friends, presents and goods for sale. */
