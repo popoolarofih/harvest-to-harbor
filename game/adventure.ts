@@ -13,8 +13,8 @@ const RELIC_REWARD = 15_000;
 const patch = (s: GameState, p: Partial<AdventureState>): GameState => ({ ...s, adventure: { ...s.adventure, ...p } });
 const book = (s: GameState, category: LedgerCategory, amount: number, description: string): GameState =>
   recordLedgerEntry(s, { id: `adventure-${s.day}-${s.ledger.length}`, day: s.day, category, amount, description });
-const gain = (s: GameState, cash: number, why: string) => (cash > 0 ? book(earn(s, cash), 'domesticSales', cash, why) : s);
-const pay = (s: GameState, cash: number, energy: number, why: string) => book(spend(s, cash, energy), 'logistics', cash, why);
+export const gain = (s: GameState, cash: number, why: string) => (cash > 0 ? book(earn(s, cash), 'domesticSales', cash, why) : s);
+export const pay = (s: GameState, cash: number, energy: number, why: string) => book(spend(s, cash, energy), 'logistics', cash, why);
 
 // ---- Friendship ----
 
@@ -24,7 +24,7 @@ export const chattedToday = (s: GameState, id: PersonId) => s.adventure.lastChat
 export const giftedToday = (s: GameState, id: PersonId) => s.adventure.lastGift[id] === s.day;
 export const todaysChat = (s: GameState, id: PersonId) => CHATS[id][s.day % CHATS[id].length];
 
-function addBond(s: GameState, id: PersonId, amount: number): GameState {
+export function addBond(s: GameState, id: PersonId, amount: number): GameState {
   let next = patch(s, { bonds: { ...s.adventure.bonds, [id]: Math.min(100, bondOf(s, id) + amount) } });
   for (const hearts of [3, 5] as const) {
     const key = `${id}:${hearts}`;

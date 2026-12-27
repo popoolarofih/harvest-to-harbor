@@ -1,6 +1,7 @@
 // "Rest until needed": passes quiet days in one go, and stops as soon as something wants the player.
 import { SAFE_MOISTURE } from './config';
 import { advanceDay } from './day';
+import { calendar } from './festivalData';
 import { plotName } from './state';
 import type { GameState, LogLine } from './types';
 
@@ -30,6 +31,9 @@ export function wakeReason(before: GameState, after: GameState): string | null {
   if (moved) return 'News on one of your contracts.';
   if (after.level > before.level) return `You reached level ${after.level}.`;
   if (after.story && after.story !== before.story) return after.story.title;
+  if (after.village.choice && after.village.choice.day === after.day) return 'Someone is waiting for your answer.';
+  if (after.village.news.length > before.village.news.length) return `${after.village.news[after.village.news.length - 1].title}.`;
+  if (calendar(after.day)[0].inDays === 1) return `The ${calendar(after.day)[0].festival.name} is tomorrow.`;
   // Routine warnings (wet soil, fuel prices) can wait for the report; losses and crashes can't.
   const news = after.lastReport?.lines.find(l => l.severity === 'danger');
   if (news) return news.text;

@@ -11,6 +11,7 @@ const WHERE: Record<PersonId, string> = {
   baba: 'Farmhouse yard', amaka: 'Beside the drying shed', chinedu: 'By the farm truck', hauwa: 'Outside the warehouse',
   zara: 'Dig site: out of the back gate, straight north', danladi: 'Camp: north track, beside the dig site', ngozi: 'Matsirga Falls: north track, then east',
   tunde: 'On the highway, outside the main gate', titi: 'Kafanchan Junction: west of the highway',
+  bulus: 'Kantiok Farms: out of the back gate, then east along the north road',
   folake: 'Lagos port, west quay', emeka: 'Lagos port, by the east crane', ibrahim: 'Lagos port, centre of the quay',
 };
 

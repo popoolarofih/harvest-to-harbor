@@ -440,15 +440,13 @@
 .family b { font-size: 16px; }
 .family small { display: block; color: var(--soft); font-size: 13.5px; line-height: 1.45; }
 .family .progress { margin: 7px 0 0; }
-.hud .pop.more-grid button:first-of-type { grid-column: 1 / -1; }
 @media (max-width: 560px) {
   .row.holder, .row.work { flex-wrap: wrap; }
   .row.holder > div, .row.work > div { flex: 1 1 45%; }
   .row.holder .buy { margin-left: 68px; }
 }
 @media (max-height: 520px) {
-  .hud .pop.more-grid { grid-template-columns: repeat(5, 1fr); width: min(780px, calc(100vw - 20px)); }
-  .hud .pop.more-grid button:first-of-type { grid-column: auto; }
+  .hud .pop.more-grid { grid-template-columns: repeat(4, 1fr); width: min(780px, calc(100vw - 20px)); }
 }
 
 /* Friends */
@@ -578,3 +576,44 @@
 .hud .buy-count button.on { background: #fff; color: var(--brand); box-shadow: 0 1px 3px rgba(23, 38, 74, 0.18); }
 .estate > .muted { margin: 0; }
 .estate .tile .small { margin: 0; font-size: 13px; }
+
+/* People with a question, the calendar and the neighbour */
+.notice h4 { margin: 12px 0 0; font-size: 16.5px; line-height: 1.3; }
+@media (min-width: 720px) { .notice.ask, .notice.news { width: 380px; } }
+@media (max-height: 480px) { .notice.ask { width: min(640px, calc(100vw - 20px)); } .answers { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+@media (max-width: 719px) and (min-height: 481px) { .notice.ask, .notice.news { max-height: calc(100dvh - 270px); } }
+.answers { display: grid; gap: 8px; margin-top: 12px; }
+.hud .answers button { display: block; width: 100%; padding: 10px 14px; border: 1.5px solid #c9d4e6; border-radius: 10px; background: #fff; color: var(--ink); text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
+.hud .answers button:hover:not(:disabled) { background: var(--tint); border-color: var(--brand); }
+.hud .answers button:disabled { background: #f3f5f8; border-color: #e1e7ef; color: #5b6780; cursor: default; }
+.answers b, .answers small { display: block; line-height: 1.35; }
+.answers b { font-size: 15px; }
+.answers small { color: var(--soft); font-size: 13.5px; }
+.judges { margin: 10px 0 14px; padding: 0; list-style: none; counter-reset: place; font-size: 14.5px; }
+.judges li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; counter-increment: place; }
+.judges li::before { content: counter(place); width: 1.2em; color: var(--soft); font-variant-numeric: tabular-nums; }
+.judges span { flex: 1; min-width: 0; }
+.judges b { font-variant-numeric: tabular-nums; }
+.judges .you { background: #fbf0d6; font-weight: 700; }
+.hud .asking { position: absolute; top: calc(116px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 24px); min-height: 44px; padding: 5px 16px 5px 6px; border: 0; border-radius: 22px; background: #fff; box-shadow: var(--lift); color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; pointer-events: auto; z-index: 11; }
+.asking small { color: var(--soft); font-size: 13.5px; font-weight: 500; }
+.asking .face { border-radius: 50%; }
+.event-chips button { min-height: 32px; padding: 5px 12px; border: 0; border-radius: 16px; background: #fbf0d6; color: #5c4210; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.row.asks { margin-bottom: 12px; padding: 12px 14px; border-radius: 12px; background: #fbf0d6; }
+.festival { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.festival:last-child { border-bottom: 0; }
+.festival h4 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 18px; }
+.festival p { max-width: 64ch; margin: 8px 0 0; line-height: 1.5; }
+.festival .when { font-weight: 700; text-align: right; }
+.festival .when small { display: block; color: var(--soft); font-size: 13px; font-weight: 500; }
+.festival.on .when { color: var(--leaf); }
+.festival p.good, .rival p.good { color: var(--leaf); font-weight: 600; }
+.rival .speaker { display: flex; align-items: center; gap: 16px; margin: 6px 0 18px; padding: 0; border: 0; background: none; }
+.rival .speaker h4 { margin: 0; font-size: 19px; }
+.rival .speaker p { margin: 4px 0 0; line-height: 1.45; }
+.rival p.muted { max-width: 64ch; line-height: 1.5; }
+.worths { display: grid; gap: 16px; margin: 0 0 18px; }
+.worths > div { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+.worths i { grid-column: 1 / -1; height: 14px; border-radius: 4px; background: var(--brand); }
+.worths .his i { background: #a63a36; }
+.worths b { font-variant-numeric: tabular-nums; }

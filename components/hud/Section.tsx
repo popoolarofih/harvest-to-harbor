@@ -2,7 +2,7 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
-  ESTATE_ITEMS, PEOPLE, chattedToday, RELICS, currentMission, dailyFixedCosts, estateEnergy, estateIncome, expeditionBlocked, EXPEDITIONS, factoryHands, formatKg, managerOf, money, plural, rackLoadKg, storedKg, titleFor, totalDebt, warehouseCapacity, heartsOf,
+  ESTATE_ITEMS, PEOPLE, calendar, farmValue, chattedToday, RELICS, currentMission, dailyFixedCosts, estateEnergy, estateIncome, expeditionBlocked, EXPEDITIONS, factoryHands, formatKg, managerOf, money, plural, rackLoadKg, storedKg, titleFor, totalDebt, warehouseCapacity, heartsOf,
   jobById, livingOf, moodWord, ownIncome, rewardsWaiting, seasonDaysLeft, seasonPlan, weekDaysLeft, weekSales,
  
   type GameState,
@@ -23,6 +23,7 @@ function facts(s: GameState, id: SectionId): Fact[] {
     case 'business': return [['Cash', money(s.cash)], ['Paid each night', money(dailyFixedCosts(s))], ['Staff', String(s.workers)], ['Debt', money(totalDebt(s))]];
     case 'estate': return [['Built', `${s.estate.owned.length} of ${ESTATE_ITEMS.length}`], ['Earns each night', money(estateIncome(s.estate))], ['Energy each day', `+${estateEnergy(s.estate)}`]];
     case 'life': return [['Your own money', money(s.owner.purse)], ['Yours each night', money(ownIncome(s) + s.owner.pay * 0.9 - livingOf(s).cost)], ['Home', moodWord(s.owner.mood)], ['Work', jobById(s.owner.job)?.label ?? 'The farm only']];
+    case 'village': { const c = calendar(s.day)[0], mine = farmValue(s), r = s.village.rival; return [[c.on ? 'On now' : 'Coming up', c.festival.name], ['Starts', c.on ? 'Today' : `Day ${c.day}`], ['Bulus is', r.deal ? 'With you' : r.worth > mine ? 'Ahead' : 'Behind']]; }
     case 'explore': return [['Friends', `${PEOPLE.filter(p => heartsOf(s, p) > 0).length} of ${PEOPLE.length}`], ['Trips open', String(EXPEDITIONS.filter(e => !expeditionBlocked(s, e.id)).length)], ['Relics', `${s.adventure.relics.length} of ${RELICS.length}`]];
     case 'friends': { const f = useFriends.getState(), n = f.links.filter(l => l.state === 'friends').length; return [['Friends', String(n)], ['Sold this week', money(weekSales(s))], ['Week ends in', plural(weekDaysLeft(Date.now()), 'day')]]; }
     case 'shop': return [['Season', seasonPlan(s.season.id).name], ['Points', s.season.points.toLocaleString()], ['Ends in', plural(seasonDaysLeft(Date.now()), 'day')], ['Looks', String(s.shop.looks.length)]];
@@ -36,6 +37,7 @@ export function sectionNote(s: GameState, id: SectionId): string {
     case 'business': { const m = managerOf(s); return `${plural(s.workers, 'worker')}, ${m ? `${m.name} manages` : 'no manager yet'}`; }
     case 'estate': return s.estate.owned.length ? `${money(estateIncome(s.estate))} a night from ${plural(s.estate.owned.length, 'project')}` : 'Animals, shops and village projects';
     case 'life': return `${money(s.owner.purse)} of your own, ${jobById(s.owner.job)?.label.toLowerCase() ?? 'no work outside the farm'}`;
+    case 'village': { const c = calendar(s.day)[0]; return s.village.choice ? 'Someone is waiting for your answer' : c.on ? `${c.festival.name} is on` : `${c.festival.name} in ${plural(c.inDays, 'day')}`; }
     case 'explore': { const n = PEOPLE.filter(p => !chattedToday(s, p)).length; return n ? `${n} ${n === 1 ? 'person' : 'people'} to talk to today` : 'You have talked to everyone today'; }
     case 'friends': { const f = useFriends.getState(), asks = f.links.filter(l => l.state === 'wants').length; return f.gifts.length ? `${plural(f.gifts.length, 'present')} waiting` : asks ? `${plural(asks, 'person')} wants to be friends`.replace('persons wants', 'people want') : 'Visit, trade and compete'; }
     case 'shop': { const n = rewardsWaiting(s); return n ? `${plural(n, 'reward')} to collect` : 'Looks and season rewards'; }

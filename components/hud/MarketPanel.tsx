@@ -1,5 +1,5 @@
 'use client';
-import { BASE_PRICES, BUYERS, GRADE_MULT, formatKg, hasEvent, isReservedNow, money, PRODUCTS } from '../../game/simulation';
+import { BASE_PRICES, BUYERS, GRADE_MULT, festivalPrice, formatKg, hasEvent, isReservedNow, money, PRODUCTS } from '../../game/simulation';
 import type { Product } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Glyph } from './icons';
@@ -34,10 +34,11 @@ function PriceCard({ product }: { product: Product }) {
 }
 
 export default function MarketPanel() {
-  const s = useGameStore();
+  const s = useGameStore(), festive = festivalPrice(s, 'dried');
   const crash = hasEvent(s, 'priceCrash'), pct = (g: keyof typeof GRADE_MULT) => Math.round((GRADE_MULT[g] - 1) * 100);
   return <>
     {crash && <div className="alert danger">Prices have crashed for {crash.daysLeft} more days. Dried ginger keeps, so hold it if you can.</div>}
+    {festive > 1 && <div className="alert">Christmas market: ginger and soya for the kitchen sell for {Math.round((festive - 1) * 100)}% more until it closes.</div>}
     <h4>Ginger</h4>
     <div className="price-grid">{(['fresh', 'dried', 'powder', 'gingerOil'] as const).map(p => <PriceCard key={p} product={p} />)}</div>
     <h4>Soya</h4>

@@ -1,19 +1,19 @@
 'use client';
 import { X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { NPCS, WEATHER_INFO, gradeLabel, lessonForDay, money, plural, titleFor } from '../../game/simulation';
+import { NPCS, choiceById, WEATHER_INFO, gradeLabel, lessonForDay, money, plural, titleFor } from '../../game/simulation';
 import type { DayReport } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Face, Glyph, plain } from './icons';
 import { openShareFarm } from './ShareFarm';
 
 /** A small card in the corner. It never blocks the farm, and leaves by itself unless you are reading it. */
-function Notice({ kind, seconds, onDone, children }: { kind: string; seconds?: number; onDone: () => void; children: ReactNode }) {
+function Notice({ kind, seconds, onDone, dismiss = 'Dismiss', children }: { kind: string; dismiss?: string; seconds?: number; onDone: () => void; children: ReactNode }) {
   const [held, setHeld] = useState(false);
   useEffect(() => { if (!seconds || held) return; const t = setTimeout(onDone, seconds * 1000); return () => clearTimeout(t); }, [seconds, held, onDone]);
   return (
     <aside className={`notice ${kind}`} role="status" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
-      <button className="round-btn" onClick={onDone} aria-label="Dismiss"><X size={16} aria-hidden /></button>
+      <button className="round-btn" onClick={onDone} aria-label={dismiss} title={dismiss}><X size={16} aria-hidden /></button>
       {children}
     </aside>
   );
@@ -48,6 +48,14 @@ export function LastNight() {
   );
 }
 
+/** Whoever you have put off, still standing there. */
+export function Asking() {
+  const s = useGameStore(), open = s.village.choice, asking = open && choiceById(open.id);
+  if (!open || !asking || s.putOffDay !== open.day) return null;
+  const from = asking.from(s, open.facts), left = open.until - s.day;
+  return <button className="asking" onClick={s.hearOut}><Face name={from.face} size={30} /><span>{from.name} is waiting<small>{left > 0 ? `, ${plural(left, 'day')} left` : ', last day'}</small></span></button>;
+}
+
 /** One notice at a time: what you just made, then a visitor, then a level, then the morning. */
 export default function Notices({ onDetails }: { onDetails: () => void }) {
   const s = useGameStore();
@@ -73,6 +81,28 @@ export default function Notices({ onDetails }: { onDetails: () => void }) {
         <div className="speaker">{story.speaker && <Face name={story.speaker} size={56} />}<div><b>{who?.name ?? story.title}</b>{who && <small>{who.role}</small>}</div></div>
         <p>{plain(story.text)}</p>
         <button className="btn primary" onClick={s.dismissStory}>{who ? 'Got it' : 'Continue'}</button>
+      </Notice>
+    );
+  }
+  const news = s.village.news[0], open = s.village.choice, asking = open && s.putOffDay !== open.day ? choiceById(open.id) : undefined;
+  // A question, and what came of it, wait until the bed you are working on is put away.
+  if (s.selectedPlot === null && news) return (
+    <Notice key={`${news.day}-${news.title}`} kind={`news ${news.good ? 'good-news' : 'bad-news'}`} onDone={s.readNews}>
+      {news.from && <div className="speaker"><Face name={news.from.face} size={56} /><div><b>{news.from.name}</b><small>{news.from.role}</small></div></div>}
+      <h4>{news.title}</h4>
+      <p>{news.text}</p>
+      {news.board && <ol className="judges">{news.board.map(r => <li key={r.name} className={r.you ? 'you' : ''}><span>{r.name}</span><b>{r.score}</b></li>)}</ol>}
+      <button className="btn primary" onClick={s.readNews}>Carry on</button>
+    </Notice>
+  );
+  if (s.selectedPlot === null && !s.talkingTo && open && asking) {
+    const from = asking.from(s, open.facts);
+    return (
+      <Notice key={`ask-${open.id}`} kind="ask" dismiss="Decide later" onDone={s.putOff}>
+        <div className="speaker"><Face name={from.face} size={56} /><div><b>{from.name}</b><small>{from.role}</small></div></div>
+        <h4>{asking.title}</h4>
+        <p>{asking.text(s, open.facts)}</p>
+        <div className="answers">{asking.options.map((o, i) => { const why = o.blocked?.(s, open.facts); return <button key={o.label} onClick={() => s.answer(i)} disabled={!!why}><b>{o.label}</b><small>{why ?? o.note(s, open.facts)}</small></button>; })}</div>
       </Notice>
     );
   }

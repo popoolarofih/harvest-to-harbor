@@ -95,7 +95,7 @@ test('skipping the tutorial leaves the full game available', async ({ page }) =>
 });
 
 // Several tests, because a machine without a graphics card needs several seconds per section.
-for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 'Estate'], ['Explore', 'Journal'], ['Friends', 'Shop']]) {
+for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 'Estate'], ['Explore', 'Journal'], ['Friends', 'Shop', 'Village']]) {
   test(`every section opens and closes: ${sections.join(', ')}`, async ({ page }) => {
     await continueReadyFarm(page);
     for (const section of sections) {
@@ -106,6 +106,23 @@ for (const sections of [['Storage', 'Market', 'Trade'], ['Business', 'My life', 
     }
   });
 }
+
+test('someone with a question waits until they get an answer', async ({ page }) => {
+  const s = busyFarm();
+  const asked = { ...s, story: null, cash: 900_000, village: { ...s.village, news: [], choice: { id: 'wedding', day: s.day, until: s.day + 3, facts: { sum: 50_000 } } } };
+  const raw = serializeSave(asked, { reportSeenDay: s.day, tutorial: { status: 'done', step: 0 } }, 1);
+  await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [SAVE_KEY, raw] as const);
+  await page.goto('/');
+  await button(page, /Continue Farming/).click();
+  await expect(page.getByRole('heading', { name: 'A wedding on Saturday' })).toBeVisible();
+  await button(page, 'Decide later').click();
+  await button(page, /Baba Musa is waiting/).click();
+  await button(page, /Send the cow/).click();
+  await expect(page.getByText(/You sat with the family/)).toBeVisible();
+  await button(page, 'Carry on').click();
+  await expect(page.locator('.notice.ask')).toHaveCount(0);
+  await expect.poll(async () => (await savedGame(page)).game.cash).toBe(850_000);
+});
 
 test('returning player continues exactly where they left off; reloading advances nothing', async ({ page }) => {
   await startSeason(page, false);

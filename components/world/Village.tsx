@@ -16,6 +16,8 @@ import { player } from './playerState';
 import { bumps, emojiTexture, glowTexture, grain } from './textures';
 import { RELICS } from '../../game/simulation';
 import Pieces from './Pieces';
+import FestivalVillage from './Festival';
+import RivalFarm from './Rival';
 
 type V3 = [number, number, number];
 const Box = ({ at, size, color, rot }: { at: V3; size: V3; color: string; rot?: V3 }) => <mesh position={at} rotation={rot} castShadow receiveShadow><boxGeometry args={size} /><meshStandardMaterial color={color} map={grain(1, 0.3)} roughness={0.9} /></mesh>;
@@ -208,6 +210,8 @@ export default function Village() {
       <JunctionSign />
       {ROUTES.map((r, i) => <Routine key={i} {...r} from={i} />)}
       <Relics />
+      <RivalFarm />
+      <FestivalVillage />
     </Pieces>
   );
 }

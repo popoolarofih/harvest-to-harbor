@@ -6,7 +6,7 @@ import { TUTORIAL, TUTORIAL_START, currentLessons, signalsBetween, skipStep, ste
 import type { AutomationSettings, CompoundSiteId, CropType, FerryChoice, GameState, Haulage, Packaging, PrepChoices, PrepMethod, SeedTier } from '../game/types';
 import { playAction, playReward, speak } from '../lib/audio';
 
-export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'explore' | 'estate' | 'life' | 'friends' | 'shop' | 'journal';
+export type Panel = 'farm' | 'storage' | 'market' | 'trade' | 'business' | 'explore' | 'estate' | 'life' | 'friends' | 'shop' | 'village' | 'journal';
 export type StationId = 'tank' | 'shed' | 'warehouse' | 'office' | 'truck' | 'signboard' | 'home' | 'bus' | 'portBus' | 'portOffice';
 /** Which 3D scene the player is standing in: any farm, or the harbour in Lagos. */
 export type Place = 'farm' | 'port';
@@ -35,6 +35,8 @@ interface UiState {
   place: Place;
   riding: boolean;
   craneGame: boolean;
+  /** The question the player has put off, by the day it was asked. */
+  putOffDay: number;
   /** Set while the scene shows a friend's farm: who they are, and how the visitor looks. Nothing done there is kept. */
   visiting: Visit | null;
 }
@@ -141,6 +143,14 @@ interface Actions {
   collectReward: (step: number, track: sim.Track) => void;
   /** Bring the season and the ranking week up to the real date. */
   checkCalendar: () => void;
+  /** Give an answer to whoever is asking, put them off for now, or bring them back. */
+  answer: (option: number) => void;
+  putOff: () => void;
+  hearOut: () => void;
+  readNews: () => void;
+  planFestival: (id: sim.FestivalId, plan: number) => void;
+  enterShow: (batchId: number) => void;
+  settleRival: (deal: 'partner' | 'bought') => void;
   /** Run a change that comes from the online side: gifts, trades and purchases. */
   online: (fn: (s: GameState) => GameState) => void;
   toggleRide: () => void;
@@ -158,7 +168,7 @@ export const gameOf = (s: Store): GameState => Object.fromEntries(GAME_KEYS.map(
 export const metaOf = (s: Store): SaveMeta => ({ reportSeenDay: s.reportSeenDay, tutorial: s.tutorial });
 
 /** UI state for a game that is just starting or resuming: nothing open, nothing selected. */
-const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, tab: null, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false, visiting: null });
+const freshUi = () => ({ selectedPlot: null, panel: 'farm' as Panel, tab: null, nearby: null, talkingTo: null, tankOpen: false, fx: null, customizingProfile: false, site: undefined, place: 'farm' as Place, riding: false, craneGame: false, putOffDay: 0, visiting: null });
 
 const sameTarget = (a: Target | null, b: Target | null) => a?.kind === b?.kind && a?.id === b?.id;
 
@@ -267,6 +277,13 @@ export const useGameStore = create<Store>((set, get) => {
     giveTreat: id => { const before = get().owner; apply(s => sim.giveTreat(s, id)); if (get().owner !== before) playReward(); },
     wear: id => apply(s => sim.wear(s, id)),
     collectReward: (step, track) => { const before = get().season; apply(s => sim.collectReward(s, step, track)); if (get().season !== before) playReward(); },
+    answer: option => apply(s => sim.answerChoice(s, option)),
+    putOff: () => set(s => ({ putOffDay: s.village.choice?.day ?? 0 })),
+    hearOut: () => set({ putOffDay: 0, panel: 'farm', selectedPlot: null, talkingTo: null, tankOpen: false }),
+    readNews: () => set(s => sim.readNews(s)),
+    planFestival: (id, plan) => { const before = get().village; apply(s => sim.planFestival(s, id, plan)); if (get().village !== before) playReward(); },
+    enterShow: id => apply(s => sim.enterShow(s, id)),
+    settleRival: deal => { const before = get().village; apply(s => sim.settleRival(s, deal)); if (get().village !== before) playReward(); },
     checkCalendar: () => { const s = get(), next = sim.tickCalendar(s, Date.now()); if (next !== s) set(next); },
     online: fn => apply(fn),
     toggleRide: () => set(s => (!s.estate.owned.includes('okada') ? { toast: 'Buy an okada in the Estate tab to ride.' } : s.place === 'port' ? { toast: 'No okadas on the quay.' } : { riding: !s.riding })),
