@@ -1,4 +1,5 @@
 'use client';
+import { Plant } from './Flora';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef, type ReactNode } from 'react';
 import { Vector3, type Group } from 'three';
@@ -125,7 +126,7 @@ function Villa() {
       {[-1.7, 0, 1.7].map(x => <mesh key={x} position={[x, 4, 1.52]} material={windowGlow}><boxGeometry args={[0.95, 1.4, 0.05]} /></mesh>)}
       <Box at={[0, 1.05, 2.24]} size={[1.1, 2.1, 0.08]} color="#6b3a22" />
       <Box at={[0, 0.08, 3]} size={[2.4, 0.16, 1]} color="#c9bda2" />
-      <Model model="palm" position={[-3.9, 0, 2.4]} scale={3.2} /><Model model="palm" position={[3.9, 0, 2.4]} scale={3.2} rotation={[0, 2, 0]} />
+      <Plant kind="oilPalm" position={[-3.9, 0, 2.4]} scale={3.6} /><Plant kind="oilPalm" position={[3.9, 0, 2.4]} scale={3.6} rotation={2} />
       <Halo position={[0, 0, 3.4]} size={8} />
     </group>
   </At>;
@@ -202,7 +203,7 @@ function Hotel({ farm }: { farm: string }) {
     {Array.from({ length: Math.floor(h / FLOOR) - 1 }, (_, f) => <mesh key={f} position={[0, 1.55 + (f + 1) * FLOOR, 2.14]} material={windowGlow}><boxGeometry args={[1.2, 1.1, 0.05]} /></mesh>)}
     <Box at={[0, 2.5, 3]} size={[3.4, 0.16, 1.9]} color="#27407a" />{[-1.5, 1.5].map(x => <Post key={x} at={[x, 0, 3.7]} h={2.45} r={0.09} color="#d9b44a" />)}
     <Sign at={[0, 2.85, 3.95]} w={3} text="HARBOR GRAND" color="#8a6a2f" /><Text position={[0, h + 0.75, 1.6]} fontSize={0.55} color="#ffd25a" outlineWidth={0.02} outlineColor="#27407a">HOTEL</Text><Text position={[0, h + 0.14, 2.32]} fontSize={0.2} color="#ffffff" maxWidth={6}>{farm}</Text>
-    {[-3.6, 3.6].map(x => <Model key={x} model="palm" position={[x, 0, 3.2]} scale={3.4} />)}<Halo position={[0, 0, 4]} size={9} />
+    {[-3.6, 3.6].map(x => <Plant key={x} kind="oilPalm" position={[x, 0, 3.2]} scale={3.8} />)}<Halo position={[0, 0, 4]} size={9} />
   </At>;
 }
 
@@ -216,7 +217,7 @@ function University() {
     {[-4.5, 4.5].map(x => <group key={x} position={[x, 0, -0.4]}><BlockBuilding w={4} d={3.8} h={h} wall="#efe2c4" band="#27407a" roof="#a34d35" windows={[-1.25, 1.25]} /></group>)}
     {[-1.9, -0.7, 0.7, 1.9].map(x => <Post key={x} at={[x, 0, 3.1]} h={2.9} r={0.14} color="#fffaf0" />)}<Box at={[0, 3, 2.85]} size={[4.6, 0.24, 1.1]} color="#fffaf0" />
     <Sign at={[0, 3.35, 3.35]} w={4.4} text="COLLEGE OF AGRICULTURE" color="#27407a" />
-    {[-6, -3.6, 3.6, 6].map((x, i) => <group key={x} position={[x, 0, 4.3]}><Box at={[0, 0.1, 0]} size={[1.8, 0.14, 1.8]} color="#5d4029" />{[-0.5, 0, 0.5].map(k => <Model key={k} model="bush" position={[k, 0.15, (i % 2 ? 1 : -1) * k * 0.5]} scale={1.1} />)}</group>)}
+    {[-6, -3.6, 3.6, 6].map((x, i) => <group key={x} position={[x, 0, 4.3]}><Box at={[0, 0.1, 0]} size={[1.8, 0.14, 1.8]} color="#5d4029" />{[-0.5, 0, 0.5].map(k => <Plant key={k} kind="shrub" position={[k, 0.15, (i % 2 ? 1 : -1) * k * 0.5]} scale={1.1} />)}</group>)}
     <Post at={[2.4, 0, 5.4]} h={5} color="#e8e2d0" /><Flag position={[2.5, 4.62, 5.4]} /><Halo position={[0, 0, 4.4]} size={9} />
   </At>;
 }

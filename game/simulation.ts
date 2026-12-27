@@ -50,4 +50,5 @@ export * from './village';
 export * from './contestData';
 export * from './contest';
 export * from './hands';
+export * from './meals';
 export * from './saga';

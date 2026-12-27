@@ -7,6 +7,7 @@ import { useGameStore } from '../../stores/gameStore';
 
 import { BlockBuilding, Halo } from './Buildings';
 import Text from './Label';
+import { Plant } from './Flora';
 import { BAOBAB, FOLK_SPOTS, HOUSES, RACE_START, RELIC_SPOTS, ROAD_X } from './layout';
 import { hatFor } from './Accessories';
 import { Model } from './models';
@@ -33,8 +34,7 @@ function Baobab() {
       {limbs.map((l, i) => (
         <group key={i} position={[0, 2.85, 0]} rotation={[0, l.a, 0]}><group rotation={[0, 0, -l.tilt]}>
           <mesh position={[0, l.len / 2, 0]} castShadow><cylinderGeometry args={[0.08, 0.26, l.len, 8]} /><meshStandardMaterial color="#9a8574" roughness={1} /></mesh>
-          <mesh position={[0, l.len, 0]} scale={[1.3, 0.7, 1.3]} castShadow><icosahedronGeometry args={[0.62, 1]} /><meshStandardMaterial color={i % 2 ? '#6f8f3a' : '#5d7f34'} flatShading roughness={0.9} /></mesh>
-          <mesh position={[0.35, l.len * 0.85, 0.2]} castShadow><icosahedronGeometry args={[0.36, 1]} /><meshStandardMaterial color="#7fa045" flatShading roughness={0.9} /></mesh>
+          <group position={[0, l.len, 0]} rotation={[0, 0, l.tilt]}><Plant kind="tuft" position={[0, -0.15, 0]} scale={1.15} rotation={i} /></group>
         </group></group>
       ))}
       {/* Benches in the shade: the village parliament. */}

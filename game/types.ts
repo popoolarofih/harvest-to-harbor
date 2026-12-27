@@ -548,7 +548,7 @@ export interface ContestState { week: number; base: number; best: number; got: n
 /** A bargain in progress. Prices are shares of the usual one, `fair`. */
 export interface HaggleState { batchId: number; who: number; kg: number; fair: number; offer: number; limit: number; patience: number; used: string[]; line: string; over: 'sold' | 'gone' | null }
 /** Work done in person, once a day for money. */
-export interface HandsState { haggleDay: number; bestHaggle: number; haggle: HaggleState | null; driveDay: number; bestDrive: number }
+export interface HandsState { haggleDay: number; bestHaggle: number; haggle: HaggleState | null; driveDay: number; bestDrive: number; mealDay: number; meals: number }
 /** What goes on around the farm: the neighbour, the calendar and the questions people bring. */
 export interface VillageState {
   rival: RivalState; fair: FestivalState; saga: SagaState; contest: ContestState; hands: HandsState;

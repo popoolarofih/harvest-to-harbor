@@ -123,7 +123,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <div className="seg" role="radiogroup" aria-label="Graphics quality">
           {GRAPHICS.map(([id, label]) => <button key={id} id={`graphics-${id}`} role="radio" aria-checked={graphics === id} className={graphics === id ? 'on' : ''} onClick={() => setGraphics(id)}>{label}</button>)}
         </div>
-        <p className="muted small">High adds soft contact shadows, glow and thicker grass. Auto lowers the detail if the game runs slowly on your device.</p>
+        <p className="muted small">High adds soft contact shadows, glow and the thickest grass. Auto picks what suits your device, and lowers the detail if the game runs slowly.</p>
         <h4>Motion</h4>
         <div className="seg" role="radiogroup" aria-label="Motion">
           {MOTION.map(([id, label]) => <button key={id} role="radio" aria-checked={motion === id} className={motion === id ? 'on' : ''} onClick={() => setMotion(id)}>{label}</button>)}

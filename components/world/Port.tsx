@@ -14,7 +14,7 @@ import { walkTo } from './playerState';
 import { PortPeople } from './Staff';
 import { bumps, grain } from './textures';
 import { Vector3 } from 'three';
-import { Water } from './Nature';
+import Water from './Water';
 import { BusStop } from './Village';
 import Pieces from './Pieces';
 
@@ -229,7 +229,7 @@ export default function Port() {
   });
   return (
     <Pieces>
-      <Water size={OCEAN} position={[0, -1.1, -107]} color="#1f5f78" speed={0.03} scale={0.11} opacity={1} />
+      <Water size={OCEAN} position={[0, -1.1, -107]} deep="#1b5a74" flow={SEA_FLOW} scale={0.09} />
       <Quay /><Yard /><Ship /><Skyline /><Gulls /><Forklift /><MyContainer />
       <Gantry x={-15.5} z={-1} phase={0} color="#d9541e" /><Gantry x={15.5} z={-2} phase={11} color="#d9541e" />
       <Tug x={10} z={-27} speed={2.2} color="#b8412d" /><Tug x={60} z={-38} speed={-1.6} color="#2f6b8a" /><Tug x={-30} z={-47} speed={1.1} color="#3f7a4a" />
@@ -242,4 +242,5 @@ export default function Port() {
     </Pieces>
   );
 }
+const SEA_FLOW: [number, number] = [0.25, 0.3];
 const OCEAN: [number, number] = [260, 199.4];
