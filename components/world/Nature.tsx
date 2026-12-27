@@ -2,7 +2,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, type InstancedMesh, type MeshStandardMaterial as StdMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, LinearFilter, Matrix4, Mesh, Object3D, PlaneGeometry, RedFormat, type InstancedMesh, type MeshStandardMaterial as StdMaterial } from 'three';
 import { createRng } from '../../game/rng';
 import { compoundSite, estateLevel, leasedPlots, plotsAt, type CompoundSiteId } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
@@ -11,12 +11,14 @@ import {
   BACK_GATE, BAOBAB, BRIDGE_GATE, EAST_ROAD_X, ESTATE_SPOTS, FARM_BOUNDS, GATE, HOUSES, NORTH_ROAD_Z, PLOT_SPACING, POOL, ROAD_X, SOUTH_FIELD, STREAM_Z,
   FAR_BLOCK, FAR_ROW, RIVAL_GROUND, RIVAL_SPOT, VENTURE_GROUND, WORLD_BOUNDS, isVenture, plotPosition, roadsTo, type VentureId,
 } from './layout';
+import { Grove, Meadow, Plant, type FloraKind, type Planted } from './Flora';
 import { useSouth } from './ground';
 import { sizeAt } from './growth';
 import Pieces from './Pieces';
 import { MODELS, Model, type ModelId, naturalise } from './models';
 import { useQuality } from './quality';
-import { bumps, grain, patchAlpha, roadTexture } from './textures';
+import { bumps, grain, patchAlpha, roadTexture, turf } from './textures';
+import Water from './Water';
 import { sway } from './wind';
 
 type V3 = [number, number, number];
@@ -59,7 +61,7 @@ function Ground() {
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh geometry={geometry} receiveShadow position={[0, -0.01, 0]}>
-      <meshStandardMaterial color={color} vertexColors map={grain(46, 0.3)} normalMap={bumps(46, 46, 1.6)} roughness={1} />
+      <meshStandardMaterial color={color} vertexColors map={turf(62)} normalMap={bumps(46, 46, 0.9)} roughness={1} />
     </mesh>
   );
 }
@@ -92,14 +94,18 @@ function Roads() {
   })}</>;
 }
 
-function Fields() {
-  const site = useGameStore(s => s.site);
-  const beds = useGameStore(s => { const p = plotsAt(s.plots, s.site), north = p.filter(b => b.z < 4), south = p.filter(b => b.z >= 4 && b.z < FAR_ROW); return `${Math.max(...north.map(b => b.x)) + 1},${south.length ? Math.max(...south.map(b => b.x)) + 1 : 0},${south.length ? Math.max(...south.map(b => b.z)) - 3 : 0}`; });
+/** The size of each field: home columns, south columns and rows, then [columns, rows] of every block past the south road. */
+function useBeds() {
+  const near = useGameStore(s => { const p = plotsAt(s.plots, s.site), north = p.filter(b => b.z < 4), south = p.filter(b => b.z >= 4 && b.z < FAR_ROW); return `${Math.max(...north.map(b => b.x)) + 1},${south.length ? Math.max(...south.map(b => b.x)) + 1 : 0},${south.length ? Math.max(...south.map(b => b.z)) - 3 : 0}`; });
   // Past the south road: how many columns and rows each block of land has, block after block.
   const farKey = useGameStore(s => { const size = new Map<number, [number, number]>(); for (const p of plotsAt(s.plots, s.site)) if (p.z >= FAR_ROW) { const n = Math.floor((p.z - FAR_ROW) / FAR_BLOCK), [c, r] = size.get(n) ?? [0, 0]; size.set(n, [Math.max(c, p.x + 1), Math.max(r, p.z - FAR_ROW - n * FAR_BLOCK + 1)]); } return [...size.values()].join(';'); });
-  const far = farKey ? farKey.split(';').map(k => k.split(',').map(Number)) : [];
+  return useMemo((): [number, number, number, number[][]] => { const [a, b, c] = near.split(',').map(Number); return [a, b, c, farKey ? farKey.split(';').map(k => k.split(',').map(Number)) : []]; }, [near, farKey]);
+}
+
+function Fields() {
+  const site = useGameStore(s => s.site);
+  const [cols, southCols, southRows, far] = useBeds();
   const next = useGameStore(s => (s.site ? s.compounds.find(c => c.site === s.site)?.leases ?? 0 : s.upgrades.landLeased)), roadside = useVentureGround();
-  const [cols, southCols, southRows] = beds.split(',').map(Number);
   const west = -1.5 * PLOT_SPACING - 1.9, w = cols * PLOT_SPACING + 1.8, sw = southCols * PLOT_SPACING + 1.8, sd = southRows * PLOT_SPACING + 1.8;
   return (
     <>
@@ -152,26 +158,7 @@ function LeaseSign({ at, text }: { at: [number, number]; text: string }) {
 
 // ---------------------------------------------------------------- Water
 
-/** Rippling, reflective water: two copies of one normal map sliding over each other through the material's own maps. */
-export function Water({ size, position, color = '#2c6f73', speed = 0.05, scale = 0.35, opacity = 0.9 }: { size: [number, number]; position: V3; color?: string; speed?: number; scale?: number; opacity?: number }) {
-  const material = useRef<StdMaterial>(null);
-  const normal = useMemo(() => { const t = bumps(1, 1, 1.6, 6).clone(); t.repeat.set(size[0] * scale, size[1] * scale); t.needsUpdate = true; return t; }, [size, scale]);
-  useEffect(() => () => normal.dispose(), [normal]);
-  useFrame(({ clock }) => {
-    const m = material.current; if (!m) return;
-    const t = clock.elapsedTime;
-    normal.offset.set(t * speed, Math.sin(t * 0.3) * 0.06);
-    m.normalScale.setScalar(0.5 + Math.sin(t * 0.8) * 0.12);
-  });
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={position} receiveShadow renderOrder={2}>
-      <planeGeometry args={size} />
-      <meshStandardMaterial ref={material} color={color} normalMap={normal} roughness={0.08} metalness={0.15} envMapIntensity={1.5} transparent opacity={opacity} />
-    </mesh>
-  );
-}
-
-const STREAM_SIZE: [number, number] = [200, 2.3], POOL_WATER: [number, number] = [POOL.r * 2, POOL.r * 2];
+const STREAM_SIZE: [number, number] = [200, 2.7], POOL_WATER: [number, number] = [POOL.r * 2 + 0.3, POOL.r * 2 + 0.3], POOL_FLOW: [number, number] = [0.02, 0.4], STREAM_FLOW: [number, number] = [0.42, 0.03];
 function Plank({ at, length, width, alongZ = true }: { at: [number, number]; length: number; width: number; alongZ?: boolean }) {
   const boards = Math.round(length / 0.32);
   return (
@@ -190,7 +177,7 @@ function Stream() {
     <group>
       {/* Damp mud under and beside the water. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, STREAM_Z]} renderOrder={1} receiveShadow><planeGeometry args={[200, 3.6]} /><meshStandardMaterial color="#5d4a33" map={grain(1, 0.6)} transparent opacity={0.85} depthWrite={false} roughness={0.6} /></mesh>
-      <Water size={STREAM_SIZE} position={[0, 0.03, STREAM_Z]} speed={0.12} scale={0.3} />
+      <Water size={STREAM_SIZE} position={[0, 0.03, STREAM_Z]} bank="sides" flow={STREAM_FLOW} />
       <Plank at={[0, STREAM_Z]} length={3.2} width={2} />
       <Plank at={[ROAD_X, STREAM_Z]} length={3.4} width={3.6} />
       <Plank at={[EAST_ROAD_X, STREAM_Z]} length={3.4} width={3.2} />
@@ -245,17 +232,10 @@ function Waterfall() {
       <instancedMesh ref={spray} args={[undefined, undefined, 40]} frustumCulled={false}><sphereGeometry args={[0.5, 8, 6]} /><meshBasicMaterial color="#eef8fb" transparent opacity={0.07} depthWrite={false} /></instancedMesh>
       <group position={[0, 0, 4.4]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} receiveShadow><circleGeometry args={[POOL.r + 0.7, 40]} /><meshStandardMaterial color="#6a5c48" map={grain(4, 0.6)} roughness={0.8} /></mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}><ringGeometry args={[POOL.r - 0.35, POOL.r + 0.05, 48]} /><meshStandardMaterial color="#dff3f0" transparent opacity={0.4} /></mesh>
-        <PoolWater />
+        <Water size={POOL_WATER} position={[0, 0.04, 0]} bank="round" flow={POOL_FLOW} deep="#11666b" />
       </group>
     </group>
   );
-}
-
-function PoolWater() {
-  const normal = useMemo(() => { const t = bumps(1, 1, 1.6, 6).clone(); t.repeat.set(2.4, 2.4); t.needsUpdate = true; return t; }, []);
-  useFrame(({ clock }) => { normal.offset.y = clock.elapsedTime * 0.1; });
-  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]} receiveShadow><circleGeometry args={[POOL_WATER[0] / 2, 48]} /><meshStandardMaterial color="#2d8587" normalMap={normal} roughness={0.08} metalness={0.15} envMapIntensity={1.5} /></mesh>;
 }
 
 // ---------------------------------------------------------------- Plants
@@ -316,27 +296,30 @@ function Fences() {
   return <Scatter model="fence" items={items} />;
 }
 
+let laid: { south: number; list: ReturnType<typeof roadsTo> } | null = null;
+const roads = (south: number) => (laid?.south === south ? laid : (laid = { south, list: roadsTo(south) })).list;
 const within = (x: number, z: number, x0: number, z0: number, x1: number, z1: number) => x > x0 && x < x1 && z > z0 && z < z1;
+const onRoad = (x: number, z: number, m: number, south: number) => roads(south).some(r => x > Math.min(r.from[0], r.to[0]) - r.width / 2 - m && x < Math.max(r.from[0], r.to[0]) + r.width / 2 + m && z > Math.min(r.from[1], r.to[1]) - r.width / 2 - m && z < Math.max(r.from[1], r.to[1]) + r.width / 2 + m);
+const onVenture = (x: number, z: number, m: number, south: number) => Object.entries(VENTURE_GROUND).some(([id, [w, d]]) => { const [a, b] = ESTATE_SPOTS[id as VentureId]; return b < south && within(x, z, a - w - m, b - d - m, a + w + m, b + d + m); });
 /** Open ground: not on a road, in a field, a yard, the water, or where something is (or could be) built. */
 function isOpen(x: number, z: number, margin: number, south: number) {
   const F = FARM_BOUNDS, m = margin;
   if (within(x, z, F.minX - m, F.minZ - m, F.maxX + m, F.maxZ + m) || within(x, z, SOUTH_FIELD.minX - m, SOUTH_FIELD.minZ - m, SOUTH_FIELD.maxX + m, SOUTH_FIELD.maxZ + m)) return false;
   if (Math.abs(z - STREAM_Z) < 1.4 + m || Math.hypot(x - POOL.x, z - POOL.z) < POOL.r + 1 + m || within(x, z, POOL.x - 10, -52, POOL.x + 10, POOL.z - 2)) return false;
-  if (south > WORLD_BOUNDS.maxZ && (within(x, z, -8.4 - m, 26.4 - m, FAR_EAST + m, south + 1 + m) || Object.entries(VENTURE_GROUND).some(([id, [w, d]]) => { const [a, b] = ESTATE_SPOTS[id as VentureId]; return b < south && within(x, z, a - w - m, b - d - m, a + w + m, b + d + m); }))) return false;
-  if (roadsTo(south).some(r => x > Math.min(r.from[0], r.to[0]) - r.width / 2 - m && x < Math.max(r.from[0], r.to[0]) + r.width / 2 + m && z > Math.min(r.from[1], r.to[1]) - r.width / 2 - m && z < Math.max(r.from[1], r.to[1]) + r.width / 2 + m)) return false;
+  if (south > WORLD_BOUNDS.maxZ && (within(x, z, -8.4 - m, 26.4 - m, FAR_EAST + m, south + 1 + m) || onVenture(x, z, m, south))) return false;
+  if (onRoad(x, z, m, south)) return false;
   if (within(x, z, -30, -13, -13.5, -1) || within(x, z, -29, -20, -13, -14) || within(x, z, 21.5, -17.5, 32.5, -2.5) || within(x, z, -8.6, -35.6, -0.4, -29.4) || within(x, z, 6.4, -33.4, 12.4, -29) || within(x, z, 11.6 - m, 10.6 - m, 17.2 + m, 20.4 + m)) return false;
   if (Math.abs(x - RIVAL_SPOT[0]) < RIVAL_GROUND[0] + m && Math.abs(z - RIVAL_SPOT[1]) < RIVAL_GROUND[1] + m) return false;
   return !Object.values(ESTATE_SPOTS).some(([a, b]) => b < 28 && Math.hypot(x - a, z - b) < 3.6 + m) && !HOUSES.some(h => Math.hypot(x - h.pos[0], z - h.pos[1]) < 2.8 + m) && Math.hypot(x - BAOBAB[0], z - BAOBAB[1]) > 1.6 + m;
 }
 
-const TREES = ['tree', 'oak', 'treeFat'] as const, PALMS = ['palm', 'palmTall', 'palmBend'] as const, LOW = ['bush', 'bushLarge', 'grass', 'rock'] as const;
-const FLEX: Partial<Record<ModelId, number>> = { rock: 0, bush: 1.4, bushLarge: 1.2, grass: 2.5, tree: 0.35, oak: 0.35, treeFat: 0.35, palm: 0.5, palmTall: 0.4, palmBend: 0.45 };
+const TREES = ['mango', 'neem', 'locust', 'mango'] as const, PALMS = ['coconut', 'oilPalm', 'bentPalm'] as const, LOW = ['shrub', 'thicket', 'rock', 'shrub'] as const;
 
 function Vegetation() {
   const low = useQuality() === 'low', south = useSouth();
   const groups = useMemo(() => {
-    const rng = createRng(77), out = new Map<ModelId, Item[]>(), more = south - WORLD_BOUNDS.maxZ, wanted = Math.round((low ? 190 : 420) * Math.min(2.2, 1 + more / 145));
-    const add = (id: ModelId, x: number, z: number, scale: number) => { const l = out.get(id) ?? []; l.push({ pos: [x, terrainHeight(x, z, south) - 0.03, z], rot: rng.range(0, Math.PI * 2), scale }); out.set(id, l); };
+    const rng = createRng(77), out = new Map<FloraKind | 'rock', Planted[]>(), more = south - WORLD_BOUNDS.maxZ, wanted = Math.round((low ? 190 : 380) * Math.min(2.2, 1 + more / 145));
+    const add = (id: FloraKind | 'rock', x: number, z: number, scale: number) => { const l = out.get(id) ?? []; l.push({ pos: [x, terrainHeight(x, z, south) - 0.03, z], rot: rng.range(0, Math.PI * 2), scale }); out.set(id, l); };
     for (let n = 0, tries = 0; n < wanted && tries < 16_000; tries++) {
       const x = rng.range(-85, 85), z = rng.range(-85, 60 + more), roll = rng.next();
       if (!isOpen(x, z, 0.6, south)) continue;
@@ -346,50 +329,48 @@ function Vegetation() {
       if (walkable && roll < 0.72) { add(rng.pick(LOW), x, z, rng.range(2.2, 4)); n++; continue; }
       if (!walkable && z > south + 1 && z < south + 13 && Math.abs(x) < 36) { add(rng.pick(LOW), x, z, rng.range(2.5, 4)); n++; continue; }
       const nearWater = Math.abs(z - STREAM_Z) < 8;
-      const id: ModelId = nearWater || roll > 0.82 ? rng.pick(PALMS) : roll < 0.6 || !walkable ? rng.pick(TREES) : rng.pick(LOW);
-      add(id, x, z, (LOW as readonly ModelId[]).includes(id) ? rng.range(2.5, 4) : rng.range(3.6, 5.6)); n++;
+      const id = nearWater || roll > 0.82 ? rng.pick(PALMS) : roll < 0.6 || !walkable ? rng.pick(TREES) : rng.pick(LOW);
+      add(id, x, z, (LOW as readonly string[]).includes(id) ? rng.range(2.5, 4) : rng.range(3.6, 5.6)); n++;
     }
     // Granite boulders pile up at the foot of the ridge.
     for (let i = 0; i < 46; i++) { const x = rng.range(-40, 40), z = rng.range(-50, -33); if (isOpen(x, z, 1, south)) add('rock', x, z, rng.range(3, 9)); }
     return [...out];
   }, [low, south]);
-  return <>{groups.map(([id, items]) => <Scatter key={id} model={id} items={items} flex={FLEX[id] ?? 0} />)}</>;
+  return <>{groups.map(([id, items]) => (id === 'rock' ? <Scatter key={id} model="rock" items={items} /> : <Grove key={id} kind={id} items={items} />))}</>;
 }
 
-/** One tuft: a fan of tapering blades, dark at the root and pale at the tip. */
-function tuftGeometry() {
-  const pos: number[] = [], col: number[] = [], nor: number[] = [], root = new Color('#4c6a28'), tip = new Color('#b3c25e'), mid = new Color('#83a23f');
-  for (let b = 0; b < 7; b++) {
-    const a = (b / 7) * Math.PI * 2 + b, r = 0.05 + (b % 3) * 0.05, h = 0.24 + ((b * 7) % 5) * 0.045, w = 0.022, lean = 0.1 + (b % 2) * 0.08;
-    const cx = Math.cos(a), sz = Math.sin(a), at = (y: number, side: number, k: number): V3 => [cx * (r + lean * k * k) - sz * side, y, sz * (r + lean * k * k) + cx * side];
-    const p = [at(0, -w, 0), at(0, w, 0), at(h * 0.55, -w * 0.8, 0.55), at(h * 0.55, w * 0.8, 0.55), at(h, 0, 1)], c = [root, root, mid, mid, tip];
-    for (const i of [0, 1, 2, 2, 1, 3, 2, 3, 4]) { pos.push(...p[i]); col.push(c[i].r, c[i].g, c[i].b); nor.push(0, 1, 0); }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-  return g;
+/** Rectangles of turned earth on this farm, as [x0, z0, x1, z1]. */
+function bedGround(cols: number, southCols: number, southRows: number, far: number[][]): [number, number, number, number][] {
+  const west = -1.5 * PLOT_SPACING - 1.9, out: [number, number, number, number][] = [[west, -5.4, west + cols * PLOT_SPACING + 1.8, 5.4]];
+  if (southCols > 0) out.push([west, SOUTH_FIELD.minZ - 0.4, west + southCols * PLOT_SPACING + 1.8, SOUTH_FIELD.minZ + southRows * PLOT_SPACING + 2.2]);
+  far.forEach(([c, r], n) => { const [x0, , z0] = plotPosition(0, FAR_ROW + n * FAR_BLOCK), a = x0 - PLOT_SPACING / 2 - 0.9, b = z0 - PLOT_SPACING / 2 - 0.9; out.push([a, b, a + c * PLOT_SPACING + 1.8, b + r * PLOT_SPACING + 1.8]); });
+  return out;
 }
+/** Swept yards and paths inside the fence, where grass is trodden away. */
+const TRODDEN: [number, number, number, number][] = [[-9.5, -17.8, 15.5, -1.6], [-9.6, GATE.z0 - 0.3, -4.6, GATE.z1 + 0.3], [-1, -7.5, 1, -3.7], [4.6, 0.8, 12.4, 2.5], [-1.1, 4.8, 1.1, 10.4], [-0.8, -21.8, 1.4, -15.4]];
+const CELL = 0.45, WEST = -44, NORTH = -51;
 
-function Grass() {
-  const low = useQuality() === 'low', south = useSouth(), more = south - WORLD_BOUNDS.maxZ, count = Math.round((low ? 2_600 : 13_000) * Math.min(1.5, 1 + more / 120));
-  const ref = useRef<InstancedMesh>(null);
-  const geometry = useMemo(tuftGeometry, []);
-  const material = useMemo(() => sway(new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.85 }), 26), []);
-  useLayoutEffect(() => {
-    const m = ref.current; if (!m) return;
-    const rng = createRng(909), o = new Object3D(), c = new Color();
-    let n = 0;
-    for (let tries = 0; n < count && tries < count * 4; tries++) {
-      const x = rng.range(-42, 42), z = rng.range(-50, south + 7);
-      // Thick and thin patches look more like savannah than an even lawn.
-      if (!isOpen(x, z, 0.1, south) || wave(x * 3, z * 3) + rng.range(-0.6, 0.9) < -0.2) continue;
-      o.position.set(x, terrainHeight(x, z, south) - 0.01, z); o.rotation.y = rng.range(0, 6.3); o.scale.setScalar(rng.range(0.75, 1.7)); o.scale.y *= rng.range(0.8, 1.35); o.updateMatrix();
-      m.setMatrixAt(n, o.matrix); const v = rng.next(); m.setColorAt(n++, c.setRGB(0.85 + v * 0.4, 0.9 + v * 0.15, 0.75 + v * 0.1));
+/** Where grass grows and how high (coarser from north to south once the farm has grown very long): 0 none, half on the mown lawns inside the fences, full out on the savannah. */
+function useGrassMask() {
+  const south = useSouth(), beds = useBeds();
+  const mask = useMemo(() => {
+    const w = Math.ceil(-WEST * 2 / CELL), deep = Math.max(CELL, (south + 9 - NORTH) / 1500), h = Math.ceil((south + 9 - NORTH) / deep), data = new Uint8Array(w * h), [cols, southCols, southRows, far] = beds, F = FARM_BOUNDS;
+    const bare = [...TRODDEN, ...bedGround(cols, southCols, southRows, far)];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = WEST + (i + 0.5) * CELL, z = NORTH + (j + 0.5) * deep, k = j * w + i;
+      const lawn = within(x, z, F.minX, F.minZ, F.maxX, F.maxZ) || within(x, z, SOUTH_FIELD.minX, SOUTH_FIELD.minZ, SOUTH_FIELD.maxX, SOUTH_FIELD.maxZ)
+        // The unlimited land past the south road, between its beds.
+        || (south > WORLD_BOUNDS.maxZ && within(x, z, -8.4, 26.4, FAR_EAST, south + 1) && !onRoad(x, z, 0.15, south) && !onVenture(x, z, 0.15, south));
+      if (lawn) data[k] = bare.some(([a, b, c, d]) => within(x, z, a - 0.1, b - 0.1, c + 0.1, d + 0.1)) ? 0 : 105;
+      else data[k] = Math.abs(x) < 38 && isOpen(x, z, 0.15, south) ? 255 : 0;
     }
-    m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [count, south]);
-  return <instancedMesh key={count} ref={ref} args={[geometry, material, count]} receiveShadow frustumCulled={false} />;
+    const tex = new DataTexture(data, w, h, RedFormat); tex.minFilter = tex.magFilter = LinearFilter; tex.needsUpdate = true;
+    return { tex, at: [WEST, NORTH, w * CELL, h * deep] as [number, number, number, number] };
+  }, [south, beds]);
+  useEffect(() => () => mask.tex.dispose(), [mask]);
+  return mask;
 }
+function Grass() { return <Meadow mask={useGrassMask()} />; }
 
 /** Things that make it look worked-in: tools, crates, firewood, a shade tree, the farm sign. */
 function FarmClutter() {
@@ -397,10 +378,10 @@ function FarmClutter() {
   const place = site ? compoundSite(site) : null;
   return (
     <group>
-      <Model model="oak" position={[-8, 0, -12.4]} scale={3.2} />
-      <Model model="palmTall" position={[14.5, 0, -17]} scale={4.2} />
-      <Model model="palm" position={[-8.4, 0, -16]} scale={4} />
-      <Model model="palmBend" position={[14, 0, -9.5]} scale={3.8} />
+      <Plant kind="mango" position={[-8, 0, -12.4]} scale={3.6} />
+      <Plant kind="coconut" position={[14.5, 0, -17]} scale={4.6} />
+      <Plant kind="oilPalm" position={[-8.4, 0, -16]} scale={4.4} />
+      <Plant kind="bentPalm" position={[14, 0, -9.5]} scale={4} rotation={0.6} />
       <Model model="logs" position={[-7.4, 0, -14.6]} scale={3} rotation={[0, Math.PI / 2, 0]} />
       <Model model="hoe" position={[-5, 0, -5.8]} rotation={[0.25, 0, 0.1]} scale={3.4} />
       <Model model="shovel" position={[-4.6, 0, -5.9]} rotation={[0.2, 0.4, -0.1]} scale={3.4} />

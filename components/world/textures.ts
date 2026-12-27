@@ -84,6 +84,21 @@ export const patchAlpha = () => once('patch', () => {
   return t;
 });
 
+/** Turf seen from above: thousands of short blades over mottled earth, tinted by the ground's own colour. */
+export const turf = (repeat: number) => once(`turf${repeat}`, () => {
+  const n = 512, canvas = document.createElement('canvas'), rng = createRng(63), h = heightField(n, 6, 4, 17); canvas.width = canvas.height = n;
+  const g = canvas.getContext('2d')!, img = g.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) { const v = 0.6 + h[i] * 0.36; img.data[i * 4] = v * 236; img.data[i * 4 + 1] = v * 232; img.data[i * 4 + 2] = v * 205; img.data[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0); g.lineCap = 'round';
+  for (let i = 0; i < 9_000; i++) {
+    const x = rng.range(0, n), y = rng.range(0, n), a = rng.range(0, 6.283), l = rng.range(5, 13), v = rng.range(0.45, 1) * (0.75 + h[Math.floor(y) * n + Math.floor(x)] * 0.5);
+    g.strokeStyle = `rgba(${Math.min(255, v * 250)},${Math.min(255, v * 255)},${Math.min(255, v * 190)},.55)`; g.lineWidth = rng.range(1, 2.2);
+    for (const dx of x < 14 ? [0, n] : x > n - 14 ? [0, -n] : [0]) for (const dy of y < 14 ? [0, n] : y > n - 14 ? [0, -n] : [0]) { g.beginPath(); g.moveTo(x + dx, y + dy); g.lineTo(x + dx + Math.cos(a) * l, y + dy + Math.sin(a) * l); g.stroke(); }
+  }
+  const t = new CanvasTexture(canvas); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; t.colorSpace = SRGBColorSpace; t.repeat.set(repeat, repeat);
+  return t;
+});
+
 export const cloudTextureUrl = (() => {
   let url: string | null = null;
   return () => {

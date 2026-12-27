@@ -197,7 +197,7 @@ export const maxEnergy = (s: GameState) => BASE_ENERGY + availableWorkers(s) * W
 
 /** Returns a reason the action can't happen, or null. */
 export function blocked(s: GameState, need: { energy?: number; cash?: number }): string | null {
-  if (need.energy && s.energy < need.energy) return 'Not enough energy today. Hire workers or advance the day.';
+  if (need.energy && s.energy < need.energy) return 'Not enough energy. Eat something, hire workers or end the day.';
   if (need.cash && s.cash < need.cash) return `Not enough cash. You need ${money(need.cash)}.`;
   return null;
 }

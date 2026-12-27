@@ -8,8 +8,8 @@ export const STARTING_CASH = 500_000;
 export const PLOT_COLS = 4;
 export const PLOT_ROWS = 4;
 
-export const BASE_ENERGY = 100;
-export const WORKER_ENERGY = 30;
+export const BASE_ENERGY = 200;
+export const WORKER_ENERGY = 40;
 export const ENERGY = { plant: 2, water: 1, fertilize: 2, inspect: 1, treat: 2, gapFill: 2, harvest: 4, dry: 3, cover: 1, pump: 2, bag: 2, grind: 3, ship: 4 } as const;
 
 /** Fresh kg from one plot with perfect stand, health and maturity. 16 plots ≈ 2 tonnes. */

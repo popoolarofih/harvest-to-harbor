@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { busyFarm } from '../game/fixtures';
 import { serializeSave } from '../game/save';
-import { advanceDay, initialState } from '../game/simulation';
+import { BASE_ENERGY, advanceDay, initialState } from '../game/simulation';
 
 // Critical journeys through the real UI of the production build. Each test gets a fresh browser
 // context, so localStorage starts empty unless the test seeds it.
@@ -314,7 +314,7 @@ test('workers can be sent to harvest every ready bed, for a price shown first', 
   const { game } = await savedGame(page);
   expect(game.plots.filter((p: { status: string }) => p.status === 'ready')).toHaveLength(0);
   expect(game.batches.length).toBeGreaterThan(0);
-  expect(game.energy).toBe(100);
+  expect(game.energy).toBe(BASE_ENERGY);
 });
 
 test('soya has its own place in Storage: buy the press there, process the beans, find the buyers', async ({ page }) => {

@@ -153,6 +153,7 @@ interface Actions {
   sagaLater: () => void;
   /** Something the farmer does in person, on a screen of its own. */
   play: (what: Playing | null) => void;
+  eat: (id: sim.MealId) => void;
   sitDown: (batchId: number) => void;
   bargain: (move: sim.Move) => void;
   endHaggle: () => void;
@@ -295,6 +296,7 @@ export const useGameStore = create<Store>((set, get) => {
     sagaChoose: option => apply(s => sim.sagaChoose(s, option)),
     sagaLater: () => set(s => ({ putOffStep: s.village.saga.step })),
     play: playing => set(playing ? { playing, panel: 'farm', talkingTo: null, tankOpen: false } : { playing }),
+    eat: id => apply(s => sim.eat(s, id)),
     sitDown: id => apply(s => sim.sitDown(s, id)),
     bargain: move => apply(s => sim.bargain(s, move)),
     endHaggle: () => set(s => sim.endHaggle(s)),

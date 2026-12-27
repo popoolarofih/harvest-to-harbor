@@ -17,7 +17,7 @@ import { clock, tickClock } from './timeOfDay';
 const LOOK: Record<WeatherKind, { sun: number; ambient: number; fog: string; sunColor: string; clouds: number; cloudColor: string; rain: number; turbidity: number }> = {
   // Harmattan heatwave: a dusty amber haze and a pale amber sun.
   heatwave: { sun: 2.6, ambient: 0.85, fog: '#dcc08c', sunColor: '#ffd08a', clouds: 1, cloudColor: '#f3e3c4', rain: 0, turbidity: 18 },
-  sunny: { sun: 2.6, ambient: 0.9, fog: '#cfe0e8', sunColor: '#fff3dc', clouds: 3, cloudColor: '#ffffff', rain: 0, turbidity: 6 },
+  sunny: { sun: 2.6, ambient: 0.9, fog: '#bcd9ea', sunColor: '#fff3dc', clouds: 3, cloudColor: '#ffffff', rain: 0, turbidity: 6 },
   cloudy: { sun: 1.5, ambient: 1.1, fog: '#b9c4c8', sunColor: '#eef0f0', clouds: 8, cloudColor: '#e4e7ea', rain: 0, turbidity: 10 },
   rain: { sun: 0.9, ambient: 1, fog: '#8d989c', sunColor: '#d8dde0', clouds: 10, cloudColor: '#9aa3a8', rain: 500, turbidity: 14 },
   heavyRain: { sun: 0.7, ambient: 0.9, fog: '#757f83', sunColor: '#c9cfd2', clouds: 12, cloudColor: '#7d868b', rain: 1000, turbidity: 18 },
@@ -152,7 +152,7 @@ export default function Weather() {
   const look = LOOK[weather];
   const sun = useRef<DirectionalLight>(null), ambient = useRef<AmbientLight>(null), hemi = useRef<HemisphereLight>(null);
   const skyRef = useRef<SkyObject>(null);
-  const stars = useRef<Group>(null), low = useQuality() === 'low';
+  const stars = useRef<Group>(null), quality = useQuality(), shadow = { high: 3072, mid: 2048, low: 1024 }[quality];
   const flash = useRef({ next: 5, until: 0, audio: 0 });
   const { scene } = useThree();
   const tmp = useMemo(() => new Color(), []);
@@ -222,7 +222,7 @@ export default function Weather() {
       <Sky ref={skyRef as never} sunPosition={[-20, 20, 8]} turbidity={look.turbidity} rayleigh={weather === 'sunny' ? 1.6 : weather === 'heatwave' ? 0.8 : 3} mieCoefficient={weather === 'heatwave' ? 0.03 : 0.01} />
       <hemisphereLight ref={hemi} args={['#dbe8f5', '#6b5a3a', 0.6]} />
       <ambientLight ref={ambient} intensity={look.ambient} />
-      <directionalLight ref={sun} castShadow intensity={look.sun} color={look.sunColor} key={low ? 'low' : 'high'} shadow-mapSize={low ? [1024, 1024] : [3072, 3072]} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-radius={3}
+      <directionalLight ref={sun} castShadow intensity={look.sun} color={look.sunColor} key={shadow} shadow-mapSize={[shadow, shadow]} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-radius={3}
         shadow-camera-left={-26} shadow-camera-right={26} shadow-camera-top={26} shadow-camera-bottom={-26} shadow-camera-far={70} />
       <DriftingClouds count={look.clouds} color={look.cloudColor} speed={gust * 0.4} />
       <Rain count={look.rain} wind={gust} />

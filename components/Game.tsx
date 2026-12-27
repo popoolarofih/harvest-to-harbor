@@ -2,7 +2,7 @@
 import dynamic from 'next/dynamic';
 import { BookOpen, Building2, ChevronDown, Compass, Ellipsis, Eye, EyeOff, Fuel, Tent, Home, LayoutGrid, Map as MapIcon, Menu, Minus, Moon, Package, Plus, RotateCw, Share2, Ship, ShoppingBag, Users, Sprout, Telescope, Tractor, TrendingUp, Bus, Bike, Hourglass, Zap, Droplet, type LucideIcon, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { WEATHER_INFO, calendar, compoundSite, dailyFixedCosts, maxEnergy, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
+import { WEATHER_INFO, calendar, compoundSite, dailyFixedCosts, MEALS, maxEnergy, mealCost, mealEnergy, mealsLeft, money, planHarvest, plotName, plural, tankCapacity } from '../game/simulation';
 import { currentStep } from '../game/tutorial';
 import { useGameStore, type Panel } from '../stores/gameStore';
 import { boot, setMusic, startNewSeason, useScreenTurn, useSession } from '../stores/session';
@@ -65,7 +65,7 @@ const TIPS = {
   purse: 'Yours, not the farm’s. Wages and profit you take home land here, with anything you earn outside the farm. See More, My life.',
   day: 'Days only pass when you press End day. Each night runs the weather, crop growth, wages and market prices.',
   weather: 'Rain fills the tank and waters crops but washes fertiliser away. Storms flood flat beds in the low field. The 5-day outlook is just below.',
-  energy: 'Every action uses energy. It refills when you end the day, and each worker you hire adds 30 more.',
+  energy: 'Every action uses energy. It refills when you end the day, and each worker you hire adds 40 more. Running low? Tap the energy number in the top bar and eat something.',
   tank: 'Water for irrigation and washing. Each bed takes 400 L. Rain refills it for free; the borehole pump burns diesel.',
   level: 'Earn XP from missions, harvests and sales. Levels unlock better seed, equipment, buyers and loans.',
 };
@@ -143,7 +143,7 @@ function CameraControls() {
   );
 }
 
-type Pop = 'details' | 'actions' | 'more' | null;
+type Pop = 'details' | 'meals' | 'actions' | 'more' | null;
 
 /** A small card that opens from a pill. Clicking anywhere else, or Escape, puts it away. */
 function Popover({ className, label, onClose, children }: { className: string; label: string; onClose: () => void; children: ReactNode }) {
@@ -177,6 +177,18 @@ function FarmDetails() {
     <LastNight />
     <h4>The farm today</h4>
     <dl>{rows.map(([k, v, tip]) => <div key={k}><dt>{k}{tip && <> <Tip text={tip} align="left" /></>}</dt><dd>{v}</dd></div>)}</dl>
+  </>;
+}
+
+/** Something to eat when the day's strength runs out. */
+function Meals() {
+  const s = useGameStore(), full = maxEnergy(s), left = mealsLeft(s);
+  return <>
+    <h4>Energy: {s.energy} of {full}</h4>
+    <div className="progress"><i style={{ width: `${Math.min(100, (s.energy / full) * 100)}%` }} /></div>
+    <p className="muted">{left ? `Eat to keep working. ${plural(left, 'meal')} left today.` : 'You have had three meals today. Sleep fills you up again.'}</p>
+    <div className="rows">{MEALS.map(m => <div key={m.id} className="row"><Glyph e={m.icon} size={20} tile /><div><b>{m.label}</b><small>+{mealEnergy(s, m)} energy</small></div><button className="buy" onClick={() => s.eat(m.id)} disabled={!left || s.cash < mealCost(s, m)}>{money(mealCost(s, m))}</button></div>)}</div>
+    <p className="muted">More energy every morning: hire workers, make the homestead nicer and keep your family happy.</p>
   </>;
 }
 
@@ -217,10 +229,10 @@ function Hud() {
     <div className={`hud ${map ? 'mapping' : ''} ${card ? 'has-card' : ''}`}>
       <header className="status">
         <button className="avatar" onClick={s.openProfile} aria-label="Personalize your farm and farmer" title={`${s.profile.farmName} · Level ${s.level}`}><Face name={`look-${s.profile.avatar}-${s.profile.skinTone}`} size={38} /><i>{s.level}</i></button>
+        <button className={`energy ${s.energy < maxEnergy(s) * 0.12 ? 'low' : ''}`} onClick={() => toggle('meals')} aria-expanded={pop === 'meals'} aria-label={`Energy ${s.energy} of ${maxEnergy(s)}. Eat something`} title={`Energy ${s.energy} of ${maxEnergy(s)}`}><Zap size={15} aria-hidden /><b>{s.energy}</b></button>
         <button className="facts" onClick={() => toggle('details')} aria-expanded={pop === 'details'} title="Farm details">
           <span className="stat"><span>Day</span> <b>{s.day}</b></span>
           <span className="stat"><span aria-hidden><Glyph e={weather.icon} /></span><b className="wide-only">{weather.label}</b></span>
-          <span className="stat" title={`Energy ${s.energy} of ${maxEnergy(s)}`}><span aria-label="Energy"><Zap size={15} aria-hidden /></span><b>{s.energy}</b></span>
           <span className="stat wide-only" title="Water tank"><span aria-label="Water tank"><Droplet size={15} aria-hidden /></span><b>{s.water.toLocaleString()} L</b></span>
           <span className="stat cash"><b>{money(s.cash)}</b></span>
           <ChevronDown size={15} aria-hidden />
@@ -230,6 +242,7 @@ function Hud() {
         <button className="round-btn" onClick={() => setMenu(true)} aria-label="Menu" title="Menu"><Menu size={18} aria-hidden /></button>
       </header>
       {pop === 'details' && <Popover className="details" label="Farm details" onClose={closePop}><FarmDetails /></Popover>}
+      {pop === 'meals' && <Popover className="details meals" label="Energy" onClose={closePop}><Meals /></Popover>}
       <SaveErrorBanner />
 
       {!map && !racing && (

@@ -44,3 +44,5 @@ export function endDayWithTransition(advance: () => void) {
     setTimeout(() => { clock.speed = 4; clock.busy = false; }, 2600);
   }, 1800);
 }
+
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') Object.assign(window, { __clock: clock });

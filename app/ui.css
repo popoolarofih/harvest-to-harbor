@@ -712,3 +712,16 @@
 @media (max-height: 480px) {
   .notice.ask .speaker .face { width: 40px; height: 40px; } .notice.ask h4 { margin-top: 8px; } .notice.ask .answers { margin-top: 8px; }
 }
+
+/* Energy: its own button, because it opens the kitchen */
+.status .energy { display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 11px; border: 0; border-radius: var(--r); background: var(--tint); color: var(--ink); font-size: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.status .energy:hover, .status .energy[aria-expanded=true] { background: #dae3f0; }
+.status .energy.low { background: var(--gold); }
+.pop.meals h4 { margin-top: 0; }
+.pop.meals p { margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
+.pop.meals .row b, .pop.meals .row small { display: block; }
+.pop.meals .row > div { flex: 1; min-width: 0; }
+.pop.meals .row .buy { min-width: 84px; }
+@media (max-width: 480px) { .status .energy { padding: 0 8px; gap: 3px; } }
+.hud.hud:has(.pop.meals) > .toast.toast { top: auto; bottom: calc(160px + env(safe-area-inset-bottom)); }
+@media (max-height: 480px) { .hud.hud:has(.pop.meals) > .toast.toast { top: calc(14px + env(safe-area-inset-top)); bottom: auto; } }

@@ -398,7 +398,7 @@ export function quickShip(s: GameState, id: number, byCrew = false): GameState {
   const { haulage, insured } = recommendedDispatch(s, c);
   const costs = dispatchCosts(s, c, haulage, insured);
   if (s.cash < costs.total + ready.repackCost) return fail(s, `You need ${money(costs.total + ready.repackCost)} for bags and logistics.`);
-  if (!byCrew && s.energy < ENERGY.ship) return fail(s, 'Not enough energy today. Hire workers or advance the day.');
+  if (!byCrew && s.energy < ENERGY.ship) return fail(s, 'Not enough energy. Eat something, hire workers or end the day.');
   const packed = ready.repackKg > 0 ? repackForContract(s, id) : s;
   const shipped = dispatchContract(packed, id, haulage, insured, byCrew);
   // If loading fails, undo the repacking too: nothing is half-done.

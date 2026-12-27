@@ -3,11 +3,12 @@ import {
   Anchor, Armchair, Award, Banknote, Bean, Bike, BookOpen, Bird, Bus, CalendarDays, Check, CircleHelp, Cloud, CloudLightning, CloudRain, CloudSun, Compass, Construction, Crown, Dices, Diamond, Droplet, Droplets,
   Drum, Factory, FileCheck, Fish, Flag, FlaskConical, Flame, Flower2, Footprints, Fuel, Gem, Gift, GraduationCap, HandHeart, HandHelping, Handshake, Hammer, HardHat, Heart, Home, Hotel, House, Key, Landmark, Leaf, Lightbulb, Lock, LockOpen, MapPin,
   Medal, Microscope, Milk, Moon, Mountain, Music, Package, Palette, PawPrint, Pickaxe, Rainbow, Recycle, Route, Save, Scale, School, Search, Settings, ShieldAlert, Ship, Shell, ShoppingBasket, Smartphone, Snowflake, Sparkles, Sprout, Star, Stethoscope, Sun, Target, Tent,
-  Theater, TrafficCone, TreePalm, TreePine, Tractor, TrendingDown, TrendingUp, TriangleAlert, Trophy, Truck, User, Users, Utensils, Warehouse, Wheat, Wrench, Zap, Bell, Scroll, Earth, Axe, Egg, Hexagon, Lamp, CarTaxiFront, Building2, Radio, Shirt, type LucideIcon,
+  Theater, TrafficCone, TreePalm, TreePine, Tractor, TrendingDown, TrendingUp, TriangleAlert, Trophy, Truck, User, Users, Utensils, Warehouse, Wheat, Wrench, Zap, Bell, Scroll, Earth, Axe, Egg, Hexagon, Lamp, CarTaxiFront, Building2, Radio, Shirt, Coffee, Soup, type LucideIcon,
 } from 'lucide-react';
 
 /** Game data names its icons with one character; the interface draws them all from one line-icon set. */
 const ICONS: Record<string, LucideIcon> = {
+  '☕': Coffee, '🍴': Soup,
   '📉': TrendingDown, '📈': TrendingUp, '⛽': Fuel, '👷': HardHat, '⚡': Zap, '💧': Droplet, '🎓': GraduationCap, '🌱': Sprout, '🍂': Leaf, '🌾': Wheat, '🔍': Search, '🔎': Search, '🧪': FlaskConical, '🪴': Sprout, '🚜': Tractor, '📦': Package, '⚠': TriangleAlert, '🚫': ShieldAlert,
   '🏆': Trophy, '🌟': Sparkles, '✨': Sparkles, '🔓': LockOpen, '🔒': Lock, '🚶': Footprints, '📍': MapPin, '🌍': Earth, '🏡': House, '🏠': Home, '🚌': Bus, '🏁': Flag, '🏗': Construction, '🚛': Truck, '🚚': Truck, '🚢': Ship, '⛴': Ship, '🎨': Palette, '📱': Smartphone, '🎮': Compass, '🌙': Moon,
   '🏭': Factory, '💰': Banknote, '🧭': Compass, '💾': Save, '🦠': ShieldAlert, '⭐': Star, '★': Star, '🧺': ShoppingBasket, '🌿': Leaf, '👤': User, '🎲': Dices, '📖': BookOpen, '🟤': Droplets, '⚖': Scale, '✅': Check, '✓': Check, '🛠': Wrench, '⏳': CalendarDays, '💡': Lightbulb, '🚿': Droplets, '♥': Heart, '💛': HandHeart, '🎁': Gift,

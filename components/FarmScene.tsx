@@ -3,7 +3,7 @@ import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { ACESFilmicToneMapping } from 'three';
+import { CustomToneMapping, ShaderChunk } from 'three';
 import Actors from './world/Actors';
 import { Equipment, Farmhouse, FarmSignboard, Outpost, ProcessingShed, Warehouse, WaterSystem } from './world/Buildings';
 import Estate from './world/Estate';
@@ -19,7 +19,7 @@ import Weather from './world/Weather';
 import { useSouth } from './world/ground';
 import { WORLD_BOUNDS } from './world/layout';
 import { walkTo } from './world/playerState';
-import { useAutoQuality, useQuality } from './world/quality';
+import { stepDown, useQuality, type Quality } from './world/quality';
 import { useGameStore } from '../stores/gameStore';
 
 /** Invisible ground plane: click anywhere to walk there. */
@@ -47,9 +47,9 @@ function Site() {
   return <Pieces><Farmhouse /><Warehouse /><ProcessingShed /><WaterSystem /><FarmSignboard /><Equipment /><Village /><Estate /></Pieces>;
 }
 
-/** Contact shadows, glow and a gentle grade. Skipped on low graphics, where the canvas tone-maps by itself. */
+/** Contact shadows, glow and a gentle grade. Only on high graphics; otherwise the canvas tone-maps by itself and the grade is part of that (GRADE). */
 function Effects() {
-  if (useQuality() === 'low') return null;
+  if (useQuality() !== 'high') return null;
   return (
     <EffectComposer multisampling={0}>
       <N8AO halfRes aoRadius={1.6} intensity={2.4} distanceFalloff={0.8} quality="medium" />
@@ -63,18 +63,24 @@ function Effects() {
   );
 }
 
+// Phones get the same warm, slightly richer picture as the full effects, worked out per pixel as it is drawn, so it costs next to nothing.
+const GRADE = 'vec3 CustomToneMapping( vec3 color ) { vec3 c = ACESFilmicToneMapping( color * 1.06 ); c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 1.16 ); return clamp( mix( c, c * c * ( 3.0 - 2.0 * c ), 0.14 ), 0.0, 1.0 ); }';
+ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{[^}]*\}/, GRADE);
+
+const DPR: Record<Quality, [number, number]> = { high: [1, 1.75], mid: [1, 2], low: [1, 1.25] };
+
 export default function FarmScene() {
-  const low = useQuality() === 'low';
+  const quality = useQuality();
   const port = useGameStore(s => s.place === 'port');
   // The road, the bed and the table draw themselves; the farm behind can rest, which a phone needs.
   const paused = useGameStore(s => !!s.playing || !!s.village.hands.haggle);
   return (
     // offsetSize: measure the layout box, not the on-screen bounding box, so a CSS-rotated screen keeps the right aspect.
-    <Canvas frameloop={paused ? 'never' : 'always'} shadows dpr={low ? [1, 1.25] : [1, 1.75]} resize={{ offsetSize: true }} camera={{ position: [0, 10.5, 3.5], fov: 45, near: 0.4, far: 320 }}
-      gl={{ toneMapping: ACESFilmicToneMapping, powerPreference: 'high-performance' }}
+    <Canvas frameloop={paused ? 'never' : 'always'} shadows dpr={DPR[quality]} resize={{ offsetSize: true }} camera={{ position: [0, 10.5, 3.5], fov: 45, near: 0.4, far: 320 }}
+      gl={{ toneMapping: CustomToneMapping, powerPreference: 'high-performance' }}
       onCreated={({ gl, scene, camera }) => { if (process.env.NODE_ENV !== 'production') Object.assign(window, { __gl: gl, __scene: scene, __camera: camera }); }}>
-      {/* If the frame rate sags, "auto" graphics drops to low and stays there. */}
-      <PerformanceMonitor flipflops={0} bounds={() => [34, 70]} onDecline={() => useAutoQuality.setState({ level: 'low' })} />
+      {/* If the frame rate sags, "auto" graphics drops a level and stays there. */}
+      <PerformanceMonitor bounds={() => [34, 500]} onDecline={stepDown} />
       <Weather />
       {/* Everything loads on its own, so the land shows as soon as it is ready. */}
       {port ? <Port /> : <><Nature /><Pieces><Field /></Pieces><Site /></>}
