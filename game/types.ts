@@ -534,9 +534,24 @@ export interface FestivalState {
   entry: { year: number; label: string; quality: number } | null;
   trophies: number; best: number;
 }
+/** The story after the first container: where it has got to, and what was decided on the way. */
+export interface SagaState {
+  step: number; started: boolean;
+  /** The person the step is about has been spoken to. */
+  met: boolean;
+  /** The figure being counted when the step began, and how much more it asks for. */
+  base: number; goal: number;
+  picks: Record<string, number>; brand: string | null; shop: { city: string; income: number } | null;
+}
+/** The week's challenge. `base` is the running total when it began; `best` the best single result; `got` the medals already paid. */
+export interface ContestState { week: number; base: number; best: number; got: number; last: { week: number; score: number } | null; /** The last week compared with friends, and how many were won. */ settled: number; won: number }
+/** A bargain in progress. Prices are shares of the usual one, `fair`. */
+export interface HaggleState { batchId: number; who: number; kg: number; fair: number; offer: number; limit: number; patience: number; used: string[]; line: string; over: 'sold' | 'gone' | null }
+/** Work done in person, once a day for money. */
+export interface HandsState { haggleDay: number; bestHaggle: number; haggle: HaggleState | null; driveDay: number; bestDrive: number }
 /** What goes on around the farm: the neighbour, the calendar and the questions people bring. */
 export interface VillageState {
-  rival: RivalState; fair: FestivalState;
+  rival: RivalState; fair: FestivalState; saga: SagaState; contest: ContestState; hands: HandsState;
   choice: OpenChoice | null; news: VillageNews[];
   /** Answers that come back later. */
   later: { id: string; day: number; facts: ChoiceFacts }[];

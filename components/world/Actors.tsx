@@ -3,7 +3,7 @@ import { Billboard } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Object3D, Vector3, type Group, type InstancedMesh, type PerspectiveCamera } from 'three';
-import { PEOPLE, chattedToday, currentMission, isNpc, lookById, person, type PersonId } from '../../game/simulation';
+import { PEOPLE, chattedToday, currentMission, isNpc, lookById, person, sagaPerson, type PersonId } from '../../game/simulation';
 import { useGameStore, type StationId, type Target } from '../../stores/gameStore';
 import { isPlaying, reducedMotion, screenTurn } from '../../stores/session';
 import { Okada } from './Buildings';
@@ -58,7 +58,7 @@ function nearestTarget(pos: Vector3): Target | null {
     let d = targetPosition(t, plots).distanceTo(pos) / targetRadius(t);
     if (d >= 1) continue;
     // Whoever the current mission sends you to wins over a doorway or bed that happens to be nearer.
-    if (t.kind === 'npc' && isNpc(t.id) && currentMission(useGameStore.getState())?.npc === t.id) d *= 0.3;
+    if (t.kind === 'npc' && ((isNpc(t.id) && currentMission(useGameStore.getState())?.npc === t.id) || sagaPerson(useGameStore.getState()) === t.id)) d *= 0.3;
     if (d < bestD) { best = t; bestD = d; }
   }
   return best;
@@ -366,7 +366,7 @@ function DustTrail() {
 function Npc({ id }: { id: PersonId }) {
   const spot = personSpot(id), who = person(id);
   const talking = useGameStore(s => s.talkingTo === id);
-  const hasMission = useGameStore(s => isNpc(id) && currentMission(s)?.npc === id);
+  const hasMission = useGameStore(s => (isNpc(id) && currentMission(s)?.npc === id) || sagaPerson(s) === id);
   const wantsChat = useGameStore(s => !chattedToday(s, id));
   const marker = useRef<Group>(null), tag = useRef<Group>(null);
   const home = useMemo(() => new Vector3(...spot.pos), [spot]);

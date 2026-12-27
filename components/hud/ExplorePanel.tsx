@@ -1,6 +1,6 @@
 'use client';
 import {
-  EXPEDITIONS, PEOPLE, RACE_PRIZES, RACE_TIMES, RELICS, chattedToday, cranePay, expeditionBlocked, heartsOf, money, person, type PersonId,
+  EXPEDITIONS, PEOPLE, RACE_PRIZES, RACE_TIMES, RELICS, chattedToday, cranePay, drivePay, expeditionBlocked, heartsOf, money, person, type PersonId,
 } from '../../game/simulation';
 import { useGameStore } from '../../stores/gameStore';
 import { Hearts } from './WorldCards';
@@ -53,6 +53,8 @@ export default function ExplorePanel() {
 
       <h4>Challenges</h4>
       <div className="tile-grid two">
+        <div className="tile"><Glyph e="🚛" size={20} tile /><b>Drive to Lagos</b><p className="small">Take the load down yourself, round the potholes and the goats. A clean drive pays {money(drivePay(s, 100))}, once a day.</p>
+          <small><b>Your best: {s.village.hands.bestDrive ? `${s.village.hands.bestDrive} points` : 'none yet'}</b></small><button className="buy" onClick={() => s.play({ kind: 'drive' })}>Drive</button></div>
         <div className="tile"><Glyph e="🏁" size={20} tile /><b>Lightning Lap</b><p className="small">One lap around the farm on Tunde&apos;s okada. One prize a day.</p>
           <small>Gold {RACE_TIMES.gold}s {money(RACE_PRIZES.gold)} · Silver {RACE_TIMES.silver}s {money(RACE_PRIZES.silver)} · Bronze {RACE_TIMES.bronze}s {money(RACE_PRIZES.bronze)}</small>
           <small><b>Your best: {a.bestRace ? `${a.bestRace.toFixed(1)}s` : 'none yet'}</b></small></div>

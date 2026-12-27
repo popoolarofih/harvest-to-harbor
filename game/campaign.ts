@@ -1,6 +1,8 @@
 import { CAMPAIGN, CAMPAIGN_END } from './missions';
 import { campaignContract, eligibleKg } from './contracts';
 import { exportReadyKg } from './quality';
+import { checkContest } from './contest';
+import { checkSaga } from './saga';
 import { addXp, log, money } from './state';
 import type { GameState, Mission, NpcId } from './types';
 
@@ -66,7 +68,8 @@ function completeMission(s: GameState, m: Mission): GameState {
  * Re-measures the active mission against the game state; completes it and starts the next one when done.
  * Call after every player action and every day tick.
  */
-export function checkCampaign(s: GameState): GameState {
+export const checkCampaign = (s: GameState): GameState => checkContest(checkSaga(runCampaign(s)));
+function runCampaign(s: GameState): GameState {
   let st = s;
   for (let guard = 0; guard < CAMPAIGN.length; guard++) {
     const m = currentMission(st);

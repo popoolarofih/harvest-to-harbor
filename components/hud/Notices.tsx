@@ -1,7 +1,7 @@
 'use client';
 import { X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { NPCS, choiceById, WEATHER_INFO, gradeLabel, lessonForDay, money, plural, titleFor } from '../../game/simulation';
+import { NPCS, choiceById, person, sagaStep, WEATHER_INFO, gradeLabel, lessonForDay, money, plural, titleFor } from '../../game/simulation';
 import type { DayReport } from '../../game/types';
 import { useGameStore } from '../../stores/gameStore';
 import { Face, Glyph, plain } from './icons';
@@ -50,7 +50,8 @@ export function LastNight() {
 
 /** Whoever you have put off, still standing there. */
 export function Asking() {
-  const s = useGameStore(), open = s.village.choice, asking = open && choiceById(open.id);
+  const s = useGameStore(), open = s.village.choice, asking = open && choiceById(open.id), step = sagaStep(s);
+  if (!open && step?.options && s.putOffStep === s.village.saga.step) return <button className="asking" onClick={s.hearOut}><Face name={step.who} size={30} /><span>{person(step.who).name} is waiting</span></button>;
   if (!open || !asking || s.putOffDay !== open.day) return null;
   const from = asking.from(s, open.facts), left = open.until - s.day;
   return <button className="asking" onClick={s.hearOut}><Face name={from.face} size={30} /><span>{from.name} is waiting<small>{left > 0 ? `, ${plural(left, 'day')} left` : ', last day'}</small></span></button>;
@@ -103,6 +104,18 @@ export default function Notices({ onDetails }: { onDetails: () => void }) {
         <h4>{asking.title}</h4>
         <p>{asking.text(s, open.facts)}</p>
         <div className="answers">{asking.options.map((o, i) => { const why = o.blocked?.(s, open.facts); return <button key={o.label} onClick={() => s.answer(i)} disabled={!!why}><b>{o.label}</b><small>{why ?? o.note(s, open.facts)}</small></button>; })}</div>
+      </Notice>
+    );
+  }
+  const step = sagaStep(s);
+  if (s.selectedPlot === null && !s.talkingTo && step?.options && s.putOffStep !== s.village.saga.step) {
+    const from = person(step.who);
+    return (
+      <Notice key={`saga-${step.id}`} kind="ask" dismiss="Decide later" onDone={s.sagaLater}>
+        <div className="speaker"><Face name={step.who} size={56} /><div><b>{from.name}</b><small>{from.role}</small></div></div>
+        <h4>{step.title}</h4>
+        <p>{step.intro(s)}</p>
+        <div className="answers">{step.options.map((o, i) => { const why = o.blocked?.(s), label = typeof o.label === 'function' ? o.label(s) : o.label; return <button key={label} onClick={() => s.sagaChoose(i)} disabled={!!why}><b>{label}</b><small>{why ? `${o.note(s)}. ${why}` : o.note(s)}</small></button>; })}</div>
       </Notice>
     );
   }

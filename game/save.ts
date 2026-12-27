@@ -246,7 +246,9 @@ function readVillage(g: Json): VillageState {
   }
   const v = { ...fresh, ...(g.village as object) } as VillageState, list = <T,>(x: T[]) => (Array.isArray(x) ? x.filter(i => kindOf(i) === 'object') : []);
   return {
-    ...v, rival: { ...fresh.rival, ...v.rival }, fair: { ...fresh.fair, ...v.fair },
+    ...v, rival: { ...fresh.rival, ...v.rival }, fair: { ...fresh.fair, ...v.fair }, saga: { ...fresh.saga, ...v.saga }, contest: { ...fresh.contest, ...v.contest },
+    // A bargain left half-way is off.
+    hands: { ...fresh.hands, ...v.hands, haggle: null },
     choice: v.choice && choiceById(v.choice.id) && kindOf(v.choice.facts) === 'object' ? v.choice : null,
     news: list(v.news).filter(n => typeof n.text === 'string'), later: list(v.later).filter(l => LATER_IDS.includes(l.id)),
   };

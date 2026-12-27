@@ -2,7 +2,7 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
-  ESTATE_ITEMS, PEOPLE, calendar, farmValue, chattedToday, RELICS, currentMission, dailyFixedCosts, estateEnergy, estateIncome, expeditionBlocked, EXPEDITIONS, factoryHands, formatKg, managerOf, money, plural, rackLoadKg, storedKg, titleFor, totalDebt, warehouseCapacity, heartsOf,
+  ESTATE_ITEMS, PEOPLE, sagaStep, calendar, farmValue, chattedToday, RELICS, currentMission, dailyFixedCosts, estateEnergy, estateIncome, expeditionBlocked, EXPEDITIONS, factoryHands, formatKg, managerOf, money, plural, rackLoadKg, storedKg, titleFor, totalDebt, warehouseCapacity, heartsOf,
   jobById, livingOf, moodWord, ownIncome, rewardsWaiting, seasonDaysLeft, seasonPlan, weekDaysLeft, weekSales,
  
   type GameState,
@@ -41,7 +41,7 @@ export function sectionNote(s: GameState, id: SectionId): string {
     case 'explore': { const n = PEOPLE.filter(p => !chattedToday(s, p)).length; return n ? `${n} ${n === 1 ? 'person' : 'people'} to talk to today` : 'You have talked to everyone today'; }
     case 'friends': { const f = useFriends.getState(), asks = f.links.filter(l => l.state === 'wants').length; return f.gifts.length ? `${plural(f.gifts.length, 'present')} waiting` : asks ? `${plural(asks, 'person')} wants to be friends`.replace('persons wants', 'people want') : 'Visit, trade and compete'; }
     case 'shop': { const n = rewardsWaiting(s); return n ? `${plural(n, 'reward')} to collect` : 'Looks and season rewards'; }
-    case 'journal': { const m = currentMission(s); return m ? m.title : titleFor(s.level); }
+    case 'journal': { const m = currentMission(s) ?? sagaStep(s); return m ? m.title : titleFor(s.level); }
     default: return '';
   }
 }

@@ -1,3 +1,5 @@
+import { noteScore } from './contest';
+import { RACE_TIMES } from './contestData';
 import { RELICS, expedition, type Outcome } from './expeditions';
 import { recordLedgerEntry } from './ledger';
 import { BOND_GIFTS, CHATS, person } from './people';
@@ -118,7 +120,6 @@ export function collectRelic(s: GameState, id: string): GameState {
 // ---- Mini-games: one prize a day each, practice is free ----
 
 export type Medal = 'gold' | 'silver' | 'bronze';
-export const RACE_TIMES: Record<Medal, number> = { gold: 14.5, silver: 18, bronze: 26 };
 export const RACE_PRIZES: Record<Medal, number> = { gold: 25_000, silver: 15_000, bronze: 6_000 };
 export const raceMedal = (seconds: number): Medal | null =>
   seconds <= RACE_TIMES.gold ? 'gold' : seconds <= RACE_TIMES.silver ? 'silver' : seconds <= RACE_TIMES.bronze ? 'bronze' : null;
@@ -127,7 +128,7 @@ export function finishRace(s: GameState, seconds: number): GameState {
   if (!Number.isFinite(seconds) || seconds <= 0) return s;
   const medal = raceMedal(seconds), first = s.adventure.lastRaceDay !== s.day;
   const best = s.adventure.bestRace === null ? seconds : Math.min(s.adventure.bestRace, seconds);
-  let next = patch(s, { bestRace: best });
+  let next = noteScore(patch(s, { bestRace: best }), 'race', seconds);
   const time = `${seconds.toFixed(1)}s`;
   if (!medal) return { ...next, toast: `${time}. Tunde yawns. Bronze is ${RACE_TIMES.bronze}s.` };
   if (!first) return { ...next, toast: `${time}: ${medal}! Today's prize is already claimed.` };
@@ -141,7 +142,7 @@ export const cranePay = (score: number) => Math.round((Math.max(0, Math.min(100,
 export function finishCrane(s: GameState, score: number): GameState {
   if (!Number.isFinite(score)) return s;
   const first = s.adventure.lastCraneDay !== s.day, wage = cranePay(score);
-  const next = patch(s, { bestCrane: Math.max(s.adventure.bestCrane, Math.round(score)) });
+  const next = noteScore(patch(s, { bestCrane: Math.max(s.adventure.bestCrane, Math.round(score)) }), 'crane', Math.round(score));
   if (!first) return { ...next, toast: `Accuracy ${Math.round(score)}%. Today's shift is already paid.` };
   return addBond(addXp({ ...gain(patch(next, { lastCraneDay: s.day }), wage, 'Crane shift at Apapa'), toast: `🏗️ Accuracy ${Math.round(score)}%: Emeka pays you ${money(wage)}.` }, 20), 'emeka', 6);
 }

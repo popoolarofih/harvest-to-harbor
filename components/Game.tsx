@@ -20,6 +20,7 @@ import LifePanel from './hud/LifePanel';
 import ExplorePanel from './hud/ExplorePanel';
 import MapOverview, { openMap } from './hud/MapOverview';
 import FriendsPanel from './hud/FriendsPanel';
+import Hands from './hud/Hands';
 import VillagePanel from './hud/VillagePanel';
 import ShopPanel from './hud/ShopPanel';
 import VisitHud from './hud/VisitHud';
@@ -306,7 +307,8 @@ function Hud() {
       <RaceHud />
       <ExpeditionModal />
       <CraneGame />
-      {!s.adventure.expedition && !s.craneGame && <Notices onDetails={() => setPop('details')} />}
+      <Hands />
+      {!s.adventure.expedition && !s.craneGame && !s.playing && !s.village.hands.haggle && <Notices onDetails={() => setPop('details')} />}
       <ShareFarm />
       {bulkModal && <BulkActionsModal onClose={() => setBulkModal(false)} />}
       {menu && <GameMenu onClose={() => setMenu(false)} onOpenProfile={s.openProfile} />}

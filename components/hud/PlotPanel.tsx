@@ -1,7 +1,7 @@
 'use client';
 import {
   COMPOST_COST, ENERGY, FERTILIZER_COST, GRADE_MULT, PREP, SEEDS, SOYBEAN_PRICE_PER_KG, SOYBEAN_SEED_COST, TREATMENTS,
-  canHarvest, effectiveDrainage, expectedQuality, expectedYieldKg, getConsecutiveGingerCount, getRotationAdvice,
+  canHarvest, isPerfect, effectiveDrainage, expectedQuality, expectedYieldKg, getConsecutiveGingerCount, getRotationAdvice,
   getSoilHealthRating, getSoilHealthScore, gradeForBatch, harvestEnergy, isUnlocked, isWet, lockedReason, money, planHarvest, plotName, prepCost,
 } from '../../game/simulation';
 import type { PrepMethod, SeedTier } from '../../game/types';
@@ -217,6 +217,12 @@ export default function PlotPanel() {
                   <strong><Glyph e="🧺" /> Harvest</strong>
                   <small>{harvestEnergy(s)} energy</small>
                 </button>
+                {isPerfect(s, p.id) && (
+                  <button className="action" onClick={() => s.play({ kind: 'pull', plot: p.id })} disabled={s.energy < harvestEnergy(s)}>
+                    <strong><Glyph e="💪" /> Lift it by hand</strong>
+                    <small>Up to 10% more, and better</small>
+                  </button>
+                )}
                 {p.status === 'ready' && (
                   <button className="action" onClick={() => s.sendCrew([p.id])} disabled={s.cash < crew.cost}>
                     <strong><Glyph e="👷" /> Send workers</strong>

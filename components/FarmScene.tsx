@@ -66,9 +66,11 @@ function Effects() {
 export default function FarmScene() {
   const low = useQuality() === 'low';
   const port = useGameStore(s => s.place === 'port');
+  // The road, the bed and the table draw themselves; the farm behind can rest, which a phone needs.
+  const paused = useGameStore(s => !!s.playing || !!s.village.hands.haggle);
   return (
     // offsetSize: measure the layout box, not the on-screen bounding box, so a CSS-rotated screen keeps the right aspect.
-    <Canvas shadows dpr={low ? [1, 1.25] : [1, 1.75]} resize={{ offsetSize: true }} camera={{ position: [0, 10.5, 3.5], fov: 45, near: 0.4, far: 320 }}
+    <Canvas frameloop={paused ? 'never' : 'always'} shadows dpr={low ? [1, 1.25] : [1, 1.75]} resize={{ offsetSize: true }} camera={{ position: [0, 10.5, 3.5], fov: 45, near: 0.4, far: 320 }}
       gl={{ toneMapping: ACESFilmicToneMapping, powerPreference: 'high-performance' }}
       onCreated={({ gl, scene, camera }) => { if (process.env.NODE_ENV !== 'production') Object.assign(window, { __gl: gl, __scene: scene, __camera: camera }); }}>
       {/* If the frame rate sags, "auto" graphics drops to low and stays there. */}

@@ -1,8 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  DEAL_LEVEL, SHOW_KG, buyoutPrice, calendar, choiceById, dealBlocked, dealPay, farmValue, formatKg, gradeForBatch, gradeLabel, isReservedNow, money, planCost, planFor, plural, productName, showPrize, showable, type Coming,
+  DEAL_LEVEL, MEDALS, SHOW_KG, contestGoals, contestOn, contestPrize, contestScore, friendPrize, friendScore, isBoosted, scoreText, weekDaysLeft, buyoutPrice, calendar, choiceById, dealBlocked, dealPay, farmValue, formatKg, gradeForBatch, gradeLabel, isReservedNow, money, planCost, planFor, plural, productName, showPrize, showable, type Coming,
 } from '../../game/simulation';
+import { useCloud } from '../../stores/cloud';
+import { loadFriends, useFriends } from '../../stores/friends';
 import { useGameStore } from '../../stores/gameStore';
 import { RIVAL_SPOT } from '../world/layout';
 import { walkTo } from '../world/playerState';
@@ -10,15 +12,15 @@ import { Vector3 } from 'three';
 import { Tabs } from './Section';
 import { Face, Glyph } from './icons';
 
-type Part = 'calendar' | 'rival';
+type Part = 'calendar' | 'contest' | 'rival';
 
 /** The village: what is coming up, and the man across the road. */
 export default function VillagePanel() {
-  const s = useGameStore(), [part, setPart] = useState<Part>(s.tab === 'rival' ? 'rival' : 'calendar'), open = s.village.choice, asking = open && choiceById(open.id), from = open && asking?.from(s, open.facts);
+  const s = useGameStore(), [part, setPart] = useState<Part>(s.tab === 'rival' || s.tab === 'contest' ? s.tab : 'calendar'), open = s.village.choice, asking = open && choiceById(open.id), from = open && asking?.from(s, open.facts);
   return <>
     {open && asking && from && <div className="row work asks"><Face name={from.face} size={48} /><div><b>{asking.title}</b><small>{from.name} is waiting for an answer, until day {open.until}.</small></div><button className="buy" onClick={s.hearOut}>Hear them out</button></div>}
-    <Tabs label="Parts of the village" value={part} onChange={setPart} options={[['calendar', 'Festivals'], ['rival', 'Bulus']]} />
-    {part === 'calendar' ? <Calendar /> : <Rival />}
+    <Tabs label="Parts of the village" value={part} onChange={setPart} options={[['calendar', 'Festivals'], ['contest', 'This week'], ['rival', 'Bulus']]} />
+    {part === 'calendar' ? <Calendar /> : part === 'contest' ? <Contest /> : <Rival />}
   </>;
 }
 
@@ -51,6 +53,30 @@ function ShowEntry({ c }: { c: Coming }) {
       : best.length ? <div className="rows">{best.map(b => <div key={b.id} className="row"><div><b>{gradeLabel(gradeForBatch(b))} {productName(b.product)}</b><small>Quality {Math.round(b.quality)}, {formatKg(b.kg)} in store</small></div><button className={`buy ${entry && entry.quality >= Math.round(b.quality) ? 'quiet' : ''}`} onClick={() => s.enterShow(b.id)}>Enter {SHOW_KG} kg</button></div>)}</div>
         : <p className="muted">You have no free ginger to enter. Harvest a bed first.</p>}
   </>;
+}
+
+const MEDAL = ['bronze', 'silver', 'gold'];
+/** The week's challenge: three medals of your own, and your friends' figures next to yours. */
+function Contest() {
+  const s = useGameStore(), user = useCloud(c => c.user), f = useFriends(), state = s.village.contest, [now] = useState(() => Date.now());
+  useEffect(() => { useGameStore.getState().checkCalendar(); if (user && useFriends.getState().state !== 'loading') void loadFriends(); }, [user]);
+  if (!state.week) return null;
+  const c = contestOn(state.week), goals = contestGoals(s, c), mine = contestScore(s), next = contestOn(state.week + 1), out = isBoosted(s);
+  const friends = f.links.filter(l => l.state === 'friends'), rows = [...friends.map(l => ({ id: l.card.uid, name: l.card.name, face: `look-${l.card.avatar}-${l.card.skin}`, score: friendScore(l.card, state.week) ?? 0, me: false })),
+    { id: 'me', name: s.profile.farmerName, face: `look-${s.profile.avatar}-${s.profile.skinTone}`, score: out ? 0 : mine, me: true }].sort((a, b) => Number(b.score > 0) - Number(a.score > 0) || (c.low ? a.score - b.score : b.score - a.score));
+  const go: Record<typeof c.id, [string, () => void]> = { dry: ['Go to storage', () => s.openPanel('storage', 'ginger')], drive: ['Drive to Lagos', () => s.play({ kind: 'drive' })], haggle: ['Go to the market', () => s.openPanel('market')], harvest: ['Go to your beds', () => s.openPanel('farm')], race: ['Find Tunde', () => s.openPanel('explore')], crane: ['Find Emeka', () => s.openPanel('explore')] };
+  return <section className="contest">
+    <div className="between"><h4><Glyph e={c.icon} size={20} />{c.title}</h4><span className="when">{plural(weekDaysLeft(now), 'day')} left</span></div>
+    <p>{c.how}</p>
+    <div className="my-score"><div><small>You, this week</small><b>{scoreText(c, mine)}</b></div><button className="buy" onClick={go[c.id][1]}>{go[c.id][0]}</button></div>
+    <ol className="medals">{goals.map((g, i) => <li key={i} className={`${MEDAL[i]} ${i < state.got ? 'got' : ''}`}><Glyph e="🏅" size={20} /><div><b>{MEDALS[i]}</b><small>{c.low ? 'Under ' : ''}{scoreText(c, g)}</small></div><em>{i < state.got ? 'Won' : money(contestPrize(s, i))}</em></li>)}</ol>
+    <h4>Against friends</h4>
+    {friends.length ? <>
+      <p className="muted">Whoever leads on Sunday night wins {money(friendPrize(s))}.{state.won ? ` You have won ${plural(state.won, 'week')}.` : ''}{out ? ' Your farm had paid help this week, so it is not compared.' : ''}</p>
+      <ol className="ranks">{rows.map((r, i) => <li key={r.id} className={r.me ? 'me' : ''}><i>{r.score > 0 ? i + 1 : ''}</i><Face name={r.face} size={40} /><div><b>{r.name}</b>{r.me && <small>You</small>}</div><strong>{scoreText(c, r.score)}</strong></li>)}</ol>
+    </> : <div className="row"><div><b>{f.state === 'loading' ? 'Looking for your friends…' : 'Nobody to beat yet'}</b><small>Everyone gets the same challenge. Add a friend and the best of you wins {money(friendPrize(s))}.</small></div><button className="buy quiet" onClick={() => s.openPanel('friends')}>Add friends</button></div>}
+    <p className="muted">Next week: {next.title.toLowerCase()}.</p>
+  </section>;
 }
 
 function Rival() {

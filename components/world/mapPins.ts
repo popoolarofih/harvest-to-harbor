@@ -1,4 +1,4 @@
-import { PEOPLE, compoundSite, currentMission, estateItem, isNpc, listSome, person, plotName, plotsAt, plural, type EstateId, type PersonId, type Plot } from '../../game/simulation';
+import { PEOPLE, compoundSite, currentMission, estateItem, listSome, person, plotName, plotsAt, sagaPerson, plural, type EstateId, type PersonId, type Plot } from '../../game/simulation';
 import type { Panel, Store, Target } from '../../stores/gameStore';
 import { BAOBAB, ESTATE_SPOTS, FAR_BLOCK, FAR_ROW, RIVAL_SPOT, STATIONS, WATERFALL, personPlace, personSpot, plotPosition } from './layout';
 
@@ -51,10 +51,10 @@ const station = (id: keyof typeof STATIONS, icon: PinIcon, label: string, sub: s
 export function mapPins(s: Store): MapPin[] {
   const beds = plotsAt(s.plots, s.site);
   if (s.site) return [...field('field', compoundSite(s.site).name, beds.filter(p => p.z < FAR_ROW)), ...farFields(beds)];
-  const mission = currentMission(s)?.npc;
+  const mission = currentMission(s)?.npc ?? sagaPerson(s);
   const people = PEOPLE.filter(id => personPlace(id) === s.place).map((id): MapPin => {
     const p = person(id);
-    return { id, kind: 'person', icon: 'person', label: p.name, sub: p.role, text: p.greeting, pos: personSpot(id).pos, target: { kind: 'npc', id }, person: id, mission: isNpc(id) && mission === id };
+    return { id, kind: 'person', icon: 'person', label: p.name, sub: p.role, text: p.greeting, pos: personSpot(id).pos, target: { kind: 'npc', id }, person: id, mission: mission === id };
   }).sort((a, b) => Number(b.mission) - Number(a.mission));
   if (s.place === 'port') return [
     station('portOffice', 'ship', 'Shipping office', 'Apapa Port', 'Contracts, customs papers and every shipment at sea.', 'trade'),
